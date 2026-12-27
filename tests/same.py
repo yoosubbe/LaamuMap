@@ -23,6 +23,15 @@ if sys.argv[1]=='save':json.dump(o,open(sys.argv[2],'w'));print('saved',len(o));
 b=json.load(open(sys.argv[2]));bad=0
 def less(x,y,at):
   # Everything from before must be there. More is allowed in objects.
+  # Since 2.1.0 the contact number of a house stands on its meters, or beside the name when it has none.
+  if isinstance(x,dict) and isinstance(y,dict) and 'details' in x and 'details' in y and at.endswith('.body'):
+    new={d['id']:d for d in y['details']};L=[]
+    for d in x['details']:
+      if d['id'] in new:L+=less(d,new[d['id']],at+'.details')
+      elif d['label']=='Contact number':
+        if d['value'] and not(y.get('contact')==d['value'] or y.get('meters') and all(m.get('phone') for m in y['meters'])):L.append(at+' contact number lost')
+      else:L.append(at+'.details '+d['label']+' missing')
+    return L+less({k:v for k,v in x.items() if k!='details'},{k:v for k,v in y.items() if k!='details'},at)
   if isinstance(x,dict) and isinstance(y,dict):return [q for k in x for q in (less(x[k],y[k],at+'.'+k) if k in y else [at+'.'+k+' missing'])]
   if isinstance(x,list) and isinstance(y,list):
     if at.endswith('rights'):return [] if set(x)<=set(y) else [at+' rights lost']
