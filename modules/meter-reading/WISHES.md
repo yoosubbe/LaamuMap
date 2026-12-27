@@ -47,3 +47,4 @@ His words: "why no photo upload? i think we have build it right?" and "its the n
 - My own list, in this order: Photo of the reading list, Reading list from Excel, Choose on the map, Only house names from Excel, Copy last month. The same names in Reading lists and Houses.
 - The photo line opens a page that asks for photos only, the Excel line one that asks for the file only.
 - How the list is read, checked and saved stays the same.
+- He found the first sample (a plain list and a file box) outdated. Sample 2, in the project files `reading-list-photo`: a large camera card with "Open the camera", "Photos" and "Excel", then three tiles without the paper. A page with a small picture of each photo, "Add a page" and "Read 3 pages". Then every meter with the last reading beside it, the unclear ones first, and "Save my list".
