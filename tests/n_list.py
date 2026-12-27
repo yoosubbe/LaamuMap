@@ -1,7 +1,7 @@
 # Screens on a phone and a computer. First: make_test_list.py /tmp/slist.jpg, setup_fresh.py, mk_users.py. Pictures go to /tmp/shot-*.png
 import sys,re,json,requests
 from playwright.sync_api import sync_playwright
-U='http://localhost:8080/';O='/tmp/shot-'
+import os;U=os.environ.get('FM_URL','http://localhost:8080')+'/';O='/tmp/shot-'
 B=U+'api/'
 def S(u,p):
   s=requests.Session();s.headers['X-App']='1';assert s.post(B+'login',json=dict(username=u,password=p)).ok;return s
@@ -10,9 +10,14 @@ errs=[]
 with sync_playwright() as p:
   b=p.chromium.launch(args=['--use-gl=swiftshader'])
   def user(u,pw,w=390,hh=844,sc=2):
-    c=b.new_context(viewport=dict(width=w,height=hh),device_scale_factor=sc,has_touch=w<900,is_mobile=w<900);s=S(u,pw);c.add_cookies([dict(name='fm',value=s.cookies.get('fm'),url=U)]);g=c.new_page();g.on('pageerror',lambda e:errs.append(str(e)));g.on('console',lambda m:m.type=='error' and errs.append(m.text));g.goto(U);g.wait_for_selector('.bar');g.wait_for_timeout(900);return g
+    c=b.new_context(viewport=dict(width=w,height=hh),device_scale_factor=sc,has_touch=w<900,is_mobile=w<900);s=S(u,pw);c.add_cookies([dict(name='fm',value=s.cookies.get('fm'),url=U)]);g=c.new_page();g.on('pageerror',lambda e:errs.append(str(e)));g.on('console',lambda m:m.type=='error' and errs.append(m.text));g.goto(U);g.wait_for_selector('#dock input');g.wait_for_timeout(900);return g
   shot=lambda g,n:(g.wait_for_timeout(350),g.screenshot(path=O+n+'.png'))
-  menu=lambda g,t:(g.click('[aria-label=Menu]') if not g.is_visible('#side.on') else None,g.wait_for_timeout(300),g.click(f'#side .nv:has(span:text-is("{t}"))'),g.wait_for_timeout(500))
+  def menu(g,t):
+    if not g.is_visible('#side.on'):
+      while g.is_visible('#page .bk'):g.click('#page .bk');g.wait_for_timeout(200)
+      g.click('[aria-label=Menu]');g.wait_for_timeout(300)
+    while g.locator('#side .fd:not(.open) > .nv').count():g.locator('#side .fd:not(.open) > .nv').first.click()
+    g.click(f'#side .nv:has(span:text-is("{t}"))');g.wait_for_timeout(500)
   g=user('taker01','own-pass-99');menu(g,'Houses');shot(g,'1houses-reader')
   g.click('text=Upload a list');g.set_input_files('[name=file]','/tmp/slist.jpg');shot(g,'2upload');g.click('text=Read the list');g.wait_for_timeout(5000);shot(g,'3reading');g.wait_for_selector('h1:text-is("Check the list")',timeout=90000);shot(g,'4check-reader');g.screenshot(path=O+'4full.png',full_page=True)
   g.fill('[name=ln]','North Area 1');g.click('button:has-text("Add this list")');g.wait_for_timeout(300);shot(g,'5ask1')
@@ -39,8 +44,8 @@ with sync_playwright() as p:
   if m.is_visible('text=Save anyway'):m.click('text=Save anyway');m.wait_for_timeout(500);shot(m,'26')
   if m.is_visible('.ask button:text-is("owner01")'):m.click('.ask button:text-is("owner01")');m.wait_for_timeout(500);shot(m,'27')
   m.click('.ask button:has-text("Give it to")');m.wait_for_selector('h1:text-is("Saved")');shot(m,'28');menu(m,'Reading lists') if False else None
-  g.click('#page .bk');g.wait_for_timeout(500);g.reload();g.wait_for_timeout(1500);menu(g,'Read');g.wait_for_timeout(1200);shot(g,'30read');g.click('#chips .seg button:has-text("List")');g.wait_for_timeout(500);shot(g,'31list');g.click('.it:has-text("My lists")');g.wait_for_timeout(500);shot(g,'32my');g.click('.it:has-text("North Area 1")');g.wait_for_timeout(500);shot(g,'33one');g.click('.it:has-text("Tombasee")');g.wait_for_timeout(900);shot(g,'34card')
+  g.click('#page .bk');g.wait_for_timeout(500);g.reload();g.wait_for_timeout(1500);menu(g,'Read');g.wait_for_timeout(1200);shot(g,'30read');g.click('#sheet button:has-text("List")');g.wait_for_timeout(500);shot(g,'31list');g.click('.it:has-text("My lists")');g.wait_for_timeout(500);shot(g,'32my');g.click('.it:has-text("North Area 1")');g.wait_for_timeout(500);shot(g,'33one');g.click('.it:has-text("Tombasee")');g.wait_for_timeout(900);shot(g,'34card')
   w=user('admin01','admin-pass-1',1366,860,1);w.wait_for_timeout(500)
-  w.click('.nv:has(span:text-is("Houses"))');w.wait_for_timeout(700);shot(w,'40pc');w.click('.nv:has(span:text-is("Reading lists"))');w.wait_for_timeout(700);shot(w,'41pc')
+  menu(w,'Houses');w.wait_for_timeout(700);shot(w,'40pc');menu(w,'Reading lists');w.wait_for_timeout(700);shot(w,'41pc')
   b.close()
 print('errors',errs)

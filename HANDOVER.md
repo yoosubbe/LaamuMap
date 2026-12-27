@@ -1,14 +1,15 @@
-# Handover: Fonadhoo address map
+# Handover: LaamuMaps
 
-Written 27 December 2026, 18:00 Maldives time. Latest version given to the owner: **1.9.0**.
+Written 27 December 2026. Newest version: **2.0.1**. The owner's Windows computer runs 2.0.0 and holds the data; he is moving it to the container.
 
 Start here, then look in the folders:
 
 | Folder | What is in it |
 |---|---|
 | `CLAUDE.md` | The short rules. Claude Code reads it by itself. |
-| `code/app` | All the latest code, complete |
-| `code/windows` | Windows start program and installer script |
+| `main-app` | The main app: map, search, houses, people and rights, settings, updates |
+| `modules/meter-reading`, `modules/cables` | The modules. Each has its own chat, version and update file |
+| `module-kit` | The rules every module follows, an example, and the check |
 | `data` | All 1,748 places with coordinates |
 | `design` | Approved sample pictures, and screens of 1.9.0 |
 | `tools` | Run it, make a release, refresh the places, change the update key |
@@ -74,9 +75,10 @@ A web map of the island Fonadhoo in Laamu Atoll, Maldives. It finds any house by
 
 ## Rights
 - Set per person with switches. Nobody can give a right he does not have. One account always keeps all rights.
-- The 16 rights: `details`, `edit`, `import`, `photos`, `addphotos`, `meters`, `addmeters`, `read`, `check`, `assign`, `people`, `map`, `lines`, `fields`, `history`, `settings`.
+- Main app: `details`, `edit`, `import`, `photos`, `addphotos`, `map`, `people`, `fields`, `history`, `settings`. Meter reading: `meters`, `addmeters`, `read`, `check`, `assign`, `prelist`. Cables: `seelines`, `lines`. A new module brings its own in `module.json`.
+- With 2.0.0 `import` was split: `prelist` is the list from paper. Everyone who had `import` got both, and everyone got `seelines`, so nobody lost anything.
 - Names (`edit`) and meters (`addmeters`) are separate modes and separate rights.
-- Some rights need another one: `addmeters`, `read`, `check` and `assign` need `meters`; `import` needs `details`.
+- Some rights need another one: `addmeters`, `read`, `check` and `assign` need `meters`; `import` and `prelist` need `details`; `lines` needs `seelines`.
 
 ## Location
 - Everyone who uses the map must allow location. There is a switch in Settings, Public map, to turn this rule off.
@@ -401,7 +403,7 @@ It was measured with a phone, so a point can be some metres off. The code is in 
 
 # 5. Where the map and the data came from
 
-- **The map:** the owner's own land use plan, `Fonadhoo_LUP_copy.ai` and `Fonadhoo_LUP_copy.svg`. The areas were found from its visible lines, and the names from its text (`code/app/mapscan.js` does this for every new SVG).
+- **The map:** the owner's own land use plan, `Fonadhoo_LUP_copy.ai` and `Fonadhoo_LUP_copy.svg`. The areas were found from its visible lines, and the names from its text (`main-app/app/mapscan.js` does this for every new SVG).
 - **Categories:** set only where the name says it (mosque, pre school, play ground, grave yard). Nothing was guessed.
 - **Position on the world:** the owner's phone, standing at corners.
 - **Electricity prices:** from an electricity bill he sent. For 30 days, growing with the days:
@@ -417,176 +419,36 @@ It was measured with a phone, so a point can be some metres off. The code is in 
   Less a discount of 0.12 per kWh, plus a fixed monthly fee of 150.00. The late fine is not counted. Checked against the bill and it matched. The prices are for a house (tariff D) from another island and can be changed in Settings.
 - **Meters, last readings and contact numbers:** from the utility's printed pre-reading lists that he uploads. They are only on his server.
 - **Google Maps** is only an optional layer with his own key. No data was taken from it.
-- **Photo reader:** PP-OCRv3 models and ONNX Runtime, see `code/app/ocr/NOTICE.txt`.
+- **Photo reader:** PP-OCRv3 models and ONNX Runtime, see `modules/meter-reading/ocr/NOTICE.txt`.
 
 ---
 
 # 6. The code
 
-The complete code is in `code/`. It is about 40 files of plain JavaScript, so it is not pasted here. Outside libraries are not in the package; `npm ci` gets them from `package-lock.json`.
+Plain JavaScript, no framework, no build step. Outside libraries come with `npm ci`.
 
-**Two small changes are in this code but not in the 1.9.0 that he has.** Both belong in the next version:
-1. `prelist.js` and `ocr/read.mjs`: a contact number with a small gap in a photo could stay in the house name. Now it is recognised, and a name with 4 or more digits together must be checked.
-2. `prelist.js`: an example in a comment held a real house name and phone number from his list. It is replaced with an invented one.
-
-## Server, in `code/app`
-| File | What it does |
+| Folder | What it does |
 |---|---|
-| `start.mjs` | Starts the database and the app |
-| `server.js` | Web server, sign-in, houses, meters, people, import, settings, updates |
-| `db.js`, `001.sql` to `008.sql` | Database and its changes |
-| `rights.js` | The 16 rights |
-| `readings.js` | Readings, fixing, late readings, checking, Excel |
-| `lists.js` | Reading lists |
-| `prelist.js` | Pre-reading list, Houses, putting houses on the map, named lists |
-| `ocr/` | Reads text from a photo |
-| `places.js` | Categories, joined places, public switch |
-| `fixes.js` | Requests, doors, closed roads, shops, location points |
-| `photos.js` | House photos |
-| `lines.js` | Underground lines, scale, position on the world |
-| `maps.js`, `mapscan.js`, `scan-child.js` | New map drawing: read, check, publish, versions |
-| `share.js` | Link pictures |
-| `tunnel.js` | Cloudflare tunnel |
-| `move.js` | Move to another server |
-| `xlsx.js` | Writes Excel files |
-| `linux/` | Installer, helper `laamumap`, start program for the container |
+| `main-app/app` | The server: `start.mjs` starts it, `server.js` holds sign-in, houses and people, `modules.js` and `manifest.js` find and connect the modules, `updates.js` installs updates, `houses.js` moves and joins houses, `move.js` moves to another server, `001.sql` to `009.sql` are the database |
+| `main-app/app/public` | The screens: `app.js` (map screen, modes, menu), `map.js` (draws), `ui.js` (buttons, pages), `mods.js` (opens modules), `kit.js` (what modules may use), `people.js`, `settings.js`, `mapfile.js`, `pages.js`, `layers.js`, `pop.js`, `ask.js`, `way.js`, `road.js`, `where.js`, `turn.js`, `place.js`, `sw.js` (keeps the app on the phone) |
+| `modules/meter-reading` | Meters, readings, lists, the paper list, photo reading (`ocr/`) |
+| `modules/cables` | Underground lines |
+| `module-kit` | `KIT.md` is the whole contract between the main app and the modules |
 
-## Phone and browser, in `code/app/public`
-| File | What it does |
-|---|---|
-| `app.js` | The main screen, modes, cards, menu, people, settings |
-| `map.js` | Draws and moves the map |
-| `ui.js` | Icons, buttons, pages, sending |
-| `read.js` | Reading, lists, waiting list without internet |
-| `houses.js` | Houses, upload and check a list |
-| `pages.js` | Lists, photos, settings pages |
-| `ask.js` | The pin, requests, closed roads |
-| `pop.js` | Small window beside a house |
-| `history.js`, `bill.js` | Old readings, bill amount |
-| `where.js`, `turn.js`, `place.js`, `corner.js`, `geo.js` | Location, compass, Set location |
-| `road.js`, `way.js` | Directions |
-| `layers.js`, `gframe.js` | Layers, Google, underground lines |
-| `sw.js`, `old.js` | Saves the app on the phone |
-| `app.css`, `index.html` | Looks and start page |
+The addresses of the server are in the code: search for `on('GET'`, `on('POST'` and `on('PUT'`. The third word is the right.
 
 ## How it runs
-- `launch.mjs` starts the right version, saves a copy of the database before an update, and goes back if the new version does not start.
-- **Container:** program in `/opt/laamumap`, data in `/var/lib/laamumap`, updates in `/var/lib/laamumap/updates/VERSION`, service `laamumap`. Commands: `laamumap status`, `restart`, `log`, `reset-admin`, `switch`.
+- `launch.mjs` starts the right version, saves a copy of the database before an update, and goes back if the new version does not start. Updates never replace this file.
+- **Container:** program in `/opt/laamumap`, data in `/var/lib/laamumap`, updates in `/var/lib/laamumap/updates/VERSION`, module updates in `/var/lib/laamumap/modules/ID/VERSION`, service `laamumap`. Commands: `laamumap status`, `restart`, `log`, `reset-admin`, `switch`.
 - **Windows:** program in `%LOCALAPPDATA%\Programs\FonadhooMap`, data in `%LOCALAPPDATA%\FonadhooMap`.
-- Reading a photo takes about 20 seconds and needs about 600 MB of memory for a moment.
+- A module update that does not start goes back by itself, with the database as it was.
+- The old names stay where data, phones or 1.9.0 depend on them: app id `fonadhoo-map`, the phone database `fonadhoo`, the folders above.
 
-## Addresses of the server program
-| | Address | Right needed | File |
-|---|---|---|---|
-| POST | `/api/corrections` | everyone while the public map is on | fixes.js |
-| POST | `/api/corrections/photo` | everyone while the public map is on | fixes.js |
-| GET | `/api/corrections/no/(\d{6})` | everyone while the public map is on | fixes.js |
-| GET | `/api/corrections/photo/([0-9a-f-]{36})` | edit | fixes.js |
-| GET | `/api/corrections` | edit | fixes.js |
-| PUT | `/api/corrections/(\d+)` | edit | fixes.js |
-| PUT | `/api/roads/(\d+)` | edit | fixes.js |
-| PUT | `/api/address/(p\d+)/door` | edit | fixes.js |
-| GET | `/api/way/(p\d+)` | everyone while the public map is on | fixes.js |
-| PUT | `/api/address/(p\d+)/shop` | edit | fixes.js |
-| GET | `/api/points` | map | fixes.js |
-| POST | `/api/points` | map | fixes.js |
-| PUT | `/api/points/(\d+)` | map | fixes.js |
-| POST | `/api/lines` | lines | lines.js |
-| PUT | `/api/lines/(\d+)` | [lines, map] | lines.js |
-| GET | `/api/lines/removed` | [lines, map] | lines.js |
-| PUT | `/api/place` | map | lines.js |
-| PUT | `/api/unit` | map | lines.js |
-| PUT | `/api/samples` | [map, lines] | lines.js |
-| POST | `/api/lists/preview` | [assign, read] | lists.js |
-| POST | `/api/lists/save` | [assign, read] | lists.js |
-| GET | `/api/lists` | assign | lists.js |
-| GET | `/api/lists/(\d+)` | assign | lists.js |
-| PUT | `/api/lists/(\d+)` | assign | lists.js |
-| POST | `/api/lists/copy` | assign | lists.js |
-| PUT | `/api/lists/own` | read | lists.js |
-| POST | `/api/lists/own/copy` | read | lists.js |
-| GET | `/api/lists/example.xlsx` | assign | lists.js |
-| POST | `/api/mapfile` | map | maps.js |
-| GET | `/api/mapfile` | map | maps.js |
-| GET | `/api/mapfile/shapes` | map | maps.js |
-| POST | `/api/mapfile/discard` | map | maps.js |
-| POST | `/api/mapfile/publish` | map | maps.js |
-| GET | `/api/mapversions` | map | maps.js |
-| POST | `/api/mapversions/(\d+)/use` | map | maps.js |
-| POST | `/api/photos` | [photos, addphotos] | photos.js |
-| GET | `/api/photos/([0-9a-f-]{36})` | signed in | photos.js |
-| GET | `/api/photos` | photos | photos.js |
-| PUT | `/api/photos/([0-9a-f-]{36})` | photos | photos.js |
-| POST | `/api/categories` | fields | places.js |
-| PUT | `/api/categories/(\d+)` | fields | places.js |
-| PUT | `/api/readingcolors` | [check, fields] | places.js |
-| PUT | `/api/public` | settings | places.js |
-| POST | `/api/many` | edit | places.js |
-| POST | `/api/places` | edit | places.js |
-| POST | `/api/places/(p\d+)/split` | edit | places.js |
-| POST | `/api/prelist/read` | [read, import] | prelist.js |
-| POST | `/api/prelist/check` | [read, import] | prelist.js |
-| POST | `/api/prelist/save` | [read, import] | prelist.js |
-| GET | `/api/houses` | meters | prelist.js |
-| GET | `/api/prelist/waiting/(\d+)` | import | prelist.js |
-| PUT | `/api/prelist/waiting/(\d+)` | import | prelist.js |
-| PUT | `/api/houses/(p\d+)` | import | prelist.js |
-| POST | `/api/houses/(p\d+)/assign` | addmeters | prelist.js |
-| PUT | `/api/lists/named` | [read, assign] | prelist.js |
-| GET | `/api/lists/named.xlsx` | [read, assign, check] | prelist.js |
-| GET | `/api/month` | [read, check] | readings.js |
-| POST | `/api/readings` | read | readings.js |
-| PUT | `/api/readings/([0-9a-f-]{36})/fix` | read | readings.js |
-| POST | `/api/readings/late` | [read, check] | readings.js |
-| GET | `/api/readings/([0-9a-f-]{36})/photo` | meters | readings.js |
-| GET | `/api/meters/(\d+)` | meters | readings.js |
-| GET | `/api/checks` | check | readings.js |
-| PUT | `/api/readings/([0-9a-f-]{36})` | check | readings.js |
-| GET | `/api/readings.xlsx` | check | readings.js |
-| GET | `/api/state` | nobody has to sign in | server.js |
-| PUT | `/api/prefs` | signed in | server.js |
-| POST | `/api/setup` | nobody has to sign in | server.js |
-| POST | `/api/login` | nobody has to sign in | server.js |
-| POST | `/api/logout` | signed in | server.js |
-| POST | `/api/password` | signed in | server.js |
-| GET | `/api/map` | everyone while the public map is on | server.js |
-| GET | `/api/address/(p\d+)` | everyone while the public map is on | server.js |
-| PUT | `/api/address/(p\d+)` | edit | server.js |
-| PUT | `/api/address/(p\d+)/meters` | addmeters | server.js |
-| POST | `/api/address/(p\d+)/meters` | addmeters | server.js |
-| GET | `/api/metered` | [addmeters, assign, read] | server.js |
-| GET | `/api/fields` | fields | server.js |
-| POST | `/api/fields` | fields | server.js |
-| PUT | `/api/fields/(\d+)` | fields | server.js |
-| GET | `/api/users` | people | server.js |
-| POST | `/api/users` | people | server.js |
-| PUT | `/api/users/(\d+)` | people | server.js |
-| GET | `/api/history` | history | server.js |
-| POST | `/api/import/preview` | import | server.js |
-| POST | `/api/import/save` | import | server.js |
-| GET | `/api/settings` | settings | server.js |
-| PUT | `/api/settings` | settings | server.js |
-| PUT | `/api/internet` | settings | server.js |
-| GET | `/api/internet` | settings | server.js |
-| POST | `/api/move` | settings | server.js |
-| PUT | `/api/signin` | settings | server.js |
-| GET | `/api/logo` | nobody has to sign in | server.js |
-| GET | `/api/options` | [settings, map, fields] | server.js |
-| PUT | `/api/options` | settings | server.js |
-| GET | `/api/gmap` | signed in | server.js |
-| POST | `/api/update` | settings | server.js |
-
-## The update key: read this before the first release
-The app accepts an update from another computer only if it is signed with the matching secret key. **That key is not in this package on purpose.** It is only in the old workspace. The next Claude makes a new key once:
-
-1. `cd tools && node key.mjs` makes `update.key` (secret) and `update.pub`.
-2. Copy `update.pub` over `code/app/update.pub`.
-3. Copy `tools/new-key.sh` and `update.pub` to the container. As root: `bash new-key.sh update.pub`. This needs access to the container console.
-4. From then on, ZIPs made with `tools/make_release.sh` can be uploaded in the app as usual.
-
-This was tested on a copy of the container. On Windows, an unsigned ZIP also works when it is uploaded on that computer itself, at `http://localhost:7080`.
-
-Back up `update.key` in a safe place. Never put it in the project folder's history or in chat.
+## Updates
+- **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
+- **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
+- Whether an update from GitHub also needs the signature is one line in `updates.js`: `GITHUB_NEEDS_KEY`. See the pull request of 2.0.0 for what the owner chose.
+- **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
 ---
 
@@ -605,6 +467,10 @@ Back up `update.key` in a safe place. Never put it in the project folder's histo
 | 1.7.1 | Container version and move |
 | 1.8.0 | Names and Meters apart, own lists, fixing readings, all requests, doors, closed roads, shops, follow |
 | 1.9.0 | Pre-reading list, Houses, not your list, named lists, 4 decimals |
+| 2.0.0 | LaamuMaps: main app, Meter reading and Cables apart, module kit, updates from GitHub, new glass look with one menu |
+| 2.0.1 | Moving to a server that still holds an older copy of the map works. That copy is put aside in `before-move-...`, and comes back if the move fails |
+
+2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
 1.9.0 was tested on copies of the container and Windows, with older versions updating to it, a phone that had the old version saved, a broken update, and moving to another server.
 
@@ -612,8 +478,7 @@ Back up `update.key` in a safe place. Never put it in the project folder's histo
 - A crooked or blurry photo of a list can give a wrong number without a warning. In one test with a crooked photo it was one reading of 41. Straight photos of his real list had none.
 - Not tried on a real iPhone: the compass, the pin, uploading a list photo.
 - Not tried: the Cloudflare part of `laamumap switch`, and real Google Maps.
-- **Not known: whether he ran `laamumap switch`.** Until then the Windows computer is the real one. Changes made in the container before the switch are lost. Both sides need the same version.
-- **Not known: whether 1.9.0 is installed.**
+- The Windows computer is the real one until `laamumap switch` has run in the container.
 - Water has no price, so it has no amount. Above 600 units of electricity there is no amount.
 - The old tests in `tests/older` need a map that went through all versions and have fixed paths. Use them as examples.
 
@@ -625,7 +490,7 @@ Back up `update.key` in a safe place. Never put it in the project folder's histo
 5. Real underground lines, as SVG layers.
 
 ## Left to do, after he writes "build"
-1. The two small changes in section 6 as version 1.9.1.
+1. More locations, such as Gan. The database has a table `locations` with Fonadhoo in it; adding one is not built yet.
 2. **Read the number from the meter photo.** The person always confirms or edits. An unsure number leaves the box empty. Sample: `design/approved-samples/photo-reading-sample.jpg`. Plan in the notes, item 11 after 1.7.1.
 3. The monthly fee for each Sub, if he says yes.
 4. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).

@@ -1,5 +1,9 @@
-# Fonadhoo address map
+# LaamuMaps
 Read `HANDOVER.md` first. It holds the decisions, the design, the data and what is left to do.
+
+- `main-app`: the map, houses, people and rights, settings, updates. Only the main app chat changes it, and the module kit.
+- `modules/<id>`: one module each. Read its `CLAUDE.md`, then the newest `module-kit/KIT.md` and `module-kit/CHANGES.md`, before every change.
+- When the main app changes something that modules use: raise `main-app/app/kit.json` and write it in `module-kit/CHANGES.md` and `KIT.md`.
 
 ## Working with the owner
 - He is not a programmer. He writes short messages, often from an iPhone, in the Maldives (UTC+5). Reply short, in plain words, easy to read on a phone. No jargon.
@@ -19,11 +23,13 @@ Read `HANDOVER.md` first. It holds the decisions, the design, the data and what 
 
 ## Commands
 - Run: `bash tools/dev.sh` (not as root), then http://localhost:8080
-- Tests on a new empty map: `python3 tests/make_test_list.py /tmp/slist.jpg`, `python3 tests/setup_fresh.py`, `python3 tests/t18.py`. Screens: a new empty map again, `setup_fresh.py`, `mk_users.py`, `n_list.py`
-- Release: raise the version in `code/app/package.json`, then `bash tools/make_release.sh 1.9.1`
+- Tests on a new empty map: `python3 tests/make_test_list.py /tmp/slist.jpg`, `python3 tests/setup_fresh.py`, `python3 tests/t18.py`. Screens: a new empty map again, `setup_fresh.py`, `mk_users.py`, `n_list.py`. `FM_URL` points them to another address
+- Nothing lost by an update: `tests/fill.py` and `tests/same.py save x.json` on the old version, `tests/same.py check x.json` on the new one
+- Does a module follow the kit: `node module-kit/check.mjs modules/<id>`
+- Release: raise the version in `main-app/app/package.json`, then `bash tools/make_release.sh 2.0.1`. One module: raise it in its `module.json`, then `bash tools/make_release.sh cables 1.0.1`. Then `node tools/publish.mjs`
 
 ## Code habits
 - Plain JavaScript modules, no framework, no build step. Text goes in with `h()`, never as HTML.
-- A new file in `public/` must be added to the `APP` list in `public/sw.js`, or saved phones break.
-- Database changes are a new numbered file (next: `009.sql`) plus its line in `db.js`. Never change an old one.
+- `public/sw.js` gets its list of files from the server, so a new file in `public/` is saved on phones by itself.
+- Database changes are a new numbered file (next: `010.sql`) plus its line in `db.js`. Never change an old one.
 - One ZIP must work on Windows (Node 24) and on Debian 13 (Node 20).

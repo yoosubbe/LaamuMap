@@ -1,0 +1,32 @@
+// Meter reading: meters, monthly readings, checking, reading lists, prices and the Excel files.
+import { setKit } from './kit.js';
+import { meterRoutes } from './meters.js';
+import { readingRoutes, historySql } from './readings.js';
+import { listRoutes } from './lists.js';
+import { prelistRoutes } from './prelist.js';
+
+export default function start(app) {
+  setKit(app); const { on, need, str, q, tx, log, changed, setting, saveSetting, can } = app;
+  meterRoutes(app); readingRoutes(app); listRoutes(app); prelistRoutes(app);
+  const hex = v => { v = str(v, 9).toLowerCase(); if (/^[0-9a-f]{6}$/.test(v)) v = '#' + v; need(/^#[0-9a-f]{6}$/.test(v), 'Write the colour as a code, such as #CFE0FF.'); return v; };
+  on('PUT', 'readingcolors', ['check', 'fields'], ({ user, body }) => tx(async t => {
+    const v = { done: hex(body.done), partly: hex(body.partly), todo: hex(body.todo) }; await saveSetting(t, 'reading_colors', v); await log(t, user, 'Reading colours changed', null, null, v); return {};
+  }).then(r => { changed(); return r; }));
+  const meters = id => q(`SELECT m.id::int,m.kind,m.label,m.meter_number number,m.fee,m.sub,m.phases ph,m.ctype,(${historySql(14)}) h FROM meters m WHERE m.address_id=$1 AND m.active ORDER BY m.kind,m.id`, [id]);
+  return {
+    house: async ({ user, id }) => can(user, 'meters') ? { meters: await meters(id) } : null,
+    map: async ({ user }) => user ? { readingColors: await setting('reading_colors'), ...(can(user, 'meters') && { prices: await setting('prices') }) } : null,
+    // Houses that came with a list and have no place on the map yet.
+    loose: user => can(user, 'meters'),
+    holds: a => `EXISTS(SELECT 1 FROM meters WHERE address_id=${a}.id AND active)`,
+    counts: async () => { const [x] = await q("SELECT (SELECT count(*)::int FROM meters WHERE active) m,(SELECT count(*)::int FROM readings WHERE status<>'replaced') r"); return [['Meters', x.m], ['Readings', x.r]]; },
+    clash: c => /^meter/.test(c) ? 'That meter number is already used at another house.' : null,
+    options: async () => ({ prices: await setting('prices') }),
+    async saveOptions({ t, user, body }) {
+      if (!body.prices) return;
+      const num = (v, m) => { const n = Number(v); need(v !== '' && v != null && Number.isFinite(n) && n >= 0 && n < 1e5, m); return n; }, L = body.prices; need(Array.isArray(L) && L.length && L.length <= 60, 'Bad request.');
+      const v = L.map(p => { need(/^20\d\d-(0[1-9]|1[0-2])$/.test(p.from), 'Choose the month from which the prices count.'); need(Array.isArray(p.steps) && p.steps.length && p.steps.length <= 20, 'Add at least one step.'); let last = 0; return { from: p.from, steps: p.steps.map(([to, price]) => { to = num(to, 'Write the units of every step.'); need(to > last, 'Every step must end higher than the one before.'); last = to; return [to, num(price, 'Write the price of every step.')]; }), above: p.above === '' || p.above == null ? null : num(p.above, 'Write the price above the last step as a number.'), discount: num(p.discount || 0, 'Write the discount as a number.'), fee: num(p.fee || 0, 'Write the monthly fee as a number.') }; });
+      need(new Set(v.map(p => p.from)).size === v.length, 'Two price lists start in the same month.'); v.sort((a, b) => a.from < b.from ? -1 : 1); await saveSetting(t, 'prices', v); await log(t, user, 'Electricity prices changed', `From ${v.at(-1).from}`, null, { prices: v.at(-1) });
+    },
+  };
+}

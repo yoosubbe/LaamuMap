@@ -1,0 +1,14 @@
+{
+  "id": "example",
+  "name": "Example",
+  "icon": "star",
+  "about": "Marks houses with a star. Copy this folder to start a new module",
+  "version": "1.0.0",
+  "kit": "1.0.0",
+  "needs": "2.0.0",
+  "see": "example.see",
+  "rights": [
+    { "key": "example.see", "name": "See stars", "text": "Which houses have a star" },
+    { "key": "example.mark", "name": "Give stars", "text": "Add and remove stars", "needs": ["example.see"] }
+  ]
+}

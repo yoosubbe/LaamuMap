@@ -1,6 +1,6 @@
 # Before the first run: python3 make_test_list.py /tmp/slist.jpg (everything on it is invented)
 import requests,json,io,time
-B='http://localhost:8080/api/';bad=[]
+import os;B=os.environ.get('FM_URL','http://localhost:8080')+'/api/';bad=[]
 def S(u,p):
   s=requests.Session();s.headers['X-App']='1';r=s.post(B+'login',json=dict(username=u,password=p));assert r.ok,r.text;return s
 def ok(n,c,x=''):
@@ -8,7 +8,7 @@ def ok(n,c,x=''):
 a=S('admin01','admin-pass-1')
 # accounts of our own
 names={}
-for n,R in dict(owner01=['read'],taker01=['read'],adder01=['import','addmeters'],plain01=['meters']).items():
+for n,R in dict(owner01=['read'],taker01=['read'],adder01=['prelist','addmeters'],plain01=['meters']).items():
   U={u['username']:u for u in a.get(B+'users').json()}
   r=(a.put(B+'users/%d'%U[n]['id'],json=dict(rights=R,password='first-pass-1')) if n in U else a.post(B+'users',json=dict(username=n,password='first-pass-1',rights=R)));ok('acc '+n,r.ok,r.text)
   s=S(n,'first-pass-1');s.post(B+'password',json=dict(old='first-pass-1',password='own-pass-99'));names[n]=S(n,'own-pass-99')
@@ -40,7 +40,6 @@ r=save(mi,C2,to='me',mine=True);ok('reader own known',r.ok and r.json()['left']=
 L=a.get(B+'lists').json();p=[x for x in L['people'] if x['username']=='taker01'][0];ok('assigner sees',p['lists'][0]['from']=='Hassaan',p);X=a.get(B+'history').json();ok('history',any(e['action']=='Reading list taken over' for e in X),[e['action'] for e in X[:6]])
 # reading counts on both
 import re
-src=open('/home/claude/win/t17b.py').read()
 from PIL import Image
 b=io.BytesIO();Image.effect_noise((400,300),40).convert('RGB').save(b,'JPEG')
 import base64,uuid

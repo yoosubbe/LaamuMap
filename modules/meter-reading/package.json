@@ -1,0 +1,9 @@
+{
+  "name": "laamumaps-meter-reading",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jpeg-js": "0.4.4",
+    "onnxruntime-common": "1.31.1"
+  }
+}

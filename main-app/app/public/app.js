@@ -1,0 +1,268 @@
+// The map itself: search, houses, names, the menu, signing in. Everything else is in its own file or in a module.
+import { $, h, put, icon, toast, store, api, hook, safe, ask, form, input, select, sw, btn, page, closePage, mayLeave, clean, share, seg } from './ui.js';
+import { M, setMap, find, unitOf, partsOf, title, norm, nodv, redraw, kick, select as pick, show, home, zoomBy, pad, blockOf, view, toScreen, boxOf, atFit, lineAt } from './map.js';
+import { app, mods, call, callEach, of, openMods, saveMods, keptMods, dropMods } from './mods.js';
+import { keep } from './db.js';
+import { G, setPlace, layerTap, menu, menuBtn, closeMenu, resetLayers, cancelBusy, drawLines } from './layers.js';
+import { photoBox, photosPage, mySettings, applySize } from './pages.js';
+import { people } from './people.js';
+import { settings } from './settings.js';
+import { turnButtons, turnTick, along } from './turn.js';
+import { wayTo, wayEnd, wayTap, wayPicked, waying } from './way.js';
+import { locButton, locReady, locOff, locAsk, locLook, able } from './where.js';
+import { enter, leave, touched, placeTick } from './place.js';
+import { pinStart, pinEnd, pinning, pinTick, minePage, signs, roadAt, roadCard } from './ask.js';
+import { popUp, popOff, popPlace, fixesPage } from './pop.js';
+
+let canFix = false, newFixes = 0, gate = false, look0 = null, wantSearch = false, me = null, isPublic = false, offline = false, mode = 'view', filter = null, choosing = false;
+const can = r => !!me?.rights.includes(r), wide = () => innerWidth >= 900;
+// The ways to use the map. The first ones belong to the map, the others come from modules.
+const OWN = [{ id: 'view', name: 'Explore', icon: 'eye', can: () => true }, { id: 'edit', name: 'Names', icon: 'pen', can: () => can('edit') && !offline }, { id: 'place', name: 'Set map position', icon: 'pin', can: () => can('map') && !offline && able() }];
+const modesOf = m => of(m, 'modes').filter(x => x.can() && (!offline || x.offline)), modes = () => M.preview ? [] : [...OWN.filter(m => m.can()), ...mods.flatMap(modesOf)], now = () => modes().find(m => m.id === mode);
+let picker = null; // the houses someone is choosing for a module
+const catOf = u => M.cats.find(c => c.id === u?.c);
+
+/* ---------- colours on the map ---------- */
+M.fill = (s, u) => {
+  if (M.preview) return s.mark === 'new' ? '#86d9ae' : s.mark === 'unsure' ? '#ffd166' : null;
+  if (M.hits.has(u.id)) return '#c3d6e2';
+  if (picker) return picker.can(u.id) ? '#fff3d6' : null;
+  const f = now()?.fill; if (f) return f(u, s);
+  if (M.layer === 'google' && !filter) return null; const c = catOf(u); return c && c.color !== '#ffffff' && (!filter || filter === c.id) ? c.color : filter && c?.id === filter ? '#eef1f3' : null;
+};
+M.fade = (s, u) => !picker && !M.preview && !!now()?.fade?.(u, s);
+const needsCopy = () => mods.some(m => of(m, 'modes').some(x => x.offline && x.can()));
+async function loadMap() { const m = await api('GET', 'map'), copy = needsCopy() && JSON.stringify(m); setMap(m); setPlace(m); locReady(); if (copy) keep.set('map', { user: me.username, m: copy }); }
+
+/* ---------- the top of the screen, and the search ---------- */
+let search = null;
+const round = (ic, t, f, c = '') => h('button.rb' + c, { type: 'button', 'aria-label': t, title: t, onclick: f }, icon(ic, 21)), av = (c = 'button', a = {}) => h(c + '.av', a, me.username[0].toUpperCase());
+function topBar() {
+  let on = 0, L = []; const inp = h('input', { type: 'search', placeholder: 'Search a house', 'aria-label': 'Search a house in English or Dhivehi', autocomplete: 'off', dir: 'auto', enterKeyHint: 'search' }), drop = h('.drop', { hidden: true }), clear = h('button.rb.grey', { type: 'button', hidden: true, 'aria-label': 'Clear search', onclick: () => { inp.value = ''; go(); inp.blur(); finding(false); } }, icon('x', 18));
+  const finding = v => { document.body.classList.toggle('finding', v); room(); };
+  const choose = u => { drop.hidden = true; inp.blur(); finding(false); M.hits = new Set(); redraw(); openUnit(u, true); };
+  const go = () => {
+    const q = norm(inp.value), th = /[\u0780-\u07bf]/.test(q), q2 = nodv(q), score = u => th ? u.kD.startsWith(q) ? 0 : u.kD.includes(q) ? 1 : q2 && u.kN.includes(q2) ? 2 : 9 : u.kE.startsWith(q) ? 0 : u.kE.includes(q) ? 1 : u.n && u.n === inp.value.trim() ? 2 : 9;
+    L = q ? M.units.filter(u => u.h).map(u => [score(u), u]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || title(a[1]).localeCompare(title(b[1]))).map(x => x[1]) : []; on = 0; M.hits = new Set(L.map(u => u.id)); clear.hidden = !inp.value && !document.body.classList.contains('finding'); drop.hidden = !q; redraw();
+    put(drop, L.length ? [L.slice(0, 40).map((u, i) => h('button.res' + (i ? '' : '.on'), { type: 'button', onclick: () => choose(u) }, bubble(u, 40, 19), h('div', {}, h('b', { dir: 'auto' }, title(u)), u.en && u.dv ? h('span.dv', {}, u.dv) : u.n && h('small', {}, `Plot ${u.n}`)), icon('next', 17))), L.length > 40 && h('p.none', {}, `${L.length - 40} more are lit up on the map.`)] : h('p.none', {}, 'No house found. Try fewer letters.'));
+  };
+  inp.addEventListener('input', go); inp.addEventListener('focus', () => { if (inp.readOnly) return; finding(true); clear.hidden = false; if (norm(inp.value)) drop.hidden = false; });
+  inp.addEventListener('keydown', e => { const c = [...drop.querySelectorAll('.res')]; if (e.key === 'Escape') { inp.value = ''; go(); inp.blur(); finding(false); } if (!c.length) return; if (e.key === 'Enter') { e.preventDefault(); c[on].click(); } if (/^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); c[on].classList.remove('on'); on = (on + (e.key === 'ArrowDown' ? 1 : c.length - 1)) % c.length; c[on].classList.add('on'); c[on].scrollIntoView({ block: 'nearest' }); } });
+  const shutIn = !me && gate; if (shutIn) { inp.readOnly = true; inp.addEventListener('pointerdown', e => { e.preventDefault(); }); inp.addEventListener('click', () => { wantSearch = true; signIn(); }); inp.addEventListener('keydown', e => { if (e.key.length === 1 || e.key === 'Enter') { e.preventDefault(); wantSearch = true; signIn(); } }); }
+  search = { focus: () => inp.focus(), reset: () => { if (inp.value) { inp.value = ''; go(); } drop.hidden = true; finding(false); }, hide: () => { drop.hidden = true; if (document.activeElement === inp) inp.blur(); finding(false); } };
+  const enterApp = () => { wantSearch = false; signIn(); };
+  put($('top'), h('.tl', {}, round('menu', 'Menu', () => side(true)), app.location && h('button.loc', { type: 'button', 'aria-label': `${app.location}. Show the whole island`, onclick: () => home() }, icon('map', 18), h('b', {}, app.location))),
+    h('.tr', {}, h('.gl', {}, round('search', 'Search a house', () => { finding(true); inp.focus(); if (inp.readOnly) inp.click(); }, '.srb'), round('share', 'Share this map', () => share('LaamuMaps')), me ? av('button', { type: 'button', 'aria-label': 'My settings', onclick: () => go2(() => mySettings(me, offline, passwordPage)) }) : h('button.rb.sgn', { type: 'button', 'aria-label': 'Sign in', onclick: enterApp }, icon('user', 20), h('b', {}, 'Sign in')))));
+  put($('dock'), h('.find1', {}, icon('search', 20), inp, clear, h('span', { id: 'locs' })), drop);
+  chips();
+}
+const go2 = async f => { if (await mayLeave()) { clean(); await f(); } };
+const bubble = (u, s = 52, i = 24) => { const c = catOf(u), e = h('i.bub', { style: `width:${s}px;height:${s}px;background:${c && c.color !== '#ffffff' ? c.color : '#e4eaee'}` }, icon(c?.icon ?? 'home', i)); return e; };
+function chips() {
+  const at = $('chips'); if (!at) return; const chip = (kids, on, click, a = {}) => h('button.chip' + (on ? '.on' : ''), { type: 'button', onclick: click, 'aria-pressed': String(!!on), ...a }, kids);
+  if (M.preview) return put(at); if (picker) return put(at, h('button.chip.md', { type: 'button', 'aria-label': 'Stop choosing', onclick: () => stopPicker() }, icon('list', 18), h('bdi', {}, picker.title), icon('x', 16)));
+  const m9 = mode !== 'view' && now(), leave = m9 && h('button.chip.md', { type: 'button', 'aria-label': `Leave ${m9.chip ?? m9.name}`, onclick: () => setMode('view') }, icon(m9.icon, 18), m9.chip ?? m9.name, icon('x', 16));
+  if (m9?.chips) return put(at, leave, m9.chips());
+  const used = new Set(M.units.map(u => u.c)), C = M.cats.filter(c => used.has(c.id));
+  put(at, leave, mode === 'edit' && chip([icon('join', 18), 'Select areas'], choosing, () => choosing ? endChoose() : startChoose()), C.map(c => chip([h('i', { style: `background:${c.color}` }, icon(c.icon, 17)), c.name], filter === c.id, () => { filter = filter === c.id ? null : c.id; redraw(); chips(); })), mode === 'edit' && h('.legend', {}, h('i.dot'), 'No name yet'));
+}
+
+// What the small window beside a house needs.
+const isShop = u => { const c = catOf(u); return !!c && !['home', 'leaf', 'empty', 'mosque'].includes(c.icon); };
+M.signs = g => signs(g); M.still = () => !document.body.classList.contains('guide') && !!(M.sel || M.line || picker || choosing || pinning() || document.body.classList.contains('paged'));
+let autoFol = false; // in some modes the map follows by itself, until the person moves it
+const P9 = { shop: u => isShop(u), look: async c => { await closePage(true); if (mode !== 'view') await setMode('view'); await shut(true); const A = c.a && find(c.a), B = c.t && find(c.t), P = c.kind === 'place' ? [A, B].filter(Boolean).flatMap(u => [[u.x0, u.y0], [u.x1, u.y1]]) : [[c.x - 45, c.y - 45], [c.x + 45, c.y + 45]]; if (!P.length) return; M.picks = new Set([A, c.kind === 'place' && B].filter(Boolean).flatMap(u => partsOf(u).map(s => s.id))); M.paintOver = c.x == null ? null : g => { const [x, y] = toScreen(c.x, c.y); g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = '#b3261e'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }; show(boxOf(P), { min: 2.4, max: 2.4 }); document.body.classList.add('busy'); const b = h('.pick', {}, h('b', {}, c.kind === 'place' ? 'Both plots are blue' : 'The red dot is the place'), h('p.sub', {}, c.kind === 'place' ? 'The house moves from one to the other.' : 'Nothing has changed yet.'), h('button.link', { type: 'button', onclick: () => { b.remove(); M.picks = M.paintOver = null; document.body.classList.remove('busy'); kick(); fixesPage(P9); } }, 'Back to the request')); document.body.append(b); }, bubble: (...a) => bubble(...a), cat: u => catOf(u), can, me: () => me, offline: () => offline, fix: () => canFix, leave: mayLeave, shut: f => shut(f), way: u => { popOff(); return wayTo(u); }, open: u => openUnit(find(u.id), false, true), quick: (u, a) => quick(u, a), go: async (k, u) => { await setMode(k); if (mode === k) openUnit(find(u.id)); }, sent: () => countPhotos(), showAt: async u => { await closePage(true); if (mode !== 'view') await setMode('view'); openUnit(u, true); } };
+// What the map offers to its own files and to modules. The list for modules is in module-kit/KIT.md.
+Object.assign(app, {
+  me: () => me, can, offline: () => offline, wide, unit: () => G.unit, now: () => mode, mode: k => setMode(k), place: () => G.place, ok: k => G.ok(k), more: () => summaryOpen,
+  open: (u, far = true, full) => openUnit(typeof u === 'string' ? find(u) : u, far, full), openHouse: async u => { await closePage(true); openUnit(u, true); }, showAt: u => P9.showAt(typeof u === 'string' ? find(u) : u), look: () => locLook(),
+  sheet: (k, c) => { sheet(k, c); room(); }, shut: f => shut(f), base: () => { if (!M.sel && !M.line && !G.busy && !choosing) base(); }, head: (u, x) => head(u, x), bubble: (...a) => bubble(...a), select: id => pick(id), unpick: () => { popOff(); search?.hide(); pick(null); if (location.pathname !== '/') history.replaceState(null, '', '/'); }, unpop: () => popOff(),
+  chips: () => chips(), badges: () => sideBadges(), room: () => room(), lines: () => drawLines(), lineAt: (x, y) => lineAt(x, y), reload: async () => { await loadMap(); chips(); }, boot: () => boot(), side: on => { if (!wide()) side(on); },
+  choose: o => startPicker(o), pickOne: (t, test, done, cancel) => pickOne(t, test, done, cancel), busy: o => { G.busy = o; document.body.classList.toggle('busy', !!o); }, busyNow: () => !!G.busy,
+  autoFollow: () => { if (!autoFol || !now()?.follow) return false; autoFol = false; return true; }, painted: () => { popPlace(); placeTick(); turnTick(); pinTick(); }, photos: () => countPhotos(), signIn: () => { wantSearch = false; signIn(); },
+  fixes: () => fixesPage(P9), setPublic: v => { isPublic = v; }, setFix: v => { canFix = v; }, preview: v => { M.preview = v; }
+});
+
+/* ---------- modes ---------- */
+const markSide = () => { const p = document.body.classList.contains('paged'); $('side').querySelectorAll('.nv').forEach(x => { if (x.dataset.k) x.classList.toggle('on', !p && x.dataset.k === mode); else if (!p) x.classList.remove('on'); }); };
+async function setMode(k) {
+  if (k === mode && !document.body.classList.contains('paged')) return; if (G.busy) return toast('Finish what you are doing on the map first.'); pinEnd(); if (!await mayLeave()) return; clean(); if (choosing) endChoose(true); const m = modes().find(x => x.id === k); if (!m) return;
+  if (mode === 'place') leave(); mode = k; autoFol = !!m.follow; if (k !== 'place') store.set('mode', k); filter = null; M.dots = k === 'edit'; put($('page')); document.body.classList.remove('paged'); await shut(true); markSide(); chips(); redraw();
+  if (k === 'place') { if (!wide()) side(false); return enter(); }
+  if (m.follow && M.me && app.autoFollow()) along(); base();
+  if (m.enter) try { await m.enter(); } catch (e) { toast(e.message); } if (mode === k) { chips(); redraw(); app.base(); }
+}
+
+/* ---------- the card at the bottom (at the side on a computer) ---------- */
+let summaryOpen = store.get('summary') !== '0';
+function sheet(kids, kind = '') {
+  closeMenu(); popOff(); const s = $('sheet'), had = s.firstChild; s.className = kind; put(s, h('button.gr', { type: 'button', 'aria-label': kind === 'sum' ? 'Show more or less' : 'Close' }), h('.sc', {}, kids)); s.scrollTop = 0; document.body.classList.add('open'); document.body.classList.toggle('base', kind === 'sum');
+  if (!had) { s.classList.add('in'); s.addEventListener('animationend', () => s.classList.remove('in'), { once: true }); } room();
+}
+const room = () => { const pb = $('wcd') ?? $('rqb') ?? $('pbot'), mb = $('mbar'), s = pb ?? mb ?? $('sheet'), on = s.childElementCount > 0, r = s.getBoundingClientRect(), was = M.units.length > 0 && atFit(), pl = pad.l, pr = pad.r; pad.l = wide() ? document.body.classList.contains('sided') ? 294 : 96 : 0; pad.r = wide() && on && !pb ? 372 : 0; pad.t = 80; pad.b = (!wide() || pb) && on ? innerHeight - r.top : wide() ? 0 : 74; document.body.classList.toggle('tall', pad.b > innerHeight * .46); document.documentElement.style.setProperty('--up', pad.b + 'px'); seatLoc(); if (was && (pl !== pad.l || pr !== pad.r)) home(); };
+new ResizeObserver(() => room()).observe($('sheet')); addEventListener('resize', room);
+async function shut(force) { if (picker) { if (force) dropPicker(); else { stopPicker(); return false; } } if (!force && G.busy) { await cancelBusy(); return false; } if (!force && !await mayLeave()) return false; clean(); popOff(); wayEnd(); pinEnd(); pick(null); M.line = null; kick(); search?.reset(); put($('sheet')); $('sheet').className = ''; document.body.classList.remove('open', 'base'); room(); if (location.pathname !== '/' || location.hash) history.replaceState(null, '', '/'); if (!force) base(); return true; }
+{ // Pull the card down to close it.
+  let y0 = null, d = 0; const s = $('sheet');
+  s.addEventListener('pointerdown', e => { if (e.target.closest('.gr')) { y0 = e.clientY; d = 0; s.setPointerCapture(e.pointerId); } });
+  s.addEventListener('pointermove', e => { if (y0 != null) { d = Math.max(0, e.clientY - y0); if (!wide()) s.style.transform = `translateY(${d}px)`; } });
+  const up = async e => { if (y0 == null) return; y0 = null; s.style.transform = ''; if (s.className.includes('sum')) { if (d > 30 || d < 6) { summaryOpen = d > 30 ? false : !summaryOpen; store.set('summary', summaryOpen ? '1' : '0'); base(); } } else if (d > 70 || d < 6) shut(); };
+  s.addEventListener('pointerup', up); s.addEventListener('pointercancel', () => { y0 = null; s.style.transform = ''; });
+  s.addEventListener('keydown', e => { if (e.target.classList.contains('gr') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (s.className.includes('sum')) { summaryOpen = !summaryOpen; base(); } else shut(); } });
+}
+addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented) return; if ($('side').classList.contains('on') && !wide()) side(false); else if (document.body.classList.contains('paged')) closePage(); else if (M.sel || M.line) shut(); });
+// What the card shows when no house is chosen.
+function base() {
+  if (M.sel || M.line || choosing || picker || M.preview || G.busy) return; const s = now()?.summary; if (s && s() !== false) return;
+  put($('sheet')); $('sheet').className = ''; document.body.classList.remove('open', 'base'); room();
+}
+const head = (u, extra) => h('.hd', {}, bubble(u, 46, 23), h('div', {}, h('h2', { dir: 'auto' }, title(u)), u.en && u.dv && h('.dv', {}, u.dv), extra), h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onclick: () => shut() }, icon('x', 19)));
+
+let asked = 0;
+async function openUnit(u, far, full) {
+  if (!u || waying() === 'go') return; if (pinning()) { search?.reset(); return show(u, { min: 1.6, max: 2.4 }); } if (picker) { search?.reset(); if (!M.units.includes(u)) return; if (!pickHouse(u)) return; return show(u, { min: 1.2, max: 2 }); } if (wayPicked(u)) return; wayEnd(); if (!await mayLeave()) return; clean(); popOff(); M.line = null; closeMenu(); if (document.body.classList.contains('paged')) { put($('page')); document.body.classList.remove('paged'); }
+  search?.hide(); pick(u.id); const n = ++asked; if (/^p\d+$/.test(u.id)) history.replaceState(null, '', '/h/' + u.id);
+  const go = () => { if (u.loose) return room(); room(); const k = view.k, [x, y] = toScreen(u.cx, u.cy), out = x < pad.l + 40 || x > innerWidth - pad.r - 40 || y < 110 || y > innerHeight - pad.b - 40; if (far) show(u, { min: 1.2, max: 2 }); else if (out) show(u, { min: k, max: k }); };
+  // Explore: a small window beside the house. The map keeps its zoom.
+  if (mode === 'view' && !full && !u.loose) { put($('sheet')); $('sheet').className = ''; document.body.classList.remove('open', 'base'); room(); if (far) show(u, { min: 1.2, max: 2 }); return popUp(u, P9, far); }
+  const m = now(); if (m?.card) { try { await m.card(u); } catch (e) { return toast(e.message); } if (n === asked && M.sel === u.id) go(); return; }
+  let a; try { a = await api('GET', 'address/' + u.id); } catch (e) { if (n !== asked) return; if (e.status) return toast(e.message); a = { ...u, meters: undefined }; }
+  if (n !== asked || M.sel !== u.id) return; mode === 'edit' ? editCard(u, a) : viewCard(u, a); go();
+}
+// The buttons of a house that come from modules, for the small window and the full card.
+const quick = (u, a) => call('quick', u, a).map(q => ({ ...q, go: async () => { if (q.mode) { await setMode(q.mode); if (mode === q.mode) openUnit(find(u.id)); } else q.go(); } }));
+function viewCard(u, a) {
+  const D = (a.details ?? []).filter(d => d.value), tel = D.find(d => d.kind === 'phone'), c = catOf(a), Q = quick(u, a), big = Q.find(q => q.main), q = (ic, t, on) => h('button.qa', { type: 'button', onclick: on }, h('i', {}, icon(ic, 21)), t), sub = h('p.sub', {}, [c?.name, a.n && `Plot ${a.n}`].filter(Boolean).join(', '));
+  if (!me) return sheet([head(u, sub), btn('Share', 'share', () => share(title(u), u.id), '.soft')], 'mini');
+  sheet([head(u, sub), big && btn(big.name, big.icon, big.go),
+    h('.qs', {}, tel && h('a.qa', { href: 'tel:' + tel.value.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call'), can('edit') && !offline && q('pen', 'Edit', async () => { await setMode('edit'); openUnit(find(u.id)); }), Q.filter(x => x !== big).map(x => q(x.icon, x.name, x.go)), q('share', 'Share', () => share(title(u), u.id))),
+    call('house', u, a),
+    D.length ? h('.card', {}, D.map(d => h('.rw', {}, h('span', {}, d.label), h('b', { dir: 'auto' }, d.kind === 'date' ? new Date(d.value).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : d.value)))) : a.details && h('p.none', {}, 'No details filled in yet.'),
+    a.photos && photoBox(u, a, c, () => openUnit(find(u.id), false, true))]);
+}
+
+/* ---------- edit mode ---------- */
+function editCard(u, a) {
+  const S = M.byId.get(u.id), wide2 = e => { e.classList.add('w'); return e; };
+  const shopNow = isShop(u);
+  const boxes = [input('English name', 'en', a.en, { maxLength: 200 }), input('Dhivehi name', 'dv', a.dv, { dir: 'rtl', lang: 'dv', maxLength: 200 }), select('Category', 'c', [['', 'None'], ...M.cats.map(c => [c.id, c.name])], a.c), input('Plot number', 'n', a.n, { maxLength: 20 }),
+    ...(a.details ?? []).map(d => d.kind === 'choice' ? select(d.label, 'd' + d.id, ['', ...new Set([...d.choices ?? [], ...d.value ? [d.value] : []])], d.value) : input(d.label, 'd' + d.id, d.value, { type: d.kind === 'date' ? 'date' : d.kind === 'phone' ? 'tel' : 'text', inputMode: d.kind === 'number' ? 'decimal' : null, dir: 'auto' })), !a.pl && select('Shown in search', 'h', [['yes', 'Yes'], ['no', 'No']], a.h ? 'yes' : 'no')].filter(Boolean);
+  if (boxes.length % 2) wide2(boxes.at(-1));
+  const f = form('Save', async f => {
+    await api('PUT', 'address/' + a.id, { en: f.get('en'), dv: f.get('dv'), n: f.get('n'), c: f.get('c'), h: f.get('h') !== 'no', details: (a.details ?? []).map(d => ({ id: d.id, value: f.get('d' + d.id) })) });
+    clean(); await loadMap(); chips(); await shut(true); toast('Saved');
+  }, h('.g2', {}, boxes)); f.classList.add('ed'); f.lastChild.prepend(icon('check'));
+  sheet([h('.hd', {}, bubble(u, 46, 23), h('div', {}, h('h2', { dir: 'auto' }, a.en || a.dv ? `Edit ${a.en || a.dv}` : 'Edit address'), h('p.sub', {}, a.pl ? `Joined place, made of ${u.parts.length} areas` : S?.u && (a.en || a.dv || a.n) ? 'Not checked yet. Saving marks it as checked.' : 'Tap a box to change it')), h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onclick: () => shut() }, icon('x', 19))), !a.pl && !u.place && h('.qs.one1', {}, h('button.qa', { type: 'button', onclick: async () => { if (await mayLeave()) { clean(); blockFrom(u.id); } } }, h('i', {}, icon('join', 21)), 'Whole block'), h('button.qa', { type: 'button', onclick: async () => { if (await mayLeave()) { clean(); startChoose([u.id]); } } }, h('i', {}, icon('plus', 21)), 'Select more')), f,
+    btn(u.d ? 'Move the door mark' : 'Mark the door', 'door', async () => { if (await mayLeave()) { clean(); await shut(true); pinStart('door', u); } }, '.soft'), u.d && h('button.link.red', { type: 'button', onclick: safe(async () => { await api('PUT', `address/${u.id}/door`, { remove: true }); clean(); await shut(true); await loadMap(); chips(); toast('Door mark removed'); }) }, 'Remove the door mark'), shopNow && btn('Opening hours and phone', 'shop', () => shopCard(u, a), '.soft'),
+    a.pl && btn('Split into areas again', 'join', safe(async () => { if (!await ask('Split this place?', 'The areas become separate again. The name, details and meters move to the largest one.', 'Split')) return; await api('POST', `places/${a.id}/split`); clean(); await loadMap(); chips(); await shut(true); toast('Split'); }), '.soft')]);
+}
+// Choosing houses on the map for a module: tap, whole block, or search.
+// { title, note, no, can(id), count(id), ids, save(ids), back() }
+async function startPicker(o) { await closePage(true); await shut(true); picker = { ...o, ids: new Set([...o.ids].filter(i => find(i) && !find(i).loose)), block: false }; redraw(); chips(); pickCard(); const L = [...picker.ids].map(find); if (L.length) show(boxOf(L.flatMap(u => [[u.x0, u.y0], [u.x1, u.y1]])), { min: 1.6, max: 1.6 }); }
+function pickHouse(u, quiet) { if (!picker.can(u.id)) { if (!quiet) toast(picker.no ?? 'This house cannot be chosen'); return false; } picker.ids.has(u.id) && !quiet ? picker.ids.delete(u.id) : picker.ids.add(u.id); if (!quiet) pickCard(); return true; }
+function pickCard() {
+  const L = [...picker.ids], n = picker.count?.(L); M.picks = new Set(L.flatMap(i => partsOf(find(i)).map(s => s.id))); kick();
+  sheet([h('.hd', {}, h('div', {}, h('h2', {}, L.length ? `${L.length} ${L.length === 1 ? 'house' : 'houses'}${n ? `, ${n}` : ''}` : 'Choose houses'), h('p.sub', {}, `Tap a house to add it or take it out.${picker.note ? ` ${picker.note}` : ''}`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Stop choosing', onclick: () => stopPicker() }, icon('x', 19))), seg([[false, 'One house'], [true, 'Whole block']], picker.block, k => { picker.block = k; pickCard(); }),
+    btn('Save the list', 'check', safe(async e => { const b = e.currentTarget; b.disabled = true; const o = picker; try { await o.save([...o.ids]); if (picker === o) dropPicker(); } finally { b.disabled = false; } }))], 'mini');
+}
+function dropPicker() { if (!picker) return; picker = null; M.picks = null; put($('sheet')); $('sheet').className = ''; document.body.classList.remove('open', 'base'); redraw(); chips(); room(); kick(); }
+const stopPicker = () => { const o = picker; dropPicker(); o?.back(); };
+const HOURS = v => v === 'closed' ? 'closed' : v ? 'times' : '';
+// Only for shops and services. The server refuses it for homes.
+function shopCard(u, a) {
+  const s = a.shop ?? {}, block = (t, n, v) => { const [x, y] = v && v !== 'closed' ? v.split('-') : ['', ''], T = h('.two', {}, input('Opens', n + '1', x, { type: 'time' }), input('Closes', n + '2', y, { type: 'time' })), k = select(t, n, [['', 'Not known'], ['times', 'Open'], ['closed', 'Closed']], HOURS(v), { onchange: e => { T.hidden = e.target.value !== 'times'; } }); T.hidden = HOURS(v) !== 'times'; return [k, T]; }, get = (f, n, t) => f.get(n) === 'closed' ? 'closed' : f.get(n) !== 'times' ? '' : (() => { if (!f.get(n + '1') || !f.get(n + '2')) throw Error(`Write both times for ${t}.`); return `${f.get(n + '1')}-${f.get(n + '2')}`; })();
+  const f = form('Save', async f => { await api('PUT', `address/${u.id}/shop`, { week: get(f, 'w', 'Saturday to Thursday'), friday: get(f, 'f', 'Friday'), phone: f.get('phone'), note: f.get('note'), public: !!f.get('public') }); clean(); toast('Saved'); await shut(true); }, block('Saturday to Thursday', 'w', s.week), block('Friday', 'f', s.friday), input('Phone number for customers', 'phone', s.phone, { type: 'tel', maxLength: 30 }), input('Note, such as Closed at prayer times', 'note', s.note, { maxLength: 120, dir: 'auto' }), h('.card', {}, sw('Show to the public', 'Only if the owner wants it', s.public, null, { name: 'public' }))); f.lastChild.prepend(icon('check'));
+  sheet([h('.hd', {}, bubble(u, 46, 23), h('div', {}, h('h2', {}, 'Opening hours and phone'), h('p.sub', { dir: 'auto' }, title(u))), h('button.rb.grey', { type: 'button', 'aria-label': 'Back', onclick: async () => { if (await mayLeave()) { clean(); openUnit(find(u.id)); } } }, icon('left', 19))), f]); clean();
+}
+let whole = false;
+const freeOf = a => { const T = [...a].filter(i => M.places.has(M.byId.get(i).g)); if (T.length) toast('Areas of a joined place were left out'); return [...a].filter(i => !T.includes(i)); };
+const blockFrom = id => { const L = freeOf(blockOf([id])); startChoose(L); };
+function startChoose(ids = []) { choosing = true; search?.reset(); pick(null); M.picks = new Set(ids); chips(); chooseCard(); kick(); }
+function endChoose(quiet) { choosing = false; M.picks = null; put($('sheet')); document.body.classList.remove('open'); room(); kick(); if (!quiet) { chips(); base(); } }
+function chooseCard() {
+  const n = M.picks.size, L = [...M.picks];
+  sheet([h('.hd', {}, h('div', {}, h('h2', {}, n ? `${n} ${n === 1 ? 'area' : 'areas'} selected` : 'Select areas'), h('p.sub', {}, whole ? 'Every tap takes the whole block.' : 'Tap an area to add it or take it out.')), h('button.rb.grey', { type: 'button', 'aria-label': 'Stop selecting', onclick: () => endChoose() }, icon('x', 19))),
+    seg([[false, 'One area'], [true, 'Whole block']], whole, k => { whole = k; if (k && n) { M.picks = new Set(freeOf(blockOf(L))); kick(); } chooseCard(); }), n > 0 && h('.qs', {}, n > 1 && h('button.qa.on', { type: 'button', onclick: joinCard }, h('i', {}, icon('join', 23)), 'Join'), h('button.qa', { type: 'button', onclick: manyCard }, h('i', {}, icon('colors', 23)), 'Category'), h('button.qa', { type: 'button', onclick: () => startChoose() }, h('i', {}, icon('x', 23)), 'Clear'))], 'mini');
+}
+const joinCard = () => { const L = [...M.picks], named = L.map(i => M.byId.get(i)).find(s => s.en || s.dv); sheet([h('.hd', {}, h('div', {}, h('h2', {}, `Join ${L.length} areas`), h('p.sub', {}, 'They become one place. The lines of the map stay as they are.')), h('button.rb.grey', { type: 'button', 'aria-label': 'Back', onclick: async () => { if (await mayLeave()) { clean(); chooseCard(); } } }, icon('left', 19))),
+  form('Make one place', async f => { const r = await api('POST', 'places', { ids: L, en: f.get('en'), dv: f.get('dv'), category: f.get('c') }); clean(); endChoose(true); await loadMap(); chips(); toast('Joined'); show(find(r.id)); }, input('English name', 'en', named?.en, { maxLength: 200 }), input('Dhivehi name', 'dv', named?.dv, { dir: 'rtl', lang: 'dv', maxLength: 200 }), select('Category', 'c', [['', 'None'], ...M.cats.map(c => [c.id, c.name])], named?.c))]); };
+const manyCard = () => { const L = [...M.picks]; sheet([h('.hd', {}, h('div', {}, h('h2', {}, 'Choose a category'), h('p.sub', {}, `For ${L.length} ${L.length === 1 ? 'area' : 'areas'}`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Back', onclick: chooseCard }, icon('left', 19))),
+  h('.cats', {}, [...M.cats, { id: null, name: 'No category', color: '#ffffff', icon: 'empty' }].map(c => h('button', { type: 'button', onclick: safe(async () => { const r = await api('POST', 'many', { ids: L, category: c.id }); endChoose(true); await loadMap(); chips(); base(); toast(`${r.changed} changed`); }) }, h('i', { style: `background:${c.color}` }, icon(c.icon, 19)), c.name)))]); };
+
+// One tap on the map answers a question, such as the plot of a row in an Excel file.
+let picking = null;
+async function pickOne(text, test, done, cancel) { await closePage(true); await shut(true); document.body.classList.add('busy'); const end = f => { picking = null; bx.remove(); document.body.classList.remove('busy'); f(); }, bx = h('.pick', {}, h('b', { dir: 'auto' }, text), h('button.link', { type: 'button', onclick: () => end(cancel) }, 'Cancel')); document.body.append(bx); picking = u => { const no = test(u); if (no) return toast(no); end(() => done(u)); }; }
+
+/* ---------- the menu ---------- */
+const folds = { get: k => { try { return JSON.parse(store.get('folds') ?? '{}')[k]; } catch { return undefined; } }, set: (k, v) => { let o = {}; try { o = JSON.parse(store.get('folds') ?? '{}'); } catch {} store.set('folds', JSON.stringify({ ...o, [k]: v })); } };
+const mayset = () => ['people', 'fields', 'map', 'import', 'settings', 'history'].some(can);
+let badges = []; // [element, how many]
+function side(on, quiet) {
+  const s = $('side'); if (on === undefined) on = s.classList.contains('on'); if (wide() && on && s.classList.contains('on') && s.firstChild && !quiet) on = false; const rail = wide() && !on; badges = [];
+  const go = (f, pg) => async e => { const b = e?.currentTarget; if (!await mayLeave()) return; clean(); if (!wide()) side(false); await f(); markSide(); if (pg && document.body.classList.contains('paged')) { $('side').querySelectorAll('.nv.on').forEach(x => x.classList.remove('on')); b?.classList.add('on'); } };
+  const nv = (ic, t, f, { k, pg, n, red, sub } = {}) => { const em = n && h('em' + (red ? '.rd9' : ''), { hidden: true }); if (em) badges.push([em, n]); return h('button.nv' + (sub ? '.sb' : ''), { type: 'button', title: rail ? t : null, onclick: go(f, pg), 'data-k': k || null }, icon(ic, sub ? 19 : 21), h('span', {}, t), em); };
+  const fold = (id, ic, t, kids, first) => { const open = folds.get(id) ?? first; if (kids.length === 1 && id === 'map') return kids; if (rail) return h('button.nv', { type: 'button', title: t, 'data-f': id, onclick: () => { folds.set(id, true); side(true); } }, icon(ic, 21), h('span', {}, t)); return h('.fd' + (open ? '.open' : ''), {}, h('button.nv', { type: 'button', 'aria-expanded': String(!!open), onclick: e => { const p = e.currentTarget.parentNode, v = !p.classList.contains('open'); p.classList.toggle('open', v); e.currentTarget.setAttribute('aria-expanded', String(v)); folds.set(id, v); } }, icon(ic, 21), h('span', {}, h('b', {}, t)), icon('chev', 17)), h('.kids', {}, kids)); };
+  const mk = m => nv(m.icon, m.name, () => setMode(m.id), { k: m.id, sub: true }), own = OWN.filter(m => m.can()), alone = own.length < 2, first = !me || !mods.some(m => modesOf(m).length);
+  const M9 = mods.filter(m => m.name).map(m => { const K = [...modesOf(m).map(mk), ...(offline ? [] : of(m, 'pages').filter(p => p.can?.() ?? true).map(p => nv(p.icon, p.name, p.open, { pg: true, n: p.badge, sub: true })))]; return K.length > 0 && fold(m.id, m.icon, m.name, K, mods.findIndex(x => x.name) === mods.indexOf(m)); }).filter(Boolean);
+  const main = offline ? [] : [can('edit') && nv('note', 'Requests', () => fixesPage(P9), { pg: true, n: () => newFixes, red: true }), (canFix || can('edit')) && nv('send', 'My requests', () => minePage(), { pg: true }), can('photos') && nv('image', 'Photos to approve', () => photosPage(), { pg: true, n: () => newPhotos, red: true }), can('people') && nv('people', 'People and rights', people, { pg: true }), mayset() && nv('set', 'Settings', () => settings(), { pg: true })].filter(Boolean);
+  put(s, h('.brand', {}, h('i.lg', {}, icon('pin', 21)), h('b', {}, 'LaamuMaps'), h('button.rb', { type: 'button', 'aria-label': rail ? 'Open the menu' : 'Close the menu', onclick: () => side(rail) }, icon(rail || wide() ? 'menu' : 'x', 20))),
+    h('.list', {}, app.location && h('button.lc9', { type: 'button', title: app.location, onclick: go(async () => { await closePage(true); home(); }) }, icon('map', 21), h('div', {}, h('small', {}, 'Location'), h('b', {}, app.location))),
+      M.preview ? null : alone ? nv('map', 'Map', async () => { if (mode === 'view') await closePage(true); else await setMode('view'); }, { k: 'view' }) : fold('map', 'map', 'Map', own.map(mk), first || own.some(m => m.id === mode && mode !== 'view')),
+      M9.length > 0 && [h('small.gh', {}, 'Modules'), M9], main.length > 0 && [me && h('small.gh', {}, 'Main app'), main], nv('share', 'Share this map', () => share('LaamuMaps'))),
+    me ? h('.me', {}, h('button.me1', { type: 'button', title: 'My settings', 'aria-label': 'My settings', onclick: go(() => mySettings(me, offline, passwordPage), true) }, av('i'), h('div', {}, h('b', {}, me.username), h('small', {}, 'My settings'))), h('button.rb', { type: 'button', 'aria-label': 'Sign out', title: 'Sign out', onclick: go(signOut) }, icon('out', 20))) : rail ? h('button.nv', { type: 'button', title: 'Sign in', onclick: () => signIn() }, icon('user', 21), h('span', {}, 'Sign in')) : btn('Sign in', 'user', () => { if (!wide()) side(false); signIn(); }));
+  s.classList.toggle('on', on); s.classList.toggle('rail', rail); s.inert = !on && !wide(); document.body.classList.toggle('sided', on && wide()); $('veil').hidden = !on || wide(); if (wide()) { if (!quiet) store.set(me ? 'side' : 'side-public', on ? '1' : '0'); } else if (on) s.querySelector('.nv')?.focus({ preventScroll: true }); markSide(); sideBadges(); room();
+}
+const sideBadges = () => { for (const [e, n] of badges) { let v = 0; try { v = n(); } catch {} e.textContent = v || ''; e.hidden = !v; } };
+let newPhotos = 0; const countPhotos = async () => { if (can('edit') && !offline) try { newFixes = (await api('GET', 'corrections', null, { silent: true })).length; sideBadges(); } catch {} if (!can('photos') || offline) return; try { newPhotos = (await api('GET', 'photos', null, { silent: true })).length; sideBadges(); } catch {} };
+$('veil').addEventListener('click', () => side(false)); hook.page = () => markSide();
+{ let x0 = null; const s = $('side'); s.addEventListener('pointerdown', e => x0 = e.clientX); s.addEventListener('pointerup', e => { if (x0 !== null && x0 - e.clientX > 70 && !wide()) side(false); x0 = null; }); }
+
+/* ---------- account and start ---------- */
+const passwordPage = forced => { const f = form('Save password', async f => { if (f.get('password') !== f.get('again')) throw Error('The two new passwords are not the same.'); await api('POST', 'password', { old: f.get('old'), password: f.get('password') }); clean(); if (forced) boot(); else { await closePage(true); toast('Password changed'); } }, input('Current password', 'old', '', { type: 'password', autocomplete: 'current-password', required: true }), input('New password (at least 8 characters)', 'password', '', { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 }), input('New password again', 'again', '', { type: 'password', autocomplete: 'new-password', required: true })); if (forced) cover('Choose your password', 'You were given a first password. Pick your own to continue.', f); else page('Change password', null, f); };
+async function signOut() { for (const m of mods) if (m.hooks.leave && await m.hooks.leave() === false) return; try { await api('POST', 'logout'); } catch (e) { if (e.status !== 401) return toast(e.message); } await keep.wipe(); await dropMods(); me = null; boot(); }
+const eyeBox = l => { const i = l.querySelector('input'), b = h('button.eye', { type: 'button', 'aria-label': 'Show the password', onclick: () => { const on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-label', on ? 'Hide the password' : 'Show the password'); put(b, icon(on ? 'eyeoff' : 'eye', 19)); } }, icon('eye', 19)); l.append(b); return l; };
+const lined = (ic, l) => { l.classList.add('lined'); const t = l.firstChild, i = l.querySelector('input'); i.placeholder = t.textContent; const s = h('span.vh', {}, t.textContent); t.replaceWith(s); l.prepend(icon(ic, 18)); return l; };
+const loginForm = () => { const f = form('Sign in', async f => { await api('POST', 'login', { username: f.get('username'), password: f.get('password') }, { silent: true }); clean(); await boot(); }, lined('user', input('Username', 'username', '', { required: true, autocomplete: 'username', autocapitalize: 'none' })), eyeBox(lined('lock', input('Password', 'password', '', { type: 'password', autocomplete: 'current-password', required: true })))); f.dataset.loose = '1'; f.lastChild.prepend(icon('out', 18)); return f; };
+const signIn = () => cover(look0?.title || 'LaamuMaps', look0?.note, loginForm(), { back: isPublic });
+// The page before the map: a small card in the middle, with the logo, a title and a note on top.
+const cover = (t, s, ...k) => { const o = k.at(-1)?.back !== undefined ? k.pop() : {}; put($('cover'), h('.cv', {}, h('.in3', { role: 'dialog', 'aria-label': t }, h('.tp', {}, h('img', { src: look0?.logo ? '/api/logo?v=' + look0.logo : '/icon.svg', alt: '' }), h('h1', { dir: 'auto' }, t), s && h('p', { dir: 'auto' }, s)), k.flat().some(Boolean) && h('.cc', {}, k), o.back && h('button.bk2', { type: 'button', onclick: () => { clean(); wantSearch = false; put($('cover')); locAsk(); } }, icon('map', 17), 'Back to the map')))); if (matchMedia('(pointer:fine)').matches || wantSearch) $('cover').querySelector('input')?.focus({ preventScroll: true }); };
+hook.lost = () => { if (!me) return; toast('Please sign in again'); me = null; boot(); };
+
+M.hold = s => { if (mode !== 'edit' || !s || picking || G.busy || M.preview || document.body.classList.contains('paged')) return false; if (M.places.has(s.g)) { toast('This belongs to a joined place. Split it first.'); return true; } mayLeave().then(y => { if (!y) return; clean(); const L = freeOf(blockOf([s.id])); startChoose(choosing && M.picks ? [...M.picks, ...L] : L); }); return true; };
+M.tap = (s, p) => { closeMenu(); if (M.preview || mode === 'place' || pinning() || document.body.classList.contains('busy') && !picking && !G.busy) return; if (layerTap(p)) return; if (!picking && !choosing && !picker && !waying()) { const c = roadAt(...p); if (c) return roadCard(c); } if (wayTap(unitOf(s))) return; if (!picking && !choosing && !picker && (closeMenu(), call('tap', p).some(Boolean))) return; const u = unitOf(s); if (picker) { if (!s) return; if (!picker.block) return void pickHouse(u); const L = [...new Set([...blockOf([s.id])].map(i => unitOf(M.byId.get(i))))].filter(x => picker.can(x.id)); if (!L.length) return toast(picker.none ?? 'No house in this block can be chosen'); const out = L.every(x => picker.ids.has(x.id)); for (const x of L) out ? picker.ids.delete(x.id) : pickHouse(x, true); return pickCard(); } if (picking) { if (u) picking(u); return; } if (choosing) { if (!s) return; if (M.places.has(s.g)) return toast('This belongs to a joined place. Split it first.'); { const on = M.picks.has(s.id), B = whole ? freeOf(blockOf([s.id])) : [s.id]; for (const i of B) on ? M.picks.delete(i) : M.picks.add(i); } chooseCard(); return kick(); } if (u && mode === 'view' && !u.h && !u.en && !u.dv) return M.sel || M.line ? shut() : undefined; if (u) openUnit(u); else if (M.sel || M.line) shut(); };
+M.down = () => { touched(); search?.hide(); closeMenu(); };
+function tools() {
+  const hold = (ic, t, f) => { let a, b; const end = () => { clearTimeout(a); clearInterval(b); }; return h('button.zm', { type: 'button', 'aria-label': t, onpointerdown: () => { zoomBy(f); a = setTimeout(() => b = setInterval(() => zoomBy(f ** .35), 90), 380); }, onpointerup: end, onpointerleave: end, onpointercancel: end, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoomBy(f); } } }, icon(ic, 21)); };
+  put($('tool'), h('.stk', {}, h('button', { type: 'button', id: 'layb', 'aria-label': 'Map layers', 'aria-expanded': 'false', hidden: true, onclick: () => menu() }, icon('layers', 20)), hold('plus', 'Zoom in', 1.7), hold('minus', 'Zoom out', 1 / 1.7), turnButtons(), h('button.fit', { type: 'button', hidden: !G.ok('home'), 'aria-label': 'Show the whole island', onclick: () => home() }, icon('fit', 20)))); loc = locButton(); $('tool').append(loc); seatLoc(); menuBtn(); locReady();
+}
+// The pin sits in the search bar on a phone. When a card covers the bar, it moves to the other buttons.
+let loc = null;
+const seatLoc = () => { const to = $('locs'); if (!loc) return; const at = !wide() && to && !document.body.classList.contains('open') && !waying() && !pinning() ? to : $('tool'); if (loc.parentNode !== at) at.append(loc); };
+const linked = () => /^\/h\/(p\d+)/.exec(location.pathname)?.[1] ?? /^#(p\d+)$/.exec(location.hash)?.[1];
+async function boot() {
+  picking = null; choosing = whole = false; dropPicker(); clean(); wayEnd(); pinEnd(); leave(); popOff(); locOff(); resetLayers(); newPhotos = newFixes = 0; M.preview = false; document.querySelectorAll('.pick,.ask').forEach(e => e.remove()); for (const i of ['top', 'dock', 'chips', 'tool', 'sheet', 'page', 'side']) put($(i)); $('sheet').className = ''; $('side').classList.remove('on', 'rail'); mods.length = 0; loc = null; $('veil').hidden = true; document.body.className = ''; pick(null); M.picks = null; M.hits = new Set(); filter = null; offline = false;
+  let kept = null, s; try { s = await api('GET', 'state', null, { silent: true }); }
+  catch (e) { const k = await keep.get('me'), m = await keep.get('map'); if (e.status || !k || !m || m.user !== k.username) return cover('LaamuMaps', e.message, btn('Try again', null, boot)); s = { user: k }; offline = true; Object.assign(s, await keptMods()); kept = JSON.parse(m.m); }
+  me = s.user; app.location = s.location ?? ''; isPublic = !!s.public; gate = s.search !== 'open'; canFix = !!s.fix; G.needLoc = s.loc !== false; G.off = new Set(me ? [] : s.off ?? []); M.turn = G.ok('turn'); look0 = s.signin ?? look0; if (me?.prefs?.size) store.set('size', me.prefs.size); applySize();
+  if (s.setup) return s.local ? cover('Welcome', 'Create the first admin account for LaamuMaps.', form('Create admin', async f => { if (f.get('password') !== f.get('again')) throw Error('The two passwords are not the same.'); await api('POST', 'setup', { username: f.get('username'), password: f.get('password') }); clean(); await boot(); }, input('Username', 'username', '', { required: true, autocapitalize: 'none' }), input('Password (at least 8 characters)', 'password', '', { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 }), input('Password again', 'again', '', { type: 'password', autocomplete: 'new-password', required: true }))) : cover('Not ready yet', 'Open the app on the server computer first to create the admin account.');
+  if (!me && !isPublic) return cover(look0?.title || 'LaamuMaps', look0?.note, loginForm());
+  if (me?.mustChange) return passwordPage(true);
+  await openMods(s.modules); if (kept) { setMap(kept); setPlace(kept); } if (offline && !modes().some(m => m.offline)) return cover('LaamuMaps', 'There is no internet. Connect to the internet and try again.', btn('Try again', null, boot));
+  put($('cover')); const want = store.get('mode'), has = modes(); mode = me && want !== 'place' && has.some(m => m.id === want) ? want : 'view'; if (offline) mode = has.find(m => m.offline).id; autoFol = !!now()?.follow; M.dots = mode === 'edit';
+  if (!offline && needsCopy()) { keep.set('me', me); saveMods(s); }
+  topBar(); tools(); side(wide() && (me ? store.get('side') !== '0' : store.get('side-public') === '1'), true);
+  if (!offline) { try { await loadMap(); } catch (e) { return cover('LaamuMaps', e.message, btn('Try again', null, boot)); } } chips(); redraw(); base(); await callEach('boot', mode); chips(); app.base();
+  if (offline) toast('No internet. You can keep working.'); const u = find(linked()); if (u) openUnit(unitOf(u), true); else if (linked()) { history.replaceState(null, '', '/'); toast('This address is not on the map.'); } if (wantSearch && me) search.focus(); wantSearch = false; countPhotos(); locAsk();
+  for (const f of ['16px Faruma', '16px Figtree', '600 16px Figtree']) document.fonts.load(f, f.includes('Fa') ? 'އ' : 'a').then(redraw);
+}
+// Glass costs work to draw, so simple phones get plain panels.
+if ((navigator.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2) document.documentElement.classList.add('weak');
+// The server has a newer version. At the start the map opens again by itself, later the person chooses.
+let late = false, started = false; const typing = () => !!document.querySelector('form') || G.busy || mode === 'place' || !!waying() || pinning() || !!picker || $('sheet').querySelector('.ph') || document.body.classList.contains('finding');
+hook.newer = b => { if (late) return; late = true; let was; try { was = sessionStorage.getItem('fresh'); sessionStorage.setItem('fresh', b); } catch {} if (!started && was !== b) return location.reload(); document.body.append(h('button.chip', { id: 'newv', type: 'button', onclick: async () => { if (await mayLeave()) { clean(); location.reload(); } } }, icon('up', 17), 'New version. Tap to refresh')); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && late && !typing()) location.reload(); });
+addEventListener('online', () => { if (offline) boot(); }); addEventListener('offline', () => { if (now()?.offline) toast('No internet. Your work waits on this phone.'); });
+let width = innerWidth; addEventListener('resize', () => { if ((width >= 900) !== wide() && $('side').firstChild) { side(wide() && (me ? store.get('side') !== '0' : store.get('side-public') === '1'), true); chips(); } width = innerWidth; });
+addEventListener('hashchange', () => { const u = find(linked()); if (u && M.sel !== u.id) openUnit(unitOf(u), true); });
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+boot().finally(() => { started = true; });

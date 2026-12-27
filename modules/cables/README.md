@@ -1,7 +1,5 @@
-# Cables module
+# Cables
 
-Belongs here: the underground lines on the map (electricity, fiber, water and sewerage) and their details. Water and sewerage are here as proposed in the plan; the owner has not confirmed that yet.
+The underground lines on the map (electricity, fiber, water and sewerage) and their details. Version and rights are in `module.json`. Its chat starts with `CLAUDE.md`.
 
-It gets its own chat, version and update file. Sample lines are never shown to the public.
-
-**Nothing is here yet.** This still works inside version 1.9.0 in `code/app`. It moves here only after the owner writes "build".
+`server.js` and `lines.js` hold the addresses. `public/main.js` is for people who are signed in, `public/view.js` is the small part for everyone.

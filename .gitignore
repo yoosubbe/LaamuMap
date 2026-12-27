@@ -5,6 +5,7 @@ devdata/
 # The secret key that signs updates. Never commit it.
 *.key
 # Made by tools/make_release.sh
+LaamuMaps-*.zip
 FonadhooMap-update-*.zip
 # Computer leftovers
 .DS_Store
