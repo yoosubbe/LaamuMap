@@ -4,9 +4,10 @@ import { find, title } from './map.js';
 import { app } from './mods.js';
 const name = x => x.en || x.dv, where = x => x.placed ? 'On the map' : 'No place yet';
 export const alike = async () => app.can('edit') && !app.offline() ? api('GET', 'alike') : [];
-export const undoMerge = safe(async merge => { const r = await api('POST', 'alike/undo', { merge }); await app.reload(); toast('Two houses again'); app.tell('app.houses', {}); return r; });
+let bar = null;
+export const undoMerge = safe(async merge => { bar?.remove(); const r = await api('POST', 'alike/undo', { merge }); await app.reload(); toast('Two houses again'); app.tell('app.houses', {}); return r; });
 // Undo stays on the screen for a while after joining.
-let bar = null; function offer(merge, n) { bar?.remove(); const b = bar = h('.und', { role: 'status' }, icon('check', 18), h('span', {}, 'Merged into ', h('bdi', {}, n)), h('button.btn.soft.sml', { type: 'button', onclick: async () => { b.remove(); await undoMerge(merge); } }, icon('undo', 17), 'Undo')); document.body.append(b); setTimeout(() => b.remove(), 15000); }
+function offer(merge, n) { bar?.remove(); const b = bar = h('.und', { role: 'status' }, icon('check', 18), h('span', {}, 'Merged into ', h('bdi', {}, n)), h('button.btn.soft.sml', { type: 'button', onclick: async () => { b.remove(); await undoMerge(merge); } }, icon('undo', 17), 'Undo')); document.body.append(b); setTimeout(() => b.remove(), 15000); }
 export const mergePair = ({ a, b }) => new Promise(done => {
   let how = a.placed || !b.placed ? 'a' : 'b'; const end = v => { clean(); done(v); }, box = h('.two', { hidden: true }, input('English name', 'en', name(a) === a.dv ? '' : a.en, { maxLength: 200 }), input('Dhivehi name', 'dv', a.dv ?? b.dv, { dir: 'rtl', lang: 'dv', maxLength: 200 })), both = a.placed && b.placed;
   const pick = (k, t, s) => h('label.pk9', {}, h('input', { type: 'radio', name: 'how', value: k, checked: how === k, onchange: () => { how = k; box.hidden = k !== 'own'; } }), h('div', {}, h('b', { dir: 'auto' }, t), s && h('small', {}, s)));
