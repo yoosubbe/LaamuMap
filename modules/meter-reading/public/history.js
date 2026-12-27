@@ -1,6 +1,7 @@
 // Old readings of a house: small table, bill amounts, and adding a month nobody read.
 import { h, put, icon, api, toast, monthName, num, when, uuid, shrink, safe, sees, title } from '../../kit.js';
 import { between } from './bill.js';
+import { tel } from './meters.js';
 import { R, money, amount, thisMonth } from './read.js';
 const nm = m => { const k = m.kind === 'water' ? 'Water' : 'Electricity'; return m.label && m.label.toLowerCase() !== k.toLowerCase() ? m.label : k; }, unit = m => m.kind === 'water' ? 'm³' : 'kWh', step = (m, n) => { const d = new Date(m + '-15'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
 const short = (m, y) => monthName(m).slice(0, 3) + (y ? ` ${m.slice(2, 4)}` : ''), dot = 'to approve';
@@ -17,7 +18,7 @@ export const latest = m => { const { rows } = rowsOf(m), r = rows.find(x => x.ok
 
 export function meterRows(M2, open) {
   const L = M2.map(m => ({ m, l: latest(m) })), T = L.filter(x => x.l?.sum != null && x.l.m === L.find(y => y.l?.sum != null).l.m), sum = T.reduce((s, x) => s + x.l.sum, 0);
-  return h('.card.mrs', {}, L.map(({ m, l }) => h('button.it', { type: 'button', onclick: () => open(m.id) }, h('i.' + (m.kind === 'water' ? 'drop' : 'bolt'), {}, icon(m.kind === 'water' ? 'drop' : 'bolt', 19)), h('div', {}, h('b', { dir: 'auto' }, nm(m)), h('small', {}, [m.number, l ? `${num(l.v)} in ${short(l.m)}` : 'No readings yet'].join(', '))), h('div.rt', {}, h('b', {}, l?.sum != null ? money(l.sum) : l?.used != null ? `${num(l.used)} ${unit(m)}` : ''), l?.sum != null && h('small', {}, `${num(l.used)} ${unit(m)}`)))), T.length > 1 && h('.rw.sum', {}, h('span', {}, `Together, ${monthName(T[0].l.m)}`), h('b', {}, money(sum))));
+  return h('.card.mrs', {}, L.map(({ m, l }) => h('button.it', { type: 'button', onclick: () => open(m.id) }, h('i.' + (m.kind === 'water' ? 'drop' : 'bolt'), {}, icon(m.kind === 'water' ? 'drop' : 'bolt', 19)), h('div', {}, h('b', { dir: 'auto' }, nm(m)), h('small', {}, [m.number, l ? `${num(l.v)} in ${short(l.m)}` : 'No readings yet'].join(', ')), m.phone && h('small', {}, `Contact ${tel(m.phone)}`)), h('div.rt', {}, h('b', {}, l?.sum != null ? money(l.sum) : l?.used != null ? `${num(l.used)} ${unit(m)}` : ''), l?.sum != null && h('small', {}, `${num(l.used)} ${unit(m)}`)))), T.length > 1 && h('.rw.sum', {}, h('span', {}, `Together, ${monthName(T[0].l.m)}`), h('b', {}, money(sum))));
 }
 
 const FL = { lower: 'Lower than before', high: 'Unusually high', nolocation: 'No location', second: 'Second reading', far: 'Far from the house' };

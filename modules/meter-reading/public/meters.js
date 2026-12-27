@@ -1,7 +1,8 @@
 // The meters of a house: adding and changing them.
-import { $, h, put, icon, api, toast, form, input, select, sw, seg, item, card, btn, clean, mayLeave, title, redraw, num, monthName, norm, find, app } from '../../kit.js';
-import { R, loadMonth, thisMonth } from './read.js';
+import { $, h, put, icon, api, toast, form, input, sw, seg, item, card, btn, clean, mayLeave, ask, safe, title, redraw, num, monthName, norm, find, M, app } from '../../kit.js';
+import { loadMonth, thisMonth } from './read.js';
 export const kindName = m => { const k = m.kind === 'water' ? 'Water' : 'Electricity'; return !m.label || m.label.toLowerCase() === k.toLowerCase() ? k : m.kind === 'water' ? `${k}, ${m.label}` : m.label; };
+const can = r => app.can(r);
 // Which houses have meters, for the colours in Meters.
 export let metered = {}; let all = null, words = '', kind = 'all', shown = 100, at = 0;
 export const loadMetered = async () => { [metered, all] = await Promise.all([api('GET', 'metered'), api('GET', 'meters')]); redraw(); };
@@ -20,21 +21,32 @@ export function meterList() {
   draw(); app.sheet([h('.hd', {}, h('div', {}, h('h2', {}, 'Meters'), h('p.sub', {}, `${many(L.length, 'meter')} in ${many(new Set(L.map(x => x.u.id)).size, 'house')}`))), L.length > 0 && [h('.find', {}, icon('search', 18), h('input', { type: 'search', value: words, placeholder: 'House, meter number or Sub', 'aria-label': 'House, meter number or Sub', dir: 'auto', oninput: e => { words = e.target.value; shown = 100; draw(); } })), !few && tabs], box], 'sum');
   $('sheet').scrollTop = at;
 }
-// The meters of a house as open boxes. Used in Meters, and in Read for new ones.
-function meterBoxes(L, paid) {
-  const list = h('.ms'), add = (m = {}) => { const face = h('i'), t = h('b'), s = h('small'), c = h('details.mt', { open: !m.id }, h('summary', {}, face, h('div', {}, t, s), icon('pen', 18)), h('.in2', {}, h('.two', {}, select('Type', 'mk', [['electricity', 'Electricity'], ['water', 'Water']], m.kind), input('Meter number', 'mn', m.number, { required: true, maxLength: 40 })), input('Name, such as First floor', 'ml', m.label, { maxLength: 80 }), sw('Monthly fee on this meter', 'Counted once for a house', m.id ? !!m.fee : !paid && !m.kind && !list.querySelector('[name=mf]:checked'), null, { name: 'mf' })), h('button.link.red', { type: 'button', onclick: () => { c.remove(); list.dispatchEvent(new Event('input', { bubbles: true })); } }, 'Remove this meter'));
-    const val = n => c.querySelector(`[name=${n}]`).value.trim(), look = () => { const w = val('mk') === 'water'; c.querySelector('.sw').hidden = w; face.className = w ? 'drop' : 'bolt'; put(face, icon(w ? 'drop' : 'bolt', 20)); t.textContent = kindName({ kind: val('mk'), label: val('ml') }); s.textContent = val('mn') || 'New meter'; };
-    c.addEventListener('input', look); c.addEventListener('invalid', () => { c.open = true; }, true); look(); c.dataset.id = m.id ?? ''; list.append(c); return c; };
-  L.forEach(add); return { list, add, values: () => [...list.children].map(c => ({ id: c.dataset.id, kind: c.querySelector('[name=mk]').value, number: c.querySelector('[name=mn]').value, label: c.querySelector('[name=ml]').value, fee: c.querySelector('[name=mk]').value !== 'water' && c.querySelector('[name=mf]').checked })) };
+
+/* ---------- one meter, in its own form ---------- */
+export const tel = t => String(t ?? '').replace(/^(\d{3})(\d{4})$/, '$1 $2');
+const kindOf = m => m.kind === 'water' ? 'Water' : 'Electricity', ic = m => m.kind === 'water' ? 'drop' : 'bolt';
+// L: the meters the house has now. m: the one to change, or nothing for a new one. done(again): again is true after "Save, then add another".
+function meterForm(u, L, m, { back, done, first = '' }) {
+  let kind = m?.kind === 'water' ? 'water' : 'electricity'; const see = can('details'), others = L.filter(x => x.id !== m?.id), paid = others.some(x => x.fee), had = [...new Set(others.map(x => x.phone).filter(Boolean))].filter(t => t !== m?.phone).slice(0, 2);
+  const kinds = seg([['electricity', 'Electricity', 'bolt'], ['water', 'Water', 'drop']], kind, k => { kind = k; [...kinds.children].forEach((b, i) => { const on = (i ? 'water' : 'electricity') === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }); look(); kinds.dispatchEvent(new Event('input', { bubbles: true })); });
+  const fee = sw('Monthly fee on this meter', 'Counted once for a house', m ? !!m.fee : !paid, null, { name: 'mf' }), look = () => { fee.hidden = kind === 'water'; }, phone = see && input('Contact number', 'mp', tel(m ? m.phone : first), { type: 'tel', inputMode: 'tel', maxLength: 20 });
+  let again = false; const f = form('Save', async f => {
+    const more = again; again = false; const V = { kind, number: f.get('mn'), sub: f.get('ms'), label: f.get('ml'), fee: kind !== 'water' && !!f.get('mf'), ...(see && { phone: f.get('mp') }) };
+    if (m) await api('PUT', 'meters/' + m.id, V); else await api('POST', `address/${u.id}/meters`, { meters: [V] }); clean(); toast(m ? 'Saved' : 'Meter added'); await done(more);
+  }, kinds, h('.two', {}, input('Meter number', 'mn', m?.number, { required: true, maxLength: 40 }), input('Sub', 'ms', m?.sub, { inputMode: 'numeric', maxLength: 20 })), input('Name, such as First floor', 'ml', m && m.label !== kindOf(m) ? m.label : '', { maxLength: 80 }),
+  phone, see && had.map(t => { const b = h('button.link.mfl', { type: 'button', onclick: () => { const i = phone.querySelector('input'); i.value = tel(t); i.dispatchEvent(new Event('input', { bubbles: true })); b.remove(); } }, `Use ${tel(t)}, from another meter here`); return b; }), see && h('p.hn', {}, 'Only people who may see house details can see this number.'), fee);
+  look(); f.classList.add('mf1'); f.lastChild.prepend(icon('check')); if (!m) f.append(h('button.btn.soft', { type: 'submit', onclick: () => { again = true; } }, icon('plus'), 'Save, then add another')); f.addEventListener('invalid', () => { again = false; }, true);
+  app.sheet([h('.hd', {}, app.bubble(u, 46, 23), h('div', {}, h('h2', {}, m ? 'Change the meter' : 'Add a meter'), h('p.sub', { dir: 'auto' }, `In ${title(u)}`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Back to the house', onclick: async () => { if (await mayLeave()) { clean(); back(); } } }, icon('x', 19))), f,
+    m && h('button.link.red', { type: 'button', onclick: safe(async () => { if (!await ask('Remove this meter?', `${kindName(m)}, ${m.number}. Its old readings stay saved.`, 'Remove', 'Keep it', true)) return; await api('PUT', 'meters/' + m.id, { remove: true }); clean(); toast('Removed'); await done(false); }) }, 'Remove this meter')]); clean();
 }
-const more = B => btn('Add a meter', 'plus', () => { const c = B.add(); c.scrollIntoView({ block: 'nearest' }); c.querySelector('[name=mn]').focus(); }, '.soft');
+// The number a house had before its first meter.
+const oldTel = (a, L) => L.length ? '' : (a.details ?? []).find(d => /^contact number$/i.test(d.label))?.value ?? '';
 export async function meterCard(u) {
-  const a = await api('GET', 'address/' + u.id); if (app.now() !== 'meters') return;
-  const n = a.meters?.length ?? 0, B = meterBoxes(a.meters ?? []); if (!n) B.add(); const f = form('Save meters', async () => { await api('PUT', `address/${a.id}/meters`, { meters: B.values() }); clean(); await loadMetered(); await app.shut(true); app.base(); toast('Saved'); }, B.list); f.lastChild.before(more(B)); f.lastChild.prepend(icon('check'));
-  app.sheet([app.head(u, h('p.sub', {}, n ? `${n} ${n === 1 ? 'meter' : 'meters'}` : 'No meters yet')), f]);
+  const a = await api('GET', 'address/' + u.id); if (app.now() !== 'meters' || M.sel !== u.id) return; const L = a.meters ?? [], again = safe(() => meterCard(u));
+  const go = m => meterForm(u, L, m, { first: oldTel(a, L), back: again, done: async more => { await loadMetered(); if (!more) return meterCard(u); const b = await api('GET', 'address/' + u.id); if (M.sel === u.id) { L.splice(0, L.length, ...b.meters ?? []); go(null); } } });
+  app.sheet([app.head(u, h('p.sub', {}, L.length ? `${L.length} ${L.length === 1 ? 'meter' : 'meters'}` : 'No meters yet')), L.length > 0 && card(L.map(m => item(ic(m), kindName(m), [m.number, tel(m.phone)].filter(Boolean).join(', '), icon('pen', 18), () => go(m), ic(m)))), btn('Add a meter', 'plus', () => go(null), L.length ? '.soft' : '')]);
 }
 // Readers with the right add meters on the way.
-export function newMeters(u, back) {
-  const B = meterBoxes([], (R.by.get(u.id) ?? []).some(m => m.fee)); B.add(); const f = form('Save', async () => { const V = B.values(); if (!V.length) throw Error('Fill in the meter first.'); await api('POST', `address/${u.id}/meters`, { meters: V }); clean(); await loadMonth(); toast(V.length === 1 ? 'Meter added' : `${V.length} meters added`); back(); }, B.list); f.lastChild.before(more(B)); f.lastChild.prepend(icon('check'));
-  app.sheet([h('.hd', {}, app.bubble(u, 46, 23), h('div', {}, h('h2', {}, 'Add meters'), h('p.sub', { dir: 'auto' }, `To ${title(u)}`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Back to the house', onclick: async () => { if (await mayLeave()) { clean(); back(); } } }, icon('x', 19))), f]); clean();
-}
+export const newMeters = safe(async (u, back) => {
+  const a = await api('GET', 'address/' + u.id), go = L => meterForm(u, L, null, { first: oldTel(a, L), back, done: async more => { await loadMonth(); if (!more) return back(); go((await api('GET', 'address/' + u.id)).meters ?? []); } }); if (M.sel === u.id) go(a.meters ?? []);
+});
