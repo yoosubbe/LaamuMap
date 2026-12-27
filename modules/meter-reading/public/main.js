@@ -1,7 +1,7 @@
 // Meter reading: the three ways to use the map (Read, Check, Meters), the pages, and what a house shows.
 import { h, icon, api, toast, form, input, select, card, row, item, tag, btn, page, closePage, ask, clean, safe, when, monthName, num, colorField, M, view, find, title, app } from '../../kit.js';
 import { R, said, usedOf, costOf, totalOf, mayFix, fixPage, money, loadMonth, loadQueue, flush, waiting, status, needsCheck, isDone, readPage, waitPage, meterName, meterUnit, thisMonth, mineOf, listOn, tally, listPage } from './read.js';
-import { kindName, metered, loadMetered, meterCard, newMeters } from './meters.js';
+import { kindName, metered, loadMetered, enterMeters, forgetMeters, meterList, meterCard, newMeters } from './meters.js';
 import { between } from './bill.js';
 import { historyCard, meterRows, latest } from './history.js';
 import { housesPage } from './houses.js';
@@ -71,13 +71,13 @@ const monthPage = safe(async (m = thisMonth()) => {
 
 /* ---------- what the map gets from this module ---------- */
 export default function start() {
-  Object.assign(R, { open: true, month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'given', colors: {} });
+  Object.assign(R, { open: true, month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'given', colors: {} }); forgetMeters();
   R.changed = () => { app.chips(); if (['read', 'check'].includes(app.now())) app.base(); app.badges(); };
   return {
     modes: [
       { id: 'read', name: 'Read', icon: 'gauge', can: () => can('read'), offline: true, follow: true, fill: readFill, fade: u => listOn() && !mineOf(u.id), chips: readChips, summary: readSummary, card: readCard, enter: loadMonth },
       { id: 'check', name: 'Check', icon: 'check', can: () => can('check'), fill: u => needsCheck(u.id) ? '#ffb4a8' : null, chips: () => h('.legend', {}, key('#ffb4a8', 'Needs checking')), summary: checkSummary, card: checkCard, enter: loadMonth },
-      { id: 'meters', name: 'Meters', icon: 'bolt', can: () => can('addmeters'), fill: u => metered[u.id] ? '#c9deec' : u.h ? '#fff3d6' : null, chips: () => h('.legend', {}, key('#c9deec', 'Has a meter'), key('#fff3d6', 'No meter yet')), card: meterCard, enter: loadMetered }],
+      { id: 'meters', name: 'Meters', icon: 'bolt', can: () => can('addmeters'), fill: u => metered[u.id] ? '#c9deec' : u.h ? '#fff3d6' : null, chips: () => h('.legend', {}, key('#c9deec', 'Has a meter'), key('#fff3d6', 'No meter yet')), summary: meterList, card: meterCard, enter: enterMeters }],
     pages: [
       { icon: 'home', name: 'Houses', can: () => can('meters'), open: () => housesPage() },
       { icon: 'people', name: 'Reading lists', can: () => can('assign'), open: () => listsPage() },

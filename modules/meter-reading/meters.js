@@ -35,6 +35,9 @@ export function meterRoutes({ on, need, str, q, tx, log, hear }) {
     await t('INSERT INTO reading_lists(month,user_id,meter_id,given_by,own) SELECT DISTINCT ON (l.user_id,n.id,l.own) l.month,l.user_id,n.id,l.given_by,l.own FROM reading_lists l JOIN meters m ON m.id=l.meter_id CROSS JOIN unnest($2::bigint[]) n(id) WHERE m.address_id=$1 AND l.month=$3 AND NOT l.meter_id=ANY($2) ON CONFLICT DO NOTHING', [a.id, r.made, M]);
     await log(t, user, 'Meters added', a.name_en || a.name_dv || a.id, null, r.after); return { ids: r.made };
   }));
+  // Every meter with its last reading that counts, for the list in Meters. The screen knows the names of the houses.
+  on('GET', 'meters', 'addmeters', () => q(`SELECT m.id::int,m.address_id a,m.kind,m.label,m.meter_number number,m.sub,r.value::float v,to_char(r.month,'YYYY-MM') AS month FROM meters m
+    LEFT JOIN LATERAL (SELECT value,month FROM counted WHERE meter_id=m.id ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) r ON true WHERE m.active ORDER BY m.address_id,m.kind,m.id`));
   on('GET', 'metered', ['addmeters', 'assign', 'read'], () => q('SELECT address_id a,array_agg(id::int ORDER BY id) m FROM meters WHERE active GROUP BY 1').then(r => Object.fromEntries(r.map(x => [x.a, x.m]))));
 
   // Another part of the app moves, joins or removes houses. Everything here runs inside the same change.
