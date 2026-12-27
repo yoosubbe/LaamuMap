@@ -1,0 +1,45 @@
+// The drawing of the island: a new file, its versions, and the import of many houses from Excel.
+import { h, icon, toast, api, safe, ask, form, card, row, item, tag, sw, btn, when, num, page, closePage, clean } from './ui.js';
+import { M, setMap, show, redraw, toScreen, boxOf } from './map.js';
+import { G, matchPage, scalePage } from './layers.js';
+import { pointsPage } from './place.js';
+import { app, call } from './mods.js';
+
+/* ---------- import ---------- */
+let from = null; // the page to go back to
+export function importPage(back = from) { from = back; page('Import houses', { back, sub: 'Fill in many houses at once, from Excel' }, h('.note', {}, h('span', {}, 'The first row needs column names: English name, Dhivehi name, Plot number, Category. You can also use the names of your details, such as Owner.')), form('Check the file', async f => { const file = f.get('file'); if (!file?.size) throw Error('Choose an Excel file first.'); const r = await api('POST', 'import/preview', file, { raw: true }); clean(); review(r); }, h('label', {}, 'Excel file (.xlsx)', h('input.in', { type: 'file', name: 'file', accept: '.xlsx' })))); }
+function review(r) {
+  const { rows, ignored, unknown } = r, open = rows.filter(x => !x.id), ok = rows.length - open.length;
+  page('Check the import', { back: () => importPage() }, card(row('Rows', num(rows.length)), row('Matched to a plot', num(ok)), row('Need a plot', num(open.length))), ignored.length > 0 && h('.note.warn', {}, h('span', {}, `These columns are not used: ${ignored.join(', ')}`)), unknown?.length > 0 && h('.note.warn', {}, h('span', {}, `These categories do not exist, so they are left out: ${unknown.slice(0, 12).join(', ')}`)),
+    ok > 0 && btn(`Import ${ok} ${ok === 1 ? 'address' : 'addresses'}`, 'up', safe(async e => { const b = e.currentTarget; b.disabled = true; try { const s = await api('POST', 'import/save', { rows: rows.filter(x => x.id) }); await app.reload(); await closePage(true); toast(`${s.saved} addresses imported`); } finally { b.disabled = false; } })),
+    open.length > 0 && [h('h3', {}, 'Tap a row to pick its plot, or leave it out'), card(open.slice(0, 200).map(x => item('pin', x.en || x.dv, x.n ? `Plot ${x.n}` : `Row ${x.row}`, tag('Pick'), () => pickFor(x, r))))]);
+}
+const pickFor = (x, r) => app.pickOne(`Tap the plot for ${x.en || x.dv}`, u => u.place ? 'This is a joined place. Pick a single plot.' : r.rows.some(q => q.id === u.id) ? 'Another row already uses that plot.' : null, u => { x.id = u.id; review(r); }, () => review(r));
+
+/* ---------- map file ---------- */
+let back0 = null;
+export async function mapPage(back = back0) { back0 = back;
+  const j = await api('GET', 'mapfile'); if (j.state === 'working') return working(); if (j.state === 'ready') return newMap(j); const v = await api('GET', 'mapversions');
+  page('Map file', { back, sub: 'Upload a new drawing of the island' }, j.state === 'error' && h('.note.bad', {}, icon('warn', 21), h('span', {}, j.error)), form('Upload and check', async f => { const file = f.get('svg'); if (!file?.size) throw Error('Choose the SVG file first.'); if (file.size > 95e6) throw Error('This file is too large. The limit is 95 MB.'); toast('Uploading'); await api('POST', 'mapfile', file, { raw: true, headers: { 'X-Name': encodeURIComponent(file.name) } }); clean(); await working(); }, h('label', {}, 'Map drawing (.svg)', h('input.in', { type: 'file', name: 'svg', accept: '.svg,image/svg+xml' })), h('.note', {}, h('span', {}, 'Use the same artboard size every time and keep names as text. Nothing changes until you publish.'))),
+    h('h3', {}, 'On the map'), card(item('target', 'Map location', G.place ? 'Set. Open to change it.' : 'Set it with your phone, without Google', null, () => pointsPage(() => mapPage())), item('globe', 'Match with Google Maps', !G.google ? 'Add the key in Settings first' : G.place ? 'Matched. Open to change it.' : 'Move your drawing over the satellite picture', null, G.google ? () => matchPage() : null), item('ruler', 'Set a known distance', G.place ? 'Not needed, Google Maps gives the scale' : G.unit ? 'Set. Open to change it.' : 'So the app can count lengths without Google', null, G.place ? null : () => scalePage()), call('mapItems', () => mapPage())),
+    h('h3', {}, 'Versions'), card(v.versions.map(x => item('map', x.name, `${when(x.at)}${x.by ? ', by ' + x.by : ''}`, x.current ? tag('In use', 'ok') : tag('Use'), x.current ? null : safe(async () => { if (!await ask('Use this map?', x.name, 'Use this map')) return; await api('POST', `mapversions/${x.id}/use`); await app.reload(); await mapPage(); toast('Map changed'); })))), v.orphans.length > 0 && [h('h3', {}, 'Addresses without a plot'), h('p.sub', {}, 'These are kept, but the map in use has no plot for them.'), card(v.orphans.map(t => h('.rw', {}, h('b', { dir: 'auto' }, t))))]);
+}
+async function working() { const b = h('i', { style: 'width:2%' }), el = page('Reading the map', 'Finding every plot. This can take a minute.', h('.bars', {}, b)); while (el.isConnected) { const j = await api('GET', 'mapfile'); if (j.state !== 'working') { if (el.isConnected) await mapPage(); return; } b.style.width = Math.max(2, j.progress * 100) + '%'; await new Promise(r => setTimeout(r, 1000)); } }
+// What modules say about their lines in the new drawing.
+const netInfo = m => call('mapInfo', m.net ?? null, m);
+function newMap(j) {
+  if (j.summary.only) return page('Check the new lines', j.name, netInfo(j.summary), btn('Look at the new lines', 'map', safe(look), '.soft'), form('Publish these lines', async () => { await api('POST', 'mapfile/publish', { id: j.id }); clean(); await app.reload(); await closePage(true); toast('New lines published'); }), btn('Do not use this file', null, safe(async () => { await api('POST', 'mapfile/discard'); clean(); await mapPage(); }), '.soft'), h('p.sub', {}, 'This file has no houses, so the houses on the map stay as they are.'));
+  const m = j.summary, list = (t, s, L) => L.length > 0 && [h('h3', {}, t), s && h('p.sub', {}, s), card(L.slice(0, 60).map(x => h('.rw', {}, h('b', { dir: 'auto' }, x)))), L.length > 60 && h('p.sub', {}, `and ${L.length - 60} more`)];
+  page('Check the new map', j.name, card(row('Plots matched', num(m.matched)), row('Changed a lot', num(m.unsure.length)), row('New plots', num(m.fresh)), row('No longer on the map', num(m.goneCount))), netInfo(m), btn('Look at the new map', 'map', safe(look), '.soft'),
+    form('Publish this map', async f => { await api('POST', 'mapfile/publish', { id: j.id, names: !!f.get('names') }); clean(); await app.reload(); await closePage(true); toast('New map published'); }, m.names.length > 0 && card(sw('Use the names from the drawing', `${m.names.length} are different. Leave off to keep the names in the app.`, false, null, { name: 'names' }))), btn('Do not use this map', null, safe(async () => { await api('POST', 'mapfile/discard'); clean(); await mapPage(); }), '.soft'),
+    list('Please check these', 'Their plot changed a lot in size or place.', m.unsure), list('No plot for these addresses', 'They are kept in the app.', m.gone), m.names.length > 0 && [h('h3', {}, 'Different names'), card(m.names.slice(0, 60).map(x => row(x.now, x.drawing)))], list('Names outside any plot', '', m.lost));
+}
+async function look() {
+  const m = await api('GET', 'mapfile/shapes'); await closePage(true); await app.shut(true); const N = m.net, col = { new: '#0b8f5a', split: '#0b8f5a', changed: '#d98a00', same: '#56626c' };
+  if (!m.only) { m.shapes.forEach(s => { s.h = true; }); setMap(m, true); } else M.preview = true; document.body.classList.add('busy'); app.chips(); M.nets = []; redraw();
+  // Old lines are faint, new ones are bright.
+  if (N) M.paintOver = g => { const path = L => { g.beginPath(); for (const l of L) l.p.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...toScreen(...p))); g.stroke(); }; g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#17212a2e'; path(N.old); g.setLineDash([5, 5]); g.lineWidth = 3; g.strokeStyle = '#b3261e'; path(N.old.filter(l => l.gone)); g.setLineDash([]); g.lineWidth = 3.6; for (const k in col) { g.strokeStyle = col[k]; path(N.fresh.filter(l => l.how === k)); } };
+  const f = M.shapes.find(x => x.mark), q = N?.fresh.find(l => l.how !== 'same') ?? N?.fresh[0]; if (f && !m.only) show(f, { min: 1.2, max: 1.4 }); else if (q) show(boxOf(q.p), { min: .5, max: 1.6 });
+  const b = h('.pick', {}, h('b', {}, m.only ? 'Preview of the new lines' : 'Preview of the new map'), h('p.sub', {}, N ? 'Green is new. Yellow changed. Red dashes are missing.' : 'Green is new. Yellow changed a lot.'), h('button.link', { type: 'button', onclick: safe(async () => { b.remove(); M.paintOver = null; M.preview = false; document.body.classList.remove('busy'); await app.reload(); await mapPage(); }) }, 'Back to the check')); document.body.append(b);
+}
+

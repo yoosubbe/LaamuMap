@@ -27,7 +27,7 @@ export async function wayTo(u) {
 // The place of the phone can take a moment. Meanwhile a house can be the start.
 function wait() {
   const me = W; me.stage = 'wait'; me.n = 0; card('wait', 'Looking for your place', 'Go outside if it takes long', btn('Choose the start', null, () => pick(), '.soft'), x());
-  me.t = setInterval(() => { if (W !== me || me.stage !== 'wait') return clearInterval(me.t); if (M.me) { clearInterval(me.t); look(); } else if (G.away) { clearInterval(me.t); pick('You are not in Fonadhoo now.'); } else if (++me.n % 20 === 0) again(); }, 400);
+  me.t = setInterval(() => { if (W !== me || me.stage !== 'wait') return clearInterval(me.t); if (M.me) { clearInterval(me.t); look(); } else if (G.away) { clearInterval(me.t); pick(`You are not in ${G.app.location} now.`); } else if (++me.n % 20 === 0) again(); }, 400);
 }
 function pick(why) { clearInterval(W.t); W.stage = 'pick'; W.from = null; M.way = null; kick(); card('pick' + why, 'Where do you start?', [why, 'Tap a house, or search for it.'].filter(Boolean).join(' '), x()); }
 // A tap on the map while a way is shown. True when it was used here.

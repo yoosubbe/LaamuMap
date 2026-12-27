@@ -1,4 +1,4 @@
-// "Set location": the pin stays in the middle of the screen and the map moves under it.
+// "Set map position": the pin stays in the middle of the screen and the map moves under it.
 import { $, h, put, icon, api, toast, card, item, tag, btn, ask, safe, page, closePage, num, when } from './ui.js';
 import { M, view, pad, kick, flyTo, toScreen, toMap, title, show } from './map.js';
 import { okPlace, distance } from './geo.js';

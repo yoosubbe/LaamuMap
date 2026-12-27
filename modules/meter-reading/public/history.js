@@ -1,8 +1,7 @@
 // Old readings of a house: small table, bill amounts, and adding a month nobody read.
-import { h, put, icon, api, toast, card, ask, monthName, num, when, uuid, shrink, safe, sees, page, closePage } from './ui.js';
+import { h, put, icon, api, toast, monthName, num, when, uuid, shrink, safe, sees, title } from '../../kit.js';
 import { between } from './bill.js';
 import { R, money, amount, thisMonth } from './read.js';
-import { title } from './map.js';
 const nm = m => { const k = m.kind === 'water' ? 'Water' : 'Electricity'; return m.label && m.label.toLowerCase() !== k.toLowerCase() ? m.label : k; }, unit = m => m.kind === 'water' ? 'm³' : 'kWh', step = (m, n) => { const d = new Date(m + '-15'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
 const short = (m, y) => monthName(m).slice(0, 3) + (y ? ` ${m.slice(2, 4)}` : ''), dot = 'to approve';
 // One row for each month, newest first. Readings added later wait until they are approved, and do not count before that.
@@ -22,7 +21,7 @@ export function meterRows(M2, open) {
 }
 
 const FL = { lower: 'Lower than before', high: 'Unusually high', nolocation: 'No location', second: 'Second reading', far: 'Far from the house' };
-const colour = n => ['#435d70', '#7a5200', '#0b6b57', '#8c3a2b', '#0a4fa8', '#6b4a7a', '#4d6b1f'][[...n].reduce((s, c) => s + c.charCodeAt(0), 0) % 7];
+const colour = n => ['#435d70', '#7a5200', '#0b6b57', '#8c3a2b', '#0a4fa8', '#5c5145', '#4d6b1f'][[...n].reduce((s, c) => s + c.charCodeAt(0), 0) % 7];
 export function historyCard(u, meters, id, ctx) {
   const m = meters.find(x => x.id === id) ?? meters[0]; if (!m) return ctx.back(); const mayAdd = (ctx.can('read') || ctx.can('check')) && !ctx.offline, { rows, one, C } = rowsOf(m), water = m.kind === 'water', body = h('tbody'), first = rows.slice(0, 7), redo = () => ctx.again(m.id);
   const several = meters.length > 1, tabs = several && h('.seg.mt2', { role: 'tablist' }, meters.map(x => h('button' + (x === m ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(x === m), onclick: () => historyCard(u, meters, x.id, ctx) }, icon(x.kind === 'water' ? 'drop' : 'bolt', 14), nm(x))));

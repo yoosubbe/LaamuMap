@@ -1,6 +1,6 @@
 // The map: the drawing's own lines, smooth movement, and finding what was tapped.
 import { $ } from './ui.js';
-export const M = { shapes: [], byId: new Map(), places: new Map(), loose: new Map(), units: [], cats: [], colors: {}, sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, dots: false, preview: false, layer: 'my', place: null, maxZoom: 20, nets: [], line: null, z: 1 };
+export const M = { shapes: [], byId: new Map(), places: new Map(), loose: new Map(), units: [], cats: [], sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, dots: false, preview: false, layer: 'my', place: null, maxZoom: 20, nets: [], line: null, z: 1 };
 const cv = $('map'), g = cv.getContext('2d'), off = document.createElement('canvas'), o = off.getContext('2d');
 let W = 0, H = 0, D = 1, lines = [], texts = new Map(), loose = [], plain = false, lim = { x0: 0, x1: 1e4, y0: 0, y1: 9e3 };
 export const view = { x: 5000, y: 5400, k: .3 };
@@ -40,7 +40,7 @@ export function setMap(m, preview) {
   for (const s of M.shapes) M.places.get(s.g)?.parts.push(s); for (const p of M.places.values()) if (p.parts.length) box(p, p.parts.flatMap(s => s.p)); else M.places.delete(p.id);
   M.units = [...M.places.values(), ...M.shapes.filter(s => !M.places.has(s.g))]; for (const u of M.units) { u.kE = norm(u.en); u.kD = norm(u.dv); u.kN = nodv(u.kD); }
   if (!preview) M.loose = new Map((m.loose ?? []).map(u => [u.id, { ...u, h: true, loose: true, parts: [] }]));
-  M.cats = m.categories ?? M.cats; if (m.readingColors) M.colors = m.readingColors;
+  M.cats = m.categories ?? M.cats;
   const first = lim.first !== false; lim = { ...box({}, [...M.shapes.flatMap(s => [[s.x0, s.y0], [s.x1, s.y1]]), ...edges(plain ? [] : b.lines)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) home(true); if (!preview && 'place' in m) setLayer(M.layer, m.place); redraw();
 }
 // Everything that is not a road, for finding the way.
@@ -76,15 +76,15 @@ const strokes = (c, k) => {
   if (plain) { c.strokeStyle = '#231f20'; c.lineWidth = hair; for (const s of M.shapes) c.stroke(s.path); }
 };
 // Underground lines keep the same width on the screen at every zoom.
-export const NET = { electricity: ['#d92d20', []], fiber: ['#e07b00', [9, 6]], water: ['#0b6fd6', []], sewerage: ['#7a4a21', [20, 7]] };
+// Lines that modules put on the map: { p: points, color, dash, sample }.
 const pathOf = l => l.path ??= new Path2D('M' + l.p.map(p => p.join(' ')).join('L'));
 function net(c, k, L, big) {
   const q = Math.min(1, Math.max(.45, k / 1.1)); c.lineJoin = 'round'; c.lineCap = 'butt';
-  for (const l of L) { const [col, dash] = NET[l.k], P = pathOf(l); if (big) { c.globalAlpha = .28; c.strokeStyle = col; c.lineWidth = 17 / k; c.stroke(P); } c.globalAlpha = l.sample && !big ? .62 : 1; c.strokeStyle = '#fff'; c.lineWidth = (big ? 8.5 : 6.4 * q) / k; c.stroke(P); c.strokeStyle = col; c.lineWidth = (big ? 5.5 : 3.6 * q) / k; c.setLineDash(dash.map(v => v * q / k)); c.stroke(P); c.setLineDash([]); }
+  for (const l of L) { const col = l.color ?? '#435d70', dash = l.dash ?? [], P = pathOf(l); if (big) { c.globalAlpha = .28; c.strokeStyle = col; c.lineWidth = 17 / k; c.stroke(P); } c.globalAlpha = l.sample && !big ? .62 : 1; c.strokeStyle = '#fff'; c.lineWidth = (big ? 8.5 : 6.4 * q) / k; c.stroke(P); c.strokeStyle = col; c.lineWidth = (big ? 5.5 : 3.6 * q) / k; c.setLineDash(dash.map(v => v * q / k)); c.stroke(P); c.setLineDash([]); }
   c.globalAlpha = 1;
 }
 // Samples say so on the line itself, so nobody takes them for real ones.
-function sampleMarks(c, d, P, k, L) { c.textAlign = 'center'; c.textBaseline = 'middle'; for (const l of L) if (l.sample) for (let i = 1; i < l.p.length; i++) { const a = P(...l.p[i - 1]), b = P(...l.p[i]), n = Math.hypot(b[0] - a[0], b[1] - a[1]); if (n < 120) continue; let r = Math.atan2(b[1] - a[1], b[0] - a[0]); if (Math.cos(r) < -.02) r += Math.PI; const m = Math.max(1, Math.floor(n / 260)); for (let j = 0; j < m; j++) { const t = (j + .5) / m; c.save(); c.setTransform(d, 0, 0, d, (a[0] + (b[0] - a[0]) * t) * d, (a[1] + (b[1] - a[1]) * t) * d); c.rotate(r); c.beginPath(); c.roundRect ? c.roundRect(-27, -8, 54, 16, 8) : c.rect(-27, -8, 54, 16); c.fillStyle = '#fff0c4'; c.fill(); c.strokeStyle = NET[l.k][0]; c.lineWidth = 1.3; c.stroke(); c.fillStyle = '#5e3d00'; c.font = '700 10px Figtree,sans-serif'; c.fillText('SAMPLE', 0, .5); c.restore(); } } }
+function sampleMarks(c, d, P, k, L) { c.textAlign = 'center'; c.textBaseline = 'middle'; for (const l of L) if (l.sample) for (let i = 1; i < l.p.length; i++) { const a = P(...l.p[i - 1]), b = P(...l.p[i]), n = Math.hypot(b[0] - a[0], b[1] - a[1]); if (n < 120) continue; let r = Math.atan2(b[1] - a[1], b[0] - a[0]); if (Math.cos(r) < -.02) r += Math.PI; const m = Math.max(1, Math.floor(n / 260)); for (let j = 0; j < m; j++) { const t = (j + .5) / m; c.save(); c.setTransform(d, 0, 0, d, (a[0] + (b[0] - a[0]) * t) * d, (a[1] + (b[1] - a[1]) * t) * d); c.rotate(r); c.beginPath(); c.roundRect ? c.roundRect(-27, -8, 54, 16, 8) : c.rect(-27, -8, 54, 16); c.fillStyle = '#fff0c4'; c.fill(); c.strokeStyle = (l.color ?? '#435d70'); c.lineWidth = 1.3; c.stroke(); c.fillStyle = '#5e3d00'; c.font = '700 10px Figtree,sans-serif'; c.fillText('SAMPLE', 0, .5); c.restore(); } } }
 // The map is drawn once onto a larger picture. While it moves, that picture moves, which keeps phones smooth.
 const world = (c, d, w, h, x, y, k) => { const [a, b] = turn(x * k, y * k); c.setTransform(d * k * C, d * k * S, -d * k * S, d * k * C, (w / 2 - a) * d, (h / 2 - b) * d); };
 function render() {

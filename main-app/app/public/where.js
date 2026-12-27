@@ -39,7 +39,7 @@ const place = () => okPlace(G.tmp) ? G.tmp : okPlace(G.place) ? G.place : null;
 export const onMap = f => { const p = place(); return p && f ? fromLl(p, f.lat, f.lng) : null; };
 export function draw() {
   const p = place(); if (!p || !fix) return setMe(null); const [x, y] = fromLl(p, fix.lat, fix.lng), u = metresPerUnit(p), b = M.edge, e = 1500 / u, out = b && (x < b.x0 - e || x > b.x1 + e || y < b.y0 - e || y > b.y1 + e);
-  G.away = !!out; setMe(out ? null : { x, y, r: Math.min(fix.acc, 400) / u }); step(); if (M.me && G.app.autoFollow()) along(); if (out && wantCentre) { wantCentre = false; toast('You are not in Fonadhoo now, so the map cannot show you.'); }
+  G.away = !!out; setMe(out ? null : { x, y, r: Math.min(fix.acc, 400) / u }); step(); if (M.me && G.app.autoFollow()) along(); if (out && wantCentre) { wantCentre = false; toast(`You are not in ${G.app.location} now, so the map cannot show you.`); }
   if (M.me && wantCentre) { wantCentre = false; wantFol ? along() : centre(); wantFol = false; } if (M.me && fix.acc > 300 && !said) { said = true; toast('Only a rough place. Turn on "Precise Location" for your browser.'); } kick();
 }
 const centre = () => flyTo({ x: M.me.x, y: M.me.y, k: view.k < .6 ? .9 : view.k });

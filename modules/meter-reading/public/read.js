@@ -1,21 +1,17 @@
 // Meter readings on the phone: photo, location, number, and a waiting list for work without internet.
-import { $, h, put, icon, api, toast, form, input, card, row, item, tag, btn, page, closePage, ask, when, monthName, num, clean, mayLeave, shrink, uuid, seg } from './ui.js';
+import { $, h, put, icon, api, toast, form, input, card, item, tag, btn, page, closePage, ask, when, monthName, num, clean, mayLeave, shrink, uuid, seg, find, title, redraw, run, keep, app } from '../../kit.js';
 import { between } from './bill.js';
-import { M, find, title, kick, redraw, partsOf } from './map.js';
-const db = new Promise((ok, no) => { const r = indexedDB.open('fonadhoo', 1); r.onupgradeneeded = () => { r.result.createObjectStore('queue', { keyPath: 'id' }); r.result.createObjectStore('keep'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); db.catch(() => {});
-const run = async (s, mode, f) => { const d = await db; return new Promise((ok, no) => { const t = d.transaction(s, mode), r = f(t.objectStore(s)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); };
-export const keep = { get: k => run('keep', 'readonly', s => s.get(k)).catch(() => null), set: (k, v) => run('keep', 'readwrite', s => s.put(v, k)).catch(() => {}), wipe: () => run('keep', 'readwrite', s => s.clear()).catch(() => {}) };
-export const R = { me: null, month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'given', changed: () => {} };
+export const R = { month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'given', colors: {}, open: false, changed: () => {} };
 export const listOn = () => !!R.mine, mineOf = id => !!R.by.get(id)?.some(m => m.mine);
 export const tally = () => { const L = R.mine ? R.meters.filter(m => m.mine) : R.meters; return { all: L.length, done: L.filter(isDone).length }; };
 export const thisMonth = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 7);
 // Two lists can exist side by side: the one that was given, and the reader's own.
-const setLists = j => { const g = j?.given ?? j?.mine; R.given = g?.ids?.length ? g : null; R.own = j?.own?.length ? { by: R.me?.username, ids: j.own } : null; R.lists = (j?.lists ?? []).map(l => ({ ...l, key: `n:${l.own}|${l.name}` })); pickList(); };
+const setLists = j => { const g = j?.given ?? j?.mine; R.given = g?.ids?.length ? g : null; R.own = j?.own?.length ? { by: app.me()?.username, ids: j.own } : null; R.lists = (j?.lists ?? []).map(l => ({ ...l, key: `n:${l.own}|${l.name}` })); pickList(); };
 export function pickList(k) { if (k) R.view = k; const one = R.lists.find(l => l.key === R.view); if (!one && R.view !== 'all' && !R[R.view]) R.view = R.given ? 'given' : 'own'; R.mine = one ?? (R.view === 'all' ? null : R[R.view]); if (k) arrange(); }
 const mName = m => m.k === 'water' ? 'Water' : 'Electricity', full = m => { const k = mName(m); return !m.l || m.l.toLowerCase() === k.toLowerCase() ? k : `${k}, ${m.l}`; }, unit = m => m.k === 'water' ? 'm³' : 'kWh';
 
 function arrange() {
-  R.by = new Map(); const wait = new Map(R.queue.filter(q => q.user === R.me?.username && !q.error && q.month === R.month).map(q => [q.meter, q]));
+  R.by = new Map(); const wait = new Map(R.queue.filter(q => q.user === app.me()?.username && !q.error && q.month === R.month).map(q => [q.meter, q]));
   const list = R.mine && new Set(R.mine.ids); for (const m of R.meters) { const q = wait.get(m.id); m.w = !!q; m.mine = !!list?.has(m.id); m.q = q ?? null; const L = R.by.get(m.a); if (L) L.push(m); else R.by.set(m.a, [m]); }
   redraw(); R.changed();
 }
@@ -23,12 +19,12 @@ export const isDone = m => m.r || m.w;
 export const status = id => { let L = R.by.get(id); if (!L) return null; if (R.mine) { L = L.filter(m => m.mine); if (!L.length) L = R.by.get(id); } const d = L.filter(isDone).length; return d === L.length ? 'done' : d ? 'partly' : 'todo'; };
 export const needsCheck = id => R.by.get(id)?.some(m => m.s === 'check' || m.lt > 0);
 export async function loadMonth() {
-  try { const j = await api('GET', 'month'); R.month = j.month; R.meters = j.meters; setLists(j); keep.set('month', { user: R.me.username, ...j }); }
-  catch (e) { if (e.status) throw e; if (!R.meters.length) { const j = await keep.get('month'); if (j?.user === R.me.username) { R.month = j.month; R.meters = j.meters; setLists(j); if (j.month !== thisMonth()) { R.month = thisMonth(); setLists(null); for (const m of R.meters) { if (m.r) { m.lv = m.v; m.lm = j.month; m.la = m.ra; } m.r = m.v = m.s = null; } } } } }
+  try { const j = await api('GET', 'month'); R.month = j.month; R.meters = j.meters; setLists(j); keep.set('month', { user: app.me().username, ...j }); }
+  catch (e) { if (e.status) throw e; if (!R.meters.length) { const j = await keep.get('month'); if (j?.user === app.me().username) { R.month = j.month; R.meters = j.meters; setLists(j); if (j.month !== thisMonth()) { R.month = thisMonth(); setLists(null); for (const m of R.meters) { if (m.r) { m.lv = m.v; m.lm = j.month; m.la = m.ra; } m.r = m.v = m.s = null; } } } } }
   await loadQueue();
 }
 export async function loadQueue() { try { R.queue = await run('queue', 'readonly', s => s.getAll()); R.queue.sort((a, b) => a.at < b.at ? -1 : 1); } catch { } arrange(); }
-export const waiting = () => R.queue.filter(q => q.user === R.me?.username);
+export const waiting = () => R.queue.filter(q => q.user === app.me()?.username);
 let sending = null;
 export const flush = () => sending ??= (async () => {
   let sent = 0; await null;
@@ -41,7 +37,9 @@ export const flush = () => sending ??= (async () => {
   } finally { sending = null; }
   if (sent || R.queue.length) await loadQueue(); if (sent) { toast(sent === 1 ? 'Reading sent' : `${sent} readings sent`); loadMonth().catch(() => {}); } return sent;
 })();
-addEventListener('online', () => R.me && flush()); document.addEventListener('visibilitychange', () => { if (!document.hidden && R.me && waiting().length) flush(); }); setInterval(() => { if (R.me && !document.hidden && waiting().some(q => !q.error)) flush(); }, 45000);
+// Sends what waits, as soon as there is internet again.
+const mayRead = () => R.open && app.can('read');
+addEventListener('online', () => mayRead() && flush()); document.addEventListener('visibilitychange', () => { if (!document.hidden && mayRead() && waiting().length) flush(); }); setInterval(() => { if (mayRead() && !document.hidden && waiting().some(q => !q.error)) flush(); }, 45000);
 
 // What this month's reading of a meter says, also while it still waits on the phone.
 export const said = m => m.q ? { v: +m.q.value, at: m.q.at } : m.r ? { v: m.v, at: m.ra } : null;
@@ -91,7 +89,7 @@ export function readPage(m, { show, back, nth }, after) {
   const f = form('Save reading', async () => {
     if (!photo) throw Error('Take a photo of the meter first.'); const v = value(); if (v === null) throw Error('Write the number on the meter, such as 4512.7.');
     const typed = pv.querySelector('input').value.trim(), was = before(); if (first && typed && !was) throw Error('Write the previous reading as a number, such as 4512.7, with its date.'); if (was && was.v > +v) throw Error('The previous reading cannot be higher than this one.');
-    const here = kept ?? loc, q = { ...(was && { prev: { id: uuid(), value: was.raw, date: was.date } }), id: uuid(), user: R.me.username, meter: m.id, month: new Date(Date.parse(at) + 5 * 36e5).toISOString().slice(0, 7), value: v, at, photo: photo.slice(photo.indexOf(',') + 1), loc: here && { lat: here.lat, lng: here.lng, acc: here.acc }, why: here ? null : why, name: title(u), label: full(m), k: m.k };
+    const here = kept ?? loc, q = { ...(was && { prev: { id: uuid(), value: was.raw, date: was.date } }), id: uuid(), user: app.me().username, meter: m.id, month: new Date(Date.parse(at) + 5 * 36e5).toISOString().slice(0, 7), value: v, at, photo: photo.slice(photo.indexOf(',') + 1), loc: here && { lat: here.lat, lng: here.lng, acc: here.acc }, why: here ? null : why, name: title(u), label: full(m), k: m.k };
     try { await run('queue', 'readwrite', s => s.put(q)); } catch { await api('POST', 'readings', q); m.r = q.id; m.v = +v; }
     stopWatch(); clean(); R.last = m.a; await loadQueue(); flush().then(() => { if (waiting().some(x => x.id === q.id)) toast('Saved on this phone. It will be sent when there is internet.'); }); after();
   }, field, prev, say);
@@ -106,10 +104,15 @@ export function waitPage() {
     L.length > 0 && card(L.map(q => item(q.k === 'water' ? 'drop' : 'bolt', q.name, q.error ? `Not accepted: ${q.error}` : `${q.label}, ${when(q.at)}`, h('b', {}, q.value), q.error ? async () => { if (await ask('Remove this reading?', `${q.name}: ${q.error}`, 'Remove it', 'Keep it', true)) { await run('queue', 'readwrite', s => s.delete(q.id)); await loadQueue(); waitPage(); } } : null, q.k === 'water' ? 'drop' : 'bolt'))),
     L.length > 0 && btn('Send now', 'up', async e => { const b = e.currentTarget; b.disabled = true; for (const q of L) if (q.error) await run('queue', 'readwrite', s => s.put({ ...q, again: true })); await loadQueue(); await flush(); if ($('page').contains(b)) waitPage(); }), !L.length && btn('Back to the map', 'map', () => closePage()));
 }
+// Choosing houses on the map for a list. have: the meters that are on the list now, for each house.
+export async function chooseMeters(o) {
+  const all = await api('GET', 'metered').catch(e => { toast(e.message); }); if (!all) return; const at = id => o.have.get(id) ?? all[id] ?? [], placed = i => find(i) && !find(i).loose, stay = [...o.have].filter(([i]) => !placed(i)).flatMap(x => x[1]);
+  await app.choose({ title: o.title, back: o.back, ids: [...o.have.keys()], can: id => at(id).length > 0, no: 'This house has no meters yet', none: 'No house in this block has a meter', count: L => { const n = L.reduce((s, i) => s + at(i).length, 0); return `${n} ${n === 1 ? 'meter' : 'meters'}`; }, note: stay.length ? `${stay.length} ${stay.length === 1 ? 'meter' : 'meters'} without a place on the map also stay on the list.` : '', save: ids => o.save([...ids.flatMap(at), ...stay]) });
+}
 export { full as meterName, unit as meterUnit };
 
 // The month as a list: what is left and what is done. Works without internet, except for uploading.
-export function listPage(open, offline, tab = 'todo') {
+export function listPage(open = u => app.openHouse(u), offline = app.offline(), tab = 'todo') {
   let q = ''; const box = h('.card'), names = L => [...new Set(L.map(m => mName(m)))].join(', '), norm = t => (t ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim(), again = () => listPage(open, offline, tab), ownNow = R.view === 'own' && R.own;
   const U = [...R.by].map(([id, L]) => { const u = find(id), W = R.mine ? L.filter(m => m.mine) : L; return u && W.length && { u, L: W, left: W.filter(m => !isDone(m)), at: R.mine?.name ? Math.min(...W.map(m => R.mine.ids.indexOf(m.id))) : 0 }; }).filter(Boolean).sort((a, b) => a.at - b.at || title(a.u).localeCompare(title(b.u))), T = U.filter(x => x.left.length), F = U.filter(x => !x.left.length), { all, done } = tally();
   const read = x => { const t = totalOf(x.L), one = x.L.length === 1 ? x.L[0] : null, w = one && usedOf(one); return item(x.L[0].k === 'water' ? 'drop' : 'bolt', title(x.u), one ? w != null ? `Used ${num(w)} ${unit(one)}` : mName(one) : `${x.L.length} meters`, h('.rt9', {}, h('b', {}, one ? num(said(one).v) : `${x.L.length} readings`), h('small', {}, t ? money(t.sum) : one?.k === 'water' ? 'Water' : 'No amount')), () => open(x.u), x.L[0].k === 'water' ? 'drop' : 'bolt'); };
@@ -131,8 +134,8 @@ export function myLists(open, offline) {
 export function ownPage(open) {
   const back = () => listPage(open, false), d = new Date(R.month + '-15'); d.setUTCMonth(d.getUTCMonth() - 1); const prev = d.toISOString().slice(0, 7), done = async () => { await loadMonth(); pickList(R.own ? 'own' : 'given'); back(); };
   page('My own list', { back, sub: `${monthName(R.month, true)}${R.own ? `, ${R.own.ids.length} ${R.own.ids.length === 1 ? 'meter' : 'meters'}` : ''}` }, card(
-    item('map', 'Choose on the map', 'Tap houses, take a whole block, or search', icon('arrow', 18), async () => { const have = new Map(); for (const m of R.meters) if (R.own?.ids.includes(m.id)) have.set(m.a, [...have.get(m.a) ?? [], m.id]); await R.choose({ title: 'My own list', have, back, save: async ids => { await api('PUT', 'lists/own', { month: R.month, meters: ids }); toast(ids.length ? 'Your list is saved' : 'Your list is empty now'); await done(); } }); }),
-    item('file', 'Upload Excel', 'One column with house names', icon('arrow', 18), () => import('./pages.js').then(p => p.uploadList({ own: true, month: R.month, back: () => ownPage(open), done }))),
+    item('map', 'Choose on the map', 'Tap houses, take a whole block, or search', icon('arrow', 18), async () => { const have = new Map(); for (const m of R.meters) if (R.own?.ids.includes(m.id)) have.set(m.a, [...have.get(m.a) ?? [], m.id]); await chooseMeters({ title: 'My own list', have, back, save: async ids => { await api('PUT', 'lists/own', { month: R.month, meters: ids }); toast(ids.length ? 'Your list is saved' : 'Your list is empty now'); await done(); } }); }),
+    item('file', 'Upload Excel', 'One column with house names', icon('arrow', 18), () => import('./lists.js').then(p => p.uploadList({ own: true, month: R.month, back: () => ownPage(open), done }))),
     item('up', 'Upload a pre-reading list', 'The printed list, as Excel or a photo', icon('arrow', 18), () => import('./houses.js').then(x => x.uploadPre(() => ownPage(open)))),
     item('clock', `Copy ${monthName(prev)}`, 'Your own list from last month', icon('arrow', 18), async () => { try { const r = await api('POST', 'lists/own/copy', { month: R.month, from: prev }); toast(`${r.copied} meters copied`); await done(); } catch (e) { toast(e.message); } })),
     R.own && btn('Remove my own list', 'trash', async () => { if (!await ask('Remove your own list?', 'Readings that were already taken stay. The list you were given does not change.', 'Remove', 'Keep it', true)) return; try { await api('PUT', 'lists/own', { month: R.month, meters: [] }); await done(); } catch (e) { toast(e.message); } }, '.soft.redt'));

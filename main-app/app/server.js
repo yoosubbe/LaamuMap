@@ -324,7 +324,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     const x = host.mods.find(x => x.id === m[1]); need(x, 'Not found.', 404); const L = new Set(await setting('modules_off') ?? []); body.on ? L.delete(x.id) : L.add(x.id); await save(t, 'modules_off', [...L]); await log(t, user, body.on ? 'Module switched on' : 'Module switched off', x.man.name); return L;
   }).then(L => { host.setOff(L); changed(); return {}; }));
   // The files that a phone keeps for work without internet.
-  on('GET', 'shell', null, async ({ user }) => ({ build: BUILD, files: user && !user.must_change_password ? mine(user).flatMap(m => m.files) : [] }));
+  on('GET', 'shell', null, async ({ user }) => ({ build: BUILD, files: user && !user.must_change_password ? mine(user).flatMap(m => m.files) : [], ...(user && !user.must_change_password && { modules: mine(user), location: location.name }) }));
   const updates = updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveConfig, onStop, host, version: VERSION, isLocal, check: (u, p) => verify(p, u.password_hash) });
   const share = shareRoutes({ q, setting, revision: Object.assign(() => rev, { start: Date.now() }) });
 
