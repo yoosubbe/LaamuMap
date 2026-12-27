@@ -1,6 +1,6 @@
 // The map itself: search, houses, names, the menu, signing in. Everything else is in its own file or in a module.
 import { $, h, put, icon, toast, store, api, hook, safe, ask, form, input, select, sw, btn, page, closePage, mayLeave, clean, share, seg } from './ui.js';
-import { M, setMap, find, unitOf, partsOf, title, norm, nodv, redraw, kick, select as pick, show, home, zoomBy, pad, blockOf, view, toScreen, boxOf, atFit, lineAt } from './map.js';
+import { M, KIND, bizAt, roadNameAt, setMap, find, unitOf, partsOf, title, norm, nodv, redraw, kick, select as pick, show, home, zoomBy, pad, blockOf, view, toScreen, boxOf, atFit, lineAt } from './map.js';
 import { app, mods, call, callEach, of, openMods, saveMods, keptMods, dropMods } from './mods.js';
 import { keep } from './db.js';
 import { G, setPlace, layerTap, menu, menuBtn, closeMenu, resetLayers, cancelBusy, drawLines } from './layers.js';
@@ -11,8 +11,12 @@ import { turnButtons, turnTick, along } from './turn.js';
 import { wayTo, wayEnd, wayTap, wayPicked, waying } from './way.js';
 import { locButton, locReady, locOff, locAsk, locLook, able } from './where.js';
 import { enter, leave, touched, placeTick } from './place.js';
-import { pinStart, pinEnd, pinning, pinTick, minePage, signs, roadAt, roadCard } from './ask.js';
+import { pinStart, pinEnd, pinning, pinTap, pinTick, minePage, signs, roadAt, roadCard } from './ask.js';
 import { popUp, popOff, popPlace, fixesPage } from './pop.js';
+import { bizList, bizCard, rowsBox, linesOf, badge, placeName, askEntrance, hoursBox, hoursIn } from './biz.js';
+import { roadShow, roadEdit, roadPin, splitBlock } from './areas.js';
+import { alike, mergePair, undoMerge } from './names.js';
+import { panelSet, panelDraw, panelOff, panelOn, toFront } from './panel.js';
 
 let canFix = false, newFixes = 0, gate = false, look0 = null, wantSearch = false, me = null, isPublic = false, offline = false, mode = 'view', filter = null, choosing = false;
 const can = r => !!me?.rights.includes(r), wide = () => innerWidth >= 900;
@@ -20,7 +24,9 @@ const can = r => !!me?.rights.includes(r), wide = () => innerWidth >= 900;
 const OWN = [{ id: 'view', name: 'Explore', icon: 'eye', can: () => true }, { id: 'edit', name: 'Names', icon: 'pen', can: () => can('edit') && !offline }, { id: 'place', name: 'Set map position', icon: 'pin', can: () => can('map') && !offline && able() }];
 const modesOf = m => of(m, 'modes').filter(x => x.can() && (!offline || x.offline)), modes = () => M.preview ? [] : [...OWN.filter(m => m.can()), ...mods.flatMap(modesOf)], now = () => modes().find(m => m.id === mode);
 let picker = null; // the houses someone is choosing for a module
-const catOf = u => M.cats.find(c => c.id === u?.c);
+const shopCat = () => M.cats.find(c => c.icon === 'shop');
+// A business that is the whole place gives its colour to the area.
+const catOf = u => u?.whole ? { id: u.c, name: KIND[u.whole][0], icon: KIND[u.whole][1], color: KIND[u.whole][2] } : M.cats.find(c => c.id === u?.c);
 
 /* ---------- colours on the map ---------- */
 M.fill = (s, u) => {
@@ -28,7 +34,7 @@ M.fill = (s, u) => {
   if (M.hits.has(u.id)) return '#c3d6e2';
   if (picker) return picker.can(u.id) ? '#fff3d6' : null;
   const f = now()?.fill; if (f) return f(u, s);
-  if (M.layer === 'google' && !filter) return null; const c = catOf(u); return c && c.color !== '#ffffff' && (!filter || filter === c.id) ? c.color : filter && c?.id === filter ? '#eef1f3' : null;
+  if (M.layer === 'google' && !filter) return null; const c = catOf(u); if (filter && u.b?.length && filter === shopCat()?.id) return c?.color ?? shopCat().color; return c?.color && c.color !== '#ffffff' && (!filter || filter === c.id) ? c.color : filter && c?.id === filter ? '#eef1f3' : null;
 };
 M.fade = (s, u) => !picker && !M.preview && !!now()?.fade?.(u, s);
 const needsCopy = () => mods.some(m => of(m, 'modes').some(x => x.offline && x.can()));
@@ -38,13 +44,14 @@ async function loadMap() { const m = await api('GET', 'map'), copy = needsCopy()
 let search = null;
 const round = (ic, t, f, c = '') => h('button.rb' + c, { type: 'button', 'aria-label': t, title: t, onclick: f }, icon(ic, 21)), av = (c = 'button', a = {}) => h(c + '.av', a, me.username[0].toUpperCase());
 function topBar() {
-  let on = 0, L = []; const inp = h('input', { type: 'search', placeholder: 'Search a house', 'aria-label': 'Search a house in English or Dhivehi', autocomplete: 'off', dir: 'auto', enterKeyHint: 'search' }), drop = h('.drop', { hidden: true }), clear = h('button.rb.grey', { type: 'button', hidden: true, 'aria-label': 'Clear search', onclick: () => { inp.value = ''; go(); inp.blur(); finding(false); } }, icon('x', 18));
+  let on = 0, L = []; const inp = h('input', { type: 'search', placeholder: 'Search a house, shop or road', 'aria-label': 'Search a house, shop or road in English or Dhivehi', autocomplete: 'off', dir: 'auto', enterKeyHint: 'search' }), drop = h('.drop', { hidden: true }), clear = h('button.rb.grey', { type: 'button', hidden: true, 'aria-label': 'Clear search', onclick: () => { inp.value = ''; go(); inp.blur(); finding(false); } }, icon('x', 18));
   const finding = v => { document.body.classList.toggle('finding', v); room(); };
   const choose = u => { drop.hidden = true; inp.blur(); finding(false); M.hits = new Set(); redraw(); openUnit(u, true); };
   const go = () => {
-    const q = norm(inp.value), th = /[\u0780-\u07bf]/.test(q), q2 = nodv(q), score = u => th ? u.kD.startsWith(q) ? 0 : u.kD.includes(q) ? 1 : q2 && u.kN.includes(q2) ? 2 : 9 : u.kE.startsWith(q) ? 0 : u.kE.includes(q) ? 1 : u.n && u.n === inp.value.trim() ? 2 : 9;
-    L = q ? M.units.filter(u => u.h).map(u => [score(u), u]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || title(a[1]).localeCompare(title(b[1]))).map(x => x[1]) : []; on = 0; M.hits = new Set(L.map(u => u.id)); clear.hidden = !inp.value && !document.body.classList.contains('finding'); drop.hidden = !q; redraw();
-    put(drop, L.length ? [L.slice(0, 40).map((u, i) => h('button.res' + (i ? '' : '.on'), { type: 'button', onclick: () => choose(u) }, bubble(u, 40, 19), h('div', {}, h('b', { dir: 'auto' }, title(u)), u.en && u.dv ? h('span.dv', {}, u.dv) : u.n && h('small', {}, `Plot ${u.n}`)), icon('next', 17))), L.length > 40 && h('p.none', {}, `${L.length - 40} more are lit up on the map.`)] : h('p.none', {}, 'No house found. Try fewer letters.'));
+    const q = norm(inp.value), th = /[\u0780-\u07bf]/.test(q), q2 = nodv(q), BIZ = { shop: ['shop', 'store'], cafe: ['cafe', 'café', 'coffee'], restaurant: ['restaurant', 'food'], other: [] }, score = u => { const v = base9(u); if (v < 9) return v; if (u.kO?.some(k => k.startsWith(q))) return 1.5; if (u.kO?.some(k => k.includes(q))) return 1.7; return u.biz && !th && q.length > 2 && BIZ[u.biz.t].some(k => k.startsWith(q)) ? 3 : 9; }, base9 = u => th ? u.kD.startsWith(q) ? 0 : u.kD.includes(q) ? 1 : q2 && u.kN.includes(q2) ? 2 : 9 : u.kE.startsWith(q) ? 0 : u.kE.includes(q) ? 1 : u.n && u.n === inp.value.trim() ? 2 : 9;
+    L = q ? [...M.units.filter(u => u.h), ...M.biz.values()].map(u => [score(u), u]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || title(a[1]).localeCompare(title(b[1]))).map(x => x[1]) : []; on = 0; M.hits = new Set(L.map(u => u.house?.id ?? u.id)); const R = q ? M.roads.filter(r => th ? r.kD.includes(q) || q2 && r.kN.includes(q2) : r.kE.includes(q)).sort((a, b) => (th ? b.kD.startsWith(q) - a.kD.startsWith(q) : b.kE.startsWith(q) - a.kE.startsWith(q)) || (a.en ?? '').localeCompare(b.en ?? '')) : []; clear.hidden = !inp.value && !document.body.classList.contains('finding'); drop.hidden = !q; redraw();
+    const also = u => { const i = th ? -1 : 0; if (i + base9(u) > 8 || base9(u) > 8) { const k = u.kO?.findIndex(x => x.includes(q)) ?? -1; if (k > -1) return h('small', {}, 'Also called ', h('bdi', {}, (u.biz ?? u).o[k])); } return u.biz ? h('small', {}, KIND[u.biz.t][0], placeName(u.house) && placeName(u.house) !== title(u) && [' in ', h('bdi', {}, placeName(u.house))]) : null; };
+    put(drop, L.length + R.length ? [L.slice(0, 40).map((u, i) => h('button.res' + (i ? '' : '.on'), { type: 'button', onclick: () => choose(u) }, u.biz ? badge(u.biz.t) : bubble(u, 40, 19), h('div', {}, h('b', { dir: 'auto' }, title(u)), also(u) ? also(u) : u.en && u.dv ? h('span.dv', {}, u.dv) : u.n && h('small', {}, `Plot ${u.n}`)), icon('next', 17))), L.length > 40 && h('p.none', {}, `${L.length - 40} more are lit up on the map.`), R.slice(0, 8).map((r, i) => h('button.res' + (i || L.length ? '' : '.on'), { type: 'button', onclick: () => { drop.hidden = true; inp.blur(); finding(false); M.hits = new Set(); redraw(); goRoad(r); } }, h('i.bub', { style: 'width:40px;height:40px;background:#dfe7ec' }, icon('way', 19)), h('div', {}, h('b', { dir: 'auto' }, r.en || r.dv), h('small', {}, r.en && r.dv ? ['Road, ', h('bdi', {}, r.dv)] : 'Road')), icon('next', 17)))] : h('p.none', {}, 'No house found. Try fewer letters.'));
   };
   inp.addEventListener('input', go); inp.addEventListener('focus', () => { if (inp.readOnly) return; finding(true); clear.hidden = false; if (norm(inp.value)) drop.hidden = false; });
   inp.addEventListener('keydown', e => { const c = [...drop.querySelectorAll('.res')]; if (e.key === 'Escape') { inp.value = ''; go(); inp.blur(); finding(false); } if (!c.length) return; if (e.key === 'Enter') { e.preventDefault(); c[on].click(); } if (/^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); c[on].classList.remove('on'); on = (on + (e.key === 'ArrowDown' ? 1 : c.length - 1)) % c.length; c[on].classList.add('on'); c[on].scrollIntoView({ block: 'nearest' }); } });
@@ -56,6 +63,7 @@ function topBar() {
   put($('dock'), h('.find1', {}, icon('search', 20), inp, clear, h('span', { id: 'locs' })), drop);
   chips();
 }
+const goRoad = async r => { await shut(true); base(); roadShow(r); };
 const go2 = async f => { if (await mayLeave()) { clean(); await f(); } };
 const bubble = (u, s = 52, i = 24) => { const c = catOf(u), e = h('i.bub', { style: `width:${s}px;height:${s}px;background:${c && c.color !== '#ffffff' ? c.color : '#e4eaee'}` }, icon(c?.icon ?? 'home', i)); return e; };
 function chips() {
@@ -63,8 +71,8 @@ function chips() {
   if (M.preview) return put(at); if (picker) return put(at, h('button.chip.md', { type: 'button', 'aria-label': 'Stop choosing', onclick: () => stopPicker() }, icon('list', 18), h('bdi', {}, picker.title), icon('x', 16)));
   const m9 = mode !== 'view' && now(), leave = m9 && h('button.chip.md', { type: 'button', 'aria-label': `Leave ${m9.chip ?? m9.name}`, onclick: () => setMode('view') }, icon(m9.icon, 18), m9.chip ?? m9.name, icon('x', 16));
   if (m9?.chips) return put(at, leave, m9.chips());
-  const used = new Set(M.units.map(u => u.c)), C = M.cats.filter(c => used.has(c.id));
-  put(at, leave, mode === 'edit' && chip([icon('join', 18), 'Select areas'], choosing, () => choosing ? endChoose() : startChoose()), C.map(c => chip([h('i', { style: `background:${c.color}` }, icon(c.icon, 17)), c.name], filter === c.id, () => { filter = filter === c.id ? null : c.id; redraw(); chips(); })), mode === 'edit' && h('.legend', {}, h('i.dot'), 'No name yet'));
+  const used = new Set(M.units.map(u => u.c)), C = M.cats.filter(c => used.has(c.id) || M.biz.size && c === shopCat());
+  put(at, leave, mode === 'edit' && chip([icon('join', 18), 'Select areas'], choosing, () => choosing ? endChoose() : startChoose()), mode === 'edit' && !choosing && chip([icon('way', 18), 'Name a road'], false, async () => { if (await mayLeave()) { clean(); roadPin(); } }), C.map(c => chip([h('i', { style: `background:${c.color}` }, icon(c.icon, 17)), c.name], filter === c.id, () => { filter = filter === c.id ? null : c.id; redraw(); chips(); })), mode === 'edit' && h('.legend', {}, h('i.dot'), 'No name yet'));
 }
 
 // What the small window beside a house needs.
@@ -76,18 +84,21 @@ const P9 = { shop: u => isShop(u), look: async c => { await closePage(true); if 
 Object.assign(app, {
   me: () => me, can, offline: () => offline, wide, unit: () => G.unit, now: () => mode, mode: k => setMode(k), place: () => G.place, ok: k => G.ok(k), more: () => summaryOpen,
   open: (u, far = true, full) => openUnit(typeof u === 'string' ? find(u) : u, far, full), openHouse: async u => { await closePage(true); openUnit(u, true); }, showAt: u => P9.showAt(typeof u === 'string' ? find(u) : u), look: () => locLook(),
-  sheet: (k, c) => { sheet(k, c); room(); }, shut: f => shut(f), base: () => { if (!M.sel && !M.line && !G.busy && !choosing) base(); }, head: (u, x) => head(u, x), bubble: (...a) => bubble(...a), select: id => pick(id), unpick: () => { popOff(); search?.hide(); pick(null); if (location.pathname !== '/') history.replaceState(null, '', '/'); }, unpop: () => popOff(),
+  sheet: (k, c) => { sheet(k, c); room(); }, shut: f => shut(f), base: () => { if (!G.busy && !choosing) base(); }, head: (u, x) => head(u, x), bubble: (...a) => bubble(...a), select: id => pick(id), unpick: () => { popOff(); search?.hide(); pick(null); if (location.pathname !== '/') history.replaceState(null, '', '/'); }, unpop: () => popOff(),
   chips: () => chips(), badges: () => sideBadges(), room: () => room(), lines: () => drawLines(), lineAt: (x, y) => lineAt(x, y), reload: async () => { await loadMap(); chips(); }, boot: () => boot(), side: on => { if (!wide()) side(on); },
-  choose: o => startPicker(o), pickOne: (t, test, done, cancel) => pickOne(t, test, done, cancel), busy: o => { G.busy = o; document.body.classList.toggle('busy', !!o); }, busyNow: () => !!G.busy,
+  choose: o => startPicker(o), pickOne: (t, test, done, cancel) => pickOne(t, test, done, cancel), busy: o => { G.busy = o; if (o) panelOff(); document.body.classList.toggle('busy', !!o); }, busyNow: () => !!G.busy,
   autoFollow: () => { if (!autoFol || !now()?.follow) return false; autoFol = false; return true; }, painted: () => { popPlace(); placeTick(); turnTick(); pinTick(); }, photos: () => countPhotos(), signIn: () => { wantSearch = false; signIn(); },
+  leaving: async f => { if (await mayLeave()) { clean(); f(); } }, way: u => P9.way(u), alike, merge: mergePair, undoMerge, panel: () => { if (!hushed()) base(); }, front: id => toFront(id),
   fixes: () => fixesPage(P9), setPublic: v => { isPublic = v; }, setFix: v => { canFix = v; }, preview: v => { M.preview = v; }
 });
+
+panelSet({ open: (u, far) => openUnit(u, far), room: () => room() });
 
 /* ---------- modes ---------- */
 const markSide = () => { const p = document.body.classList.contains('paged'); $('side').querySelectorAll('.nv').forEach(x => { if (x.dataset.k) x.classList.toggle('on', !p && x.dataset.k === mode); else if (!p) x.classList.remove('on'); }); };
 async function setMode(k) {
   if (k === mode && !document.body.classList.contains('paged')) return; if (G.busy) return toast('Finish what you are doing on the map first.'); pinEnd(); if (!await mayLeave()) return; clean(); if (choosing) endChoose(true); const m = modes().find(x => x.id === k); if (!m) return;
-  if (mode === 'place') leave(); mode = k; autoFol = !!m.follow; if (k !== 'place') store.set('mode', k); filter = null; M.dots = k === 'edit'; put($('page')); document.body.classList.remove('paged'); await shut(true); markSide(); chips(); redraw();
+  if (mode === 'place') leave(); panelOff(); mode = k; autoFol = !!m.follow; if (k !== 'place') store.set('mode', k); filter = null; M.dots = k === 'edit'; put($('page')); document.body.classList.remove('paged'); await shut(true); markSide(); chips(); redraw();
   if (k === 'place') { if (!wide()) side(false); return enter(); }
   if (m.follow && M.me && app.autoFollow()) along(); base();
   if (m.enter) try { await m.enter(); } catch (e) { toast(e.message); } if (mode === k) { chips(); redraw(); app.base(); }
@@ -99,7 +110,7 @@ function sheet(kids, kind = '') {
   closeMenu(); popOff(); const s = $('sheet'), had = s.firstChild; s.className = kind; put(s, h('button.gr', { type: 'button', 'aria-label': kind === 'sum' ? 'Show more or less' : 'Close' }), h('.sc', {}, kids)); s.scrollTop = 0; document.body.classList.add('open'); document.body.classList.toggle('base', kind === 'sum');
   if (!had) { s.classList.add('in'); s.addEventListener('animationend', () => s.classList.remove('in'), { once: true }); } room();
 }
-const room = () => { const pb = $('wcd') ?? $('rqb') ?? $('pbot'), mb = $('mbar'), s = pb ?? mb ?? $('sheet'), on = s.childElementCount > 0, r = s.getBoundingClientRect(), was = M.units.length > 0 && atFit(), pl = pad.l, pr = pad.r; pad.l = wide() ? document.body.classList.contains('sided') ? 294 : 96 : 0; pad.r = wide() && on && !pb ? 372 : 0; pad.t = 80; pad.b = (!wide() || pb) && on ? innerHeight - r.top : wide() ? 0 : 74; document.body.classList.toggle('tall', pad.b > innerHeight * .46); document.documentElement.style.setProperty('--up', pad.b + 'px'); seatLoc(); if (was && (pl !== pad.l || pr !== pad.r)) home(); };
+const room = () => { const pb = $('wcd') ?? $('rqb') ?? $('pbot'), mb = $('mbar'), s = pb ?? mb ?? (!wide() && !$('sheet').childElementCount && $('strip')?.offsetHeight ? $('strip') : $('sheet')), on = s.childElementCount > 0, r = s.getBoundingClientRect(), was = M.units.length > 0 && atFit(), pl = pad.l, pr = pad.r; pad.l = wide() ? (document.body.classList.contains('sided') ? 294 : 96) + (document.body.classList.contains('pan') && !document.body.classList.contains('paged') ? 312 : 0) : 0; pad.r = wide() && $('sheet').childElementCount && !pb ? 372 : 0; pad.t = 80; pad.b = (!wide() || pb) && on ? innerHeight - r.top : wide() ? 0 : 74; document.body.classList.toggle('tall', pad.b > innerHeight * .46); document.documentElement.style.setProperty('--up', pad.b + 'px'); seatLoc(); if (was && (pl !== pad.l || pr !== pad.r)) home(); };
 new ResizeObserver(() => room()).observe($('sheet')); addEventListener('resize', room);
 async function shut(force) { if (picker) { if (force) dropPicker(); else { stopPicker(); return false; } } if (!force && G.busy) { await cancelBusy(); return false; } if (!force && !await mayLeave()) return false; clean(); popOff(); wayEnd(); pinEnd(); pick(null); M.line = null; kick(); search?.reset(); put($('sheet')); $('sheet').className = ''; document.body.classList.remove('open', 'base'); room(); if (location.pathname !== '/' || location.hash) history.replaceState(null, '', '/'); if (!force) base(); return true; }
 { // Pull the card down to close it.
@@ -112,31 +123,35 @@ async function shut(force) { if (picker) { if (force) dropPicker(); else { stopP
 }
 addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented) return; if ($('side').classList.contains('on') && !wide()) side(false); else if (document.body.classList.contains('paged')) closePage(); else if (M.sel || M.line) shut(); });
 // What the card shows when no house is chosen.
+const hushed = () => choosing || !!picker || M.preview || !!G.busy;
 function base() {
-  if (M.sel || M.line || choosing || picker || M.preview || G.busy) return; const s = now()?.summary; if (s && s() !== false) return;
+  if (hushed()) { panelDraw(null); return; } const p = now()?.panel; let d = null; if (p) try { d = p(); } catch (e) { console.error(e); }
+  if (d) { if (M.sel || M.line) { if (wide() || panelOn()) panelDraw(d); return; } put($('sheet')); $('sheet').className = ''; document.body.classList.remove('open', 'base'); panelDraw(d); return room(); } panelDraw(null);
+  if (M.sel || M.line) return; const s = now()?.summary; if (s && s() !== false) return;
   put($('sheet')); $('sheet').className = ''; document.body.classList.remove('open', 'base'); room();
 }
 const head = (u, extra) => h('.hd', {}, bubble(u, 46, 23), h('div', {}, h('h2', { dir: 'auto' }, title(u)), u.en && u.dv && h('.dv', {}, u.dv), extra), h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onclick: () => shut() }, icon('x', 19)));
 
 let asked = 0;
 async function openUnit(u, far, full) {
-  if (!u || waying() === 'go') return; if (pinning()) { search?.reset(); return show(u, { min: 1.6, max: 2.4 }); } if (picker) { search?.reset(); if (!M.units.includes(u)) return; if (!pickHouse(u)) return; return show(u, { min: 1.2, max: 2 }); } if (wayPicked(u)) return; wayEnd(); if (!await mayLeave()) return; clean(); popOff(); M.line = null; closeMenu(); if (document.body.classList.contains('paged')) { put($('page')); document.body.classList.remove('paged'); }
-  search?.hide(); pick(u.id); const n = ++asked; if (/^p\d+$/.test(u.id)) history.replaceState(null, '', '/h/' + u.id);
+  if (!u || waying() === 'go') return; if (u.biz && mode !== 'view' && !waying()) u = u.house; if (pinning()) { search?.reset(); return show(u, { min: 1.6, max: 2.4 }); } if (picker) { search?.reset(); u = u.house ?? u; if (!M.units.includes(u)) return; if (!pickHouse(u)) return; return show(u, { min: 1.2, max: 2 }); } if (wayPicked(u)) return; wayEnd(); if (!await mayLeave()) return; clean(); popOff(); M.line = null; closeMenu(); if (document.body.classList.contains('paged')) { put($('page')); document.body.classList.remove('paged'); }
+  search?.hide(); pick(u.id); const n = ++asked; if (/^[pb]\d+$/.test(u.id)) history.replaceState(null, '', '/h/' + u.id);
   const go = () => { if (u.loose) return room(); room(); const k = view.k, [x, y] = toScreen(u.cx, u.cy), out = x < pad.l + 40 || x > innerWidth - pad.r - 40 || y < 110 || y > innerHeight - pad.b - 40; if (far) show(u, { min: 1.2, max: 2 }); else if (out) show(u, { min: k, max: k }); };
   // Explore: a small window beside the house. The map keeps its zoom.
   if (mode === 'view' && !full && !u.loose) { put($('sheet')); $('sheet').className = ''; document.body.classList.remove('open', 'base'); room(); if (far) show(u, { min: 1.2, max: 2 }); return popUp(u, P9, far); }
   const m = now(); if (m?.card) { try { await m.card(u); } catch (e) { return toast(e.message); } if (n === asked && M.sel === u.id) go(); return; }
-  let a; try { a = await api('GET', 'address/' + u.id); } catch (e) { if (n !== asked) return; if (e.status) return toast(e.message); a = { ...u, meters: undefined }; }
-  if (n !== asked || M.sel !== u.id) return; mode === 'edit' ? editCard(u, a) : viewCard(u, a); go();
+  let a; const id9 = u.house?.id ?? u.id; try { a = await api('GET', 'address/' + id9); } catch (e) { if (n !== asked) return; if (e.status) return toast(e.message); a = { ...u, meters: undefined }; }
+  if (n !== asked || M.sel !== u.id) return; mode === 'edit' ? editCard(u, a) : u.biz ? sheet(bizCard(u, a), 'mini') : viewCard(u, a); go();
 }
 // The buttons of a house that come from modules, for the small window and the full card.
 const quick = (u, a) => call('quick', u, a).map(q => ({ ...q, go: async () => { if (q.mode) { await setMode(q.mode); if (mode === q.mode) openUnit(find(u.id)); } else q.go(); } }));
 function viewCard(u, a) {
-  const D = (a.details ?? []).filter(d => d.value), tel = D.find(d => d.kind === 'phone'), c = catOf(a), Q = quick(u, a), big = Q.find(q => q.main), q = (ic, t, on) => h('button.qa', { type: 'button', onclick: on }, h('i', {}, icon(ic, 21)), t), sub = h('p.sub', {}, [c?.name, a.n && `Plot ${a.n}`].filter(Boolean).join(', '));
-  if (!me) return sheet([head(u, sub), btn('Share', 'share', () => share(title(u), u.id), '.soft')], 'mini');
+  const D = (a.details ?? []).filter(d => d.value), own = !linesOf(u, a).some(x => x.rows?.length), tel = D.find(d => d.kind === 'phone') ?? (own && a.contact ? { value: a.contact } : null), c = catOf(a), Q = quick(u, a), big = Q.find(q => q.main), q = (ic, t, on) => h('button.qa', { type: 'button', onclick: on }, h('i', {}, icon(ic, 21)), t), sub = h('p.sub', {}, [c?.name, a.n && `Plot ${a.n}`].filter(Boolean).join(', '));
+  if (!me) return sheet([head(u, sub), btn('Share', 'share', () => share(title(u), u.id), '.soft'), bizList(u, a)], 'mini');
   sheet([head(u, sub), big && btn(big.name, big.icon, big.go),
     h('.qs', {}, tel && h('a.qa', { href: 'tel:' + tel.value.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call'), can('edit') && !offline && q('pen', 'Edit', async () => { await setMode('edit'); openUnit(find(u.id)); }), Q.filter(x => x !== big).map(x => q(x.icon, x.name, x.go)), q('share', 'Share', () => share(title(u), u.id))),
-    call('house', u, a),
+    rowsBox(u, a), bizList(u, a), call('house', u, a),
+    own && a.contact && h('.card', {}, h('.rw', {}, h('span', {}, 'Contact number'), h('b', {}, a.contact))),
     D.length ? h('.card', {}, D.map(d => h('.rw', {}, h('span', {}, d.label), h('b', { dir: 'auto' }, d.kind === 'date' ? new Date(d.value).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : d.value)))) : a.details && h('p.none', {}, 'No details filled in yet.'),
     a.photos && photoBox(u, a, c, () => openUnit(find(u.id), false, true))]);
 }
@@ -152,13 +167,14 @@ function editCard(u, a) {
     await api('PUT', 'address/' + a.id, { en: f.get('en'), dv: f.get('dv'), n: f.get('n'), c: f.get('c'), h: f.get('h') !== 'no', details: (a.details ?? []).map(d => ({ id: d.id, value: f.get('d' + d.id) })) });
     clean(); await loadMap(); chips(); await shut(true); toast('Saved');
   }, h('.g2', {}, boxes)); f.classList.add('ed'); f.lastChild.prepend(icon('check'));
-  sheet([h('.hd', {}, bubble(u, 46, 23), h('div', {}, h('h2', { dir: 'auto' }, a.en || a.dv ? `Edit ${a.en || a.dv}` : 'Edit address'), h('p.sub', {}, a.pl ? `Joined place, made of ${u.parts.length} areas` : S?.u && (a.en || a.dv || a.n) ? 'Not checked yet. Saving marks it as checked.' : 'Tap a box to change it')), h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onclick: () => shut() }, icon('x', 19))), !a.pl && !u.place && h('.qs.one1', {}, h('button.qa', { type: 'button', onclick: async () => { if (await mayLeave()) { clean(); blockFrom(u.id); } } }, h('i', {}, icon('join', 21)), 'Whole block'), h('button.qa', { type: 'button', onclick: async () => { if (await mayLeave()) { clean(); startChoose([u.id]); } } }, h('i', {}, icon('plus', 21)), 'Select more')), f,
-    btn(u.d ? 'Move the door mark' : 'Mark the door', 'door', async () => { if (await mayLeave()) { clean(); await shut(true); pinStart('door', u); } }, '.soft'), u.d && h('button.link.red', { type: 'button', onclick: safe(async () => { await api('PUT', `address/${u.id}/door`, { remove: true }); clean(); await shut(true); await loadMap(); chips(); toast('Door mark removed'); }) }, 'Remove the door mark'), shopNow && btn('Opening hours and phone', 'shop', () => shopCard(u, a), '.soft'),
+  sheet([h('.hd', {}, bubble(u, 46, 23), h('div', {}, h('h2', { dir: 'auto' }, a.en || a.dv ? `Edit ${a.en || a.dv}` : 'Edit address'), h('p.sub', {}, a.pl ? `Joined place, made of ${u.parts.length} areas` : S?.u && (a.en || a.dv || a.n) ? 'Not checked yet. Saving marks it as checked.' : 'Tap a box to change it')), h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onclick: () => shut() }, icon('x', 19))), !a.pl && !u.place && h('.qs.one1', {}, h('button.qa', { type: 'button', onclick: async () => { if (await mayLeave()) { clean(); blockFrom(u.id); } } }, h('i', {}, icon('join', 21)), 'Whole block'), !S?.g && h('button.qa', { type: 'button', onclick: async () => { if (await mayLeave()) { clean(); splitBlock(S); } } }, h('i', {}, icon('ruler', 21)), 'Split this block'), h('button.qa', { type: 'button', onclick: async () => { if (await mayLeave()) { clean(); startChoose([u.id]); } } }, h('i', {}, icon('plus', 21)), 'Select more')), f,
+    bizList(u, a), a.split && btn('Join the parts again', 'join', safe(async () => { if (!await ask('Join the parts again?', 'The lines of the split go away. Meters and details of all parts come together at the first part, and search still finds the names of the others.', 'Join')) return; const r = await api('POST', `address/${a.id}/undivide`); clean(); await loadMap(); chips(); await shut(true); toast('Joined again'); openUnit(find(r.id), true); }), '.soft'), a.merged && btn(h('span', {}, 'Undo: ', h('bdi', {}, a.merged.names.join(' and ')), a.merged.names.length > 1 ? ' are two houses' : ' is another house'), 'undo', async () => { if (!await ask('Two houses again?', 'Everything goes back to the house it came from. What was added since then stays here.', 'Undo')) return; clean(); await shut(true); await undoMerge(a.merged.id); }, '.soft'),
+    btn(u.d ? (a.pl ? 'Move the entrance' : 'Move the door mark') : a.pl ? 'Mark the entrance' : 'Mark the door', 'door', async () => { if (await mayLeave()) { clean(); await shut(true); a.pl ? askEntrance(u) : pinStart('door', u); } }, '.soft'), u.d && h('button.link.red', { type: 'button', onclick: safe(async () => { await api('PUT', `address/${u.id}/door`, { remove: true }); clean(); await shut(true); await loadMap(); chips(); toast('Door mark removed'); }) }, 'Remove the door mark'), shopNow && btn('Opening hours and phone', 'shop', () => shopCard(u, a), '.soft'),
     a.pl && btn('Split into areas again', 'join', safe(async () => { if (!await ask('Split this place?', 'The areas become separate again. The name, details and meters move to the largest one.', 'Split')) return; await api('POST', `places/${a.id}/split`); clean(); await loadMap(); chips(); await shut(true); toast('Split'); }), '.soft')]);
 }
 // Choosing houses on the map for a module: tap, whole block, or search.
 // { title, note, no, can(id), count(id), ids, save(ids), back() }
-async function startPicker(o) { await closePage(true); await shut(true); picker = { ...o, ids: new Set([...o.ids].filter(i => find(i) && !find(i).loose)), block: false }; redraw(); chips(); pickCard(); const L = [...picker.ids].map(find); if (L.length) show(boxOf(L.flatMap(u => [[u.x0, u.y0], [u.x1, u.y1]])), { min: 1.6, max: 1.6 }); }
+async function startPicker(o) { await closePage(true); await shut(true); panelOff(); picker = { ...o, ids: new Set([...o.ids].filter(i => find(i) && !find(i).loose)), block: false }; redraw(); chips(); pickCard(); const L = [...picker.ids].map(find); if (L.length) show(boxOf(L.flatMap(u => [[u.x0, u.y0], [u.x1, u.y1]])), { min: 1.6, max: 1.6 }); }
 function pickHouse(u, quiet) { if (!picker.can(u.id)) { if (!quiet) toast(picker.no ?? 'This house cannot be chosen'); return false; } picker.ids.has(u.id) && !quiet ? picker.ids.delete(u.id) : picker.ids.add(u.id); if (!quiet) pickCard(); return true; }
 function pickCard() {
   const L = [...picker.ids], n = picker.count?.(L); M.picks = new Set(L.flatMap(i => partsOf(find(i)).map(s => s.id))); kick();
@@ -167,17 +183,16 @@ function pickCard() {
 }
 function dropPicker() { if (!picker) return; picker = null; M.picks = null; put($('sheet')); $('sheet').className = ''; document.body.classList.remove('open', 'base'); redraw(); chips(); room(); kick(); }
 const stopPicker = () => { const o = picker; dropPicker(); o?.back(); };
-const HOURS = v => v === 'closed' ? 'closed' : v ? 'times' : '';
 // Only for shops and services. The server refuses it for homes.
 function shopCard(u, a) {
-  const s = a.shop ?? {}, block = (t, n, v) => { const [x, y] = v && v !== 'closed' ? v.split('-') : ['', ''], T = h('.two', {}, input('Opens', n + '1', x, { type: 'time' }), input('Closes', n + '2', y, { type: 'time' })), k = select(t, n, [['', 'Not known'], ['times', 'Open'], ['closed', 'Closed']], HOURS(v), { onchange: e => { T.hidden = e.target.value !== 'times'; } }); T.hidden = HOURS(v) !== 'times'; return [k, T]; }, get = (f, n, t) => f.get(n) === 'closed' ? 'closed' : f.get(n) !== 'times' ? '' : (() => { if (!f.get(n + '1') || !f.get(n + '2')) throw Error(`Write both times for ${t}.`); return `${f.get(n + '1')}-${f.get(n + '2')}`; })();
-  const f = form('Save', async f => { await api('PUT', `address/${u.id}/shop`, { week: get(f, 'w', 'Saturday to Thursday'), friday: get(f, 'f', 'Friday'), phone: f.get('phone'), note: f.get('note'), public: !!f.get('public') }); clean(); toast('Saved'); await shut(true); }, block('Saturday to Thursday', 'w', s.week), block('Friday', 'f', s.friday), input('Phone number for customers', 'phone', s.phone, { type: 'tel', maxLength: 30 }), input('Note, such as Closed at prayer times', 'note', s.note, { maxLength: 120, dir: 'auto' }), h('.card', {}, sw('Show to the public', 'Only if the owner wants it', s.public, null, { name: 'public' }))); f.lastChild.prepend(icon('check'));
+  const s = a.shop ?? {};
+  const f = form('Save', async f => { await api('PUT', `address/${u.id}/shop`, { week: hoursIn(f, 'w', 'Saturday to Thursday'), friday: hoursIn(f, 'f', 'Friday'), phone: f.get('phone'), note: f.get('note'), public: !!f.get('public') }); clean(); toast('Saved'); await shut(true); }, hoursBox('Saturday to Thursday', 'w', s.week), hoursBox('Friday', 'f', s.friday), input('Phone number for customers', 'phone', s.phone, { type: 'tel', maxLength: 30 }), input('Note, such as Closed at prayer times', 'note', s.note, { maxLength: 120, dir: 'auto' }), h('.card', {}, sw('Show to the public', 'Only if the owner wants it', s.public, null, { name: 'public' }))); f.lastChild.prepend(icon('check'));
   sheet([h('.hd', {}, bubble(u, 46, 23), h('div', {}, h('h2', {}, 'Opening hours and phone'), h('p.sub', { dir: 'auto' }, title(u))), h('button.rb.grey', { type: 'button', 'aria-label': 'Back', onclick: async () => { if (await mayLeave()) { clean(); openUnit(find(u.id)); } } }, icon('left', 19))), f]); clean();
 }
 let whole = false;
 const freeOf = a => { const T = [...a].filter(i => M.places.has(M.byId.get(i).g)); if (T.length) toast('Areas of a joined place were left out'); return [...a].filter(i => !T.includes(i)); };
 const blockFrom = id => { const L = freeOf(blockOf([id])); startChoose(L); };
-function startChoose(ids = []) { choosing = true; search?.reset(); pick(null); M.picks = new Set(ids); chips(); chooseCard(); kick(); }
+function startChoose(ids = []) { choosing = true; panelOff(); search?.reset(); pick(null); M.picks = new Set(ids); chips(); chooseCard(); kick(); }
 function endChoose(quiet) { choosing = false; M.picks = null; put($('sheet')); document.body.classList.remove('open'); room(); kick(); if (!quiet) { chips(); base(); } }
 function chooseCard() {
   const n = M.picks.size, L = [...M.picks];
@@ -185,7 +200,7 @@ function chooseCard() {
     seg([[false, 'One area'], [true, 'Whole block']], whole, k => { whole = k; if (k && n) { M.picks = new Set(freeOf(blockOf(L))); kick(); } chooseCard(); }), n > 0 && h('.qs', {}, n > 1 && h('button.qa.on', { type: 'button', onclick: joinCard }, h('i', {}, icon('join', 23)), 'Join'), h('button.qa', { type: 'button', onclick: manyCard }, h('i', {}, icon('colors', 23)), 'Category'), h('button.qa', { type: 'button', onclick: () => startChoose() }, h('i', {}, icon('x', 23)), 'Clear'))], 'mini');
 }
 const joinCard = () => { const L = [...M.picks], named = L.map(i => M.byId.get(i)).find(s => s.en || s.dv); sheet([h('.hd', {}, h('div', {}, h('h2', {}, `Join ${L.length} areas`), h('p.sub', {}, 'They become one place. The lines of the map stay as they are.')), h('button.rb.grey', { type: 'button', 'aria-label': 'Back', onclick: async () => { if (await mayLeave()) { clean(); chooseCard(); } } }, icon('left', 19))),
-  form('Make one place', async f => { const r = await api('POST', 'places', { ids: L, en: f.get('en'), dv: f.get('dv'), category: f.get('c') }); clean(); endChoose(true); await loadMap(); chips(); toast('Joined'); show(find(r.id)); }, input('English name', 'en', named?.en, { maxLength: 200 }), input('Dhivehi name', 'dv', named?.dv, { dir: 'rtl', lang: 'dv', maxLength: 200 }), select('Category', 'c', [['', 'None'], ...M.cats.map(c => [c.id, c.name])], named?.c))]); };
+  form('Make one place', async f => { const r = await api('POST', 'places', { ids: L, en: f.get('en'), dv: f.get('dv'), category: f.get('c') }); clean(); endChoose(true); await loadMap(); chips(); toast('Joined'); show(find(r.id)); askEntrance(find(r.id)); }, input('English name', 'en', named?.en, { maxLength: 200 }), input('Dhivehi name', 'dv', named?.dv, { dir: 'rtl', lang: 'dv', maxLength: 200 }), select('Category', 'c', [['', 'None'], ...M.cats.map(c => [c.id, c.name])], named?.c))]); };
 const manyCard = () => { const L = [...M.picks]; sheet([h('.hd', {}, h('div', {}, h('h2', {}, 'Choose a category'), h('p.sub', {}, `For ${L.length} ${L.length === 1 ? 'area' : 'areas'}`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Back', onclick: chooseCard }, icon('left', 19))),
   h('.cats', {}, [...M.cats, { id: null, name: 'No category', color: '#ffffff', icon: 'empty' }].map(c => h('button', { type: 'button', onclick: safe(async () => { const r = await api('POST', 'many', { ids: L, category: c.id }); endChoose(true); await loadMap(); chips(); base(); toast(`${r.changed} changed`); }) }, h('i', { style: `background:${c.color}` }, icon(c.icon, 19)), c.name)))]); };
 
@@ -229,7 +244,7 @@ const cover = (t, s, ...k) => { const o = k.at(-1)?.back !== undefined ? k.pop()
 hook.lost = () => { if (!me) return; toast('Please sign in again'); me = null; boot(); };
 
 M.hold = s => { if (mode !== 'edit' || !s || picking || G.busy || M.preview || document.body.classList.contains('paged')) return false; if (M.places.has(s.g)) { toast('This belongs to a joined place. Split it first.'); return true; } mayLeave().then(y => { if (!y) return; clean(); const L = freeOf(blockOf([s.id])); startChoose(choosing && M.picks ? [...M.picks, ...L] : L); }); return true; };
-M.tap = (s, p) => { closeMenu(); if (M.preview || mode === 'place' || pinning() || document.body.classList.contains('busy') && !picking && !G.busy) return; if (layerTap(p)) return; if (!picking && !choosing && !picker && !waying()) { const c = roadAt(...p); if (c) return roadCard(c); } if (wayTap(unitOf(s))) return; if (!picking && !choosing && !picker && (closeMenu(), call('tap', p).some(Boolean))) return; const u = unitOf(s); if (picker) { if (!s) return; if (!picker.block) return void pickHouse(u); const L = [...new Set([...blockOf([s.id])].map(i => unitOf(M.byId.get(i))))].filter(x => picker.can(x.id)); if (!L.length) return toast(picker.none ?? 'No house in this block can be chosen'); const out = L.every(x => picker.ids.has(x.id)); for (const x of L) out ? picker.ids.delete(x.id) : pickHouse(x, true); return pickCard(); } if (picking) { if (u) picking(u); return; } if (choosing) { if (!s) return; if (M.places.has(s.g)) return toast('This belongs to a joined place. Split it first.'); { const on = M.picks.has(s.id), B = whole ? freeOf(blockOf([s.id])) : [s.id]; for (const i of B) on ? M.picks.delete(i) : M.picks.add(i); } chooseCard(); return kick(); } if (u && mode === 'view' && !u.h && !u.en && !u.dv) return M.sel || M.line ? shut() : undefined; if (u) openUnit(u); else if (M.sel || M.line) shut(); };
+M.tap = (s, p) => { closeMenu(); if (pinning() && pinTap(s)) return; if (M.preview || mode === 'place' || pinning() || document.body.classList.contains('busy') && !picking && !G.busy) return; if (layerTap(p)) return; if (!picking && !choosing && !picker && !waying()) { const c = roadAt(...p); if (c) return roadCard(c); if (mode === 'view' || mode === 'edit') { const b = bizAt(...p); if (b) return openUnit(b); } if (mode === 'edit' && (!s || !unitOf(s).h)) { const r = roadNameAt(...p); if (r) return mayLeave().then(y => { if (y) { clean(); roadEdit(r); } }); } } if (wayTap(unitOf(s))) return; if (!picking && !choosing && !picker && (closeMenu(), call('tap', p).some(Boolean))) return; const u = unitOf(s); if (picker) { if (!s) return; if (!picker.block) return void pickHouse(u); const L = [...new Set([...blockOf([s.id])].map(i => unitOf(M.byId.get(i))))].filter(x => picker.can(x.id)); if (!L.length) return toast(picker.none ?? 'No house in this block can be chosen'); const out = L.every(x => picker.ids.has(x.id)); for (const x of L) out ? picker.ids.delete(x.id) : pickHouse(x, true); return pickCard(); } if (picking) { if (u) picking(u); return; } if (choosing) { if (!s) return; if (M.places.has(s.g)) return toast('This belongs to a joined place. Split it first.'); { const on = M.picks.has(s.id), B = whole ? freeOf(blockOf([s.id])) : [s.id]; for (const i of B) on ? M.picks.delete(i) : M.picks.add(i); } chooseCard(); return kick(); } if (u && mode === 'view' && !u.h && !u.en && !u.dv) return M.sel || M.line ? shut() : undefined; if (u) openUnit(u); else if (M.sel || M.line) shut(); };
 M.down = () => { touched(); search?.hide(); closeMenu(); };
 function tools() {
   const hold = (ic, t, f) => { let a, b; const end = () => { clearTimeout(a); clearInterval(b); }; return h('button.zm', { type: 'button', 'aria-label': t, onpointerdown: () => { zoomBy(f); a = setTimeout(() => b = setInterval(() => zoomBy(f ** .35), 90), 380); }, onpointerup: end, onpointerleave: end, onpointercancel: end, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoomBy(f); } } }, icon(ic, 21)); };
@@ -238,9 +253,9 @@ function tools() {
 // The pin sits in the search bar on a phone. When a card covers the bar, it moves to the other buttons.
 let loc = null;
 const seatLoc = () => { const to = $('locs'); if (!loc) return; const at = !wide() && to && !document.body.classList.contains('open') && !waying() && !pinning() ? to : $('tool'); if (loc.parentNode !== at) at.append(loc); };
-const linked = () => /^\/h\/(p\d+)/.exec(location.pathname)?.[1] ?? /^#(p\d+)$/.exec(location.hash)?.[1];
+const linked = () => /^\/h\/([pb]\d+)/.exec(location.pathname)?.[1] ?? /^#([pb]\d+)$/.exec(location.hash)?.[1];
 async function boot() {
-  picking = null; choosing = whole = false; dropPicker(); clean(); wayEnd(); pinEnd(); leave(); popOff(); locOff(); resetLayers(); newPhotos = newFixes = 0; M.preview = false; document.querySelectorAll('.pick,.ask').forEach(e => e.remove()); for (const i of ['top', 'dock', 'chips', 'tool', 'sheet', 'page', 'side']) put($(i)); $('sheet').className = ''; $('side').classList.remove('on', 'rail'); mods.length = 0; loc = null; $('veil').hidden = true; document.body.className = ''; pick(null); M.picks = null; M.hits = new Set(); filter = null; offline = false;
+  picking = null; choosing = whole = false; panelOff(); dropPicker(); clean(); wayEnd(); pinEnd(); leave(); popOff(); locOff(); resetLayers(); newPhotos = newFixes = 0; M.preview = false; document.querySelectorAll('.pick,.ask').forEach(e => e.remove()); for (const i of ['top', 'dock', 'chips', 'tool', 'sheet', 'page', 'side']) put($(i)); $('sheet').className = ''; $('side').classList.remove('on', 'rail'); mods.length = 0; loc = null; $('veil').hidden = true; document.body.className = ''; pick(null); M.picks = null; M.hits = new Set(); filter = null; offline = false;
   let kept = null, s; try { s = await api('GET', 'state', null, { silent: true }); }
   catch (e) { const k = await keep.get('me'), m = await keep.get('map'); if (e.status || !k || !m || m.user !== k.username) return cover('LaamuMaps', e.message, btn('Try again', null, boot)); s = { user: k }; offline = true; Object.assign(s, await keptMods()); kept = JSON.parse(m.m); }
   me = s.user; app.location = s.location ?? ''; isPublic = !!s.public; gate = s.search !== 'open'; canFix = !!s.fix; G.needLoc = s.loc !== false; G.off = new Set(me ? [] : s.off ?? []); M.turn = G.ok('turn'); look0 = s.signin ?? look0; if (me?.prefs?.size) store.set('size', me.prefs.size); applySize();

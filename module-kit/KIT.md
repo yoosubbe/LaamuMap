@@ -126,7 +126,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | `boot(mode)` | The app has opened. May be `async` |
 | `leave()` | Before sign-out. Return false to stay, for example when work was not sent |
 | `answers` | `{ question(data) }` for other modules |
-| `hears` | `{ 'cables.saved'(data) }`: something happened somewhere else |
+| `hears` | `{ 'cables.saved'(data) }`: something happened somewhere else. The main app says `'app.houses'` after two houses became one, or after Undo: load your list again |
 | `mapItems(back)`, `mapInfo(net, m)`, `publicItems(options)`, `details()` | Extra lines on the pages Map file, Public map and Address details |
 
 **A mode:** its `id` starts with the id of the module. `{ id, name, chip, icon, can(), offline, follow, fill(u, s), fade(u, s), chips(), summary(), card(u), enter() }`. Only `id`, `name`, `icon` and `can` are needed.
@@ -190,6 +190,7 @@ The browser hook `rows(u, a, b)` returns `null` or:
 - Only `name` of a row is needed. `phone` becomes a call button. `tone` is the colour of the icon: `'bolt'`, `'drop'` or nothing. `end` is something at the end of the line, such as `tag('To read')`.
 - `a` is the answer about the house, with what your server hook `house` added. The main app draws the lines. They are never asked for people who are not signed in.
 - `b` is a business `{ id, en, dv }`: then return only the lines of that business. Without `b` return only the lines of the house itself.
+- The lines stand in the small window and in the full card. A row can have `phone` and `end` together.
 - After you change something, call `app.reload()` or open the house again.
 
 Contact numbers belong to a meter, not to an address. A module that keeps them says `"keeps": ["contact"]` in its `module.json`. While that version runs:
@@ -233,6 +234,7 @@ A house can have several businesses. Each has a number `id` that never changes a
 A mode can have `panel()`. It returns `null` (then `summary` is used as before) or:
 ```
 { title: 'December', sub: '48 of 428 meters read',
+  short: '48 of 428',             // for the small bar on a phone; without it "sub" is used
   bar: .11,                       // how far, 0 to 1
   tool: { icon: 'up', name: 'Send', go() },
   top: [ ... ],                   // your own parts above the list: seg(), a search box, a button
@@ -246,4 +248,5 @@ A mode can have `panel()`. It returns `null` (then `summary` is used as before) 
 - **Computer:** a panel on the left, 300 wide. The map, the search and the chips make room. The card of the house stays on the right.
 - **Phone:** the bar, and under it cards that you swipe. The house in front is dark on the map, and the map goes there. Pull up for the list, with the map still in view.
 - `row` and `card` are only called for houses that are in view, so `ids` may be long.
-- Call `app.panel()` when something changed. The search box and the place in the list stay as they are.
+- Call `app.panel()` when something changed. The place in the list stays as it is. Give the same parts in `top` again when they did not change (make a search box only once), so the person can go on typing.
+- While the panel shows, `summary` is not used and the search bar of the map makes room: on a computer give your own search in `top`, on a phone the search is at the top of the screen.

@@ -7,6 +7,7 @@ export const h = (tag, a = {}, ...kids) => {
 };
 export const put = (el, ...k) => el.replaceChildren(...k.flat(9).filter(Boolean));
 const I = {
+  cup: '<path d="M5 9.500h11.500V14a4.500 4.500 0 0 1-4.500 4.500H9.500A4.500 4.500 0 0 1 5 14zM16.500 10.500h1.300a2.200 2.200 0 0 1 0 4.400h-1.400M8.200 3.800v2.500M11 3.800v2.500M13.800 3.800v2.500M4.500 21h13"/>',
   cable: '<circle cx="5" cy="18.5" r="2.200"/><circle cx="19" cy="5.500" r="2.200"/><path d="M7.200 18.500H11a3 3 0 0 0 3-3v-7a3 3 0 0 1 2.800-3"/>', chev: '<path d="m6.500 9.500 5.500 5.500 5.500-5.500"/>', next: '<path d="m9.500 6.500 5.500 5.500-5.500 5.500"/>', puzzle: '<path d="M9 4.500a2 2 0 0 1 4 0V7h5v5h-1.500a2 2 0 0 0 0 4H18v4.500h-5V19a2 2 0 0 0-4 0v1.500H4V15h1.500a2 2 0 0 0 0-4H4V7h5z"/>',
   door: '<path d="M6 20.500V4.500h12v16M3.500 20.500h17M14.500 12.500v.6"/>', road: '<circle cx="12" cy="12" r="8.700"/><path d="M7.500 12h9" stroke-width="3"/>',
   nav: '<path d="M12 3.500l6.800 16.500-6.800-3.500L5.200 20z" fill="currentColor"/>', way: '<path d="M6 20v-7a4 4 0 0 1 4-4h9M15 5l4 4-4 4"/>', wayl: '<path d="M18 20v-7a4 4 0 0 0-4-4H5M9 5 5 9l4 4"/>', ahead: '<path d="M12 20.500V4M6.500 9.500 12 4l5.500 5.500"/>', around: '<path d="M7 20V9.500a5 5 0 0 1 10 0V15M13.500 11.800 17 15.300l3.500-3.500"/>', spin: '<path d="M12 7.500l3.600 8.500-3.600-1.700L8.400 16z" fill="currentColor"/><path d="M4.200 8.500A9 9 0 0 1 19 6.300M19.800 15.500A9 9 0 0 1 5 17.700M19.500 2.800v3.700h-3.700M4.500 21.200v-3.700h3.700"/>',
@@ -23,6 +24,8 @@ const I = {
   home: '<path d="m4 11 8-7 8 7v8.5h-5.5V14h-5v5.5H4z"/>', gov: '<path d="M4 9.5 12 4.5l8 5zM5.5 19.5h13M7 10v6.5M12 10v6.5M17 10v6.5"/>', mosque: '<path d="M5 20v-7a7 7 0 0 1 14 0v7zM12 6V3.5M10 20v-3.5a2 2 0 0 1 4 0V20"/>', school: '<path d="m2.5 9 9.5-4.5L21.5 9 12 13.5zM6 11v5c3.5 2.5 8.5 2.5 12 0v-5"/>', health: '<path d="M9.5 4.5h5v5h5v5h-5v5h-5v-5h-5v-5h5z"/>', shop: '<path d="M5 10v9.5h14V10M4 9l1.5-4.5h13L20 9a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0A2.7 2.7 0 0 1 4 9z"/>', ball: '<circle cx="12" cy="12" r="8.3"/><path d="m12 8.5 3.3 2.4-1.3 3.9h-4l-1.3-3.9z"/>',
   star: '<path d="m12 4 2.4 5 5.5.7-4 3.8 1 5.5-4.9-2.7L7.1 19l1-5.5-4-3.8 5.5-.7z"/>', leaf: '<path d="M5 19C5 10 10 5 19.5 4.5 19.5 14 15 19 8 18M5 19l8-8"/>', empty: '<rect x="5" y="5" width="14" height="14" rx="3" stroke-dasharray="3 3"/>', boat: '<path d="M4 14h16l-2.5 5h-11zM12 14V4l6 7h-6"/>', food: '<path d="M7 4v16M4.5 4v5a2.5 2.5 0 0 0 5 0V4M16.5 20V4c-2.5 1.5-3.5 4-3.5 8h3.5"/>' };
 export const icon = (k, s = 22) => { const e = document.createElement('span'); e.className = 'ic'; e.innerHTML = `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k] ?? I.pin}</svg>`; return e; };
+// The same icon for the map itself. Only for icons that are made of lines.
+const L9 = {}; export const drawing = k => L9[k] ??= new Path2D([...I[k].matchAll(/ d="([^"]+)"/g)].map(m => m[1]).join(' '));
 let tt; export const toast = m => { $('toast').textContent = m; clearTimeout(tt); tt = setTimeout(() => $('toast').textContent = '', 3800); };
 export const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 

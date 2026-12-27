@@ -4,6 +4,7 @@ import { find, title, toScreen, toMap, flyTo, view, pad } from './map.js';
 import { G } from './layers.js';
 import { mods } from './mods.js';
 import { photoAdder, send, thanks, pinStart, shopBox } from './ask.js';
+import { bizList, bizCard, rowsBox, linesOf } from './biz.js';
 let el = null, unit = null, A = null;
 export const popOff = () => { el?.remove(); el = unit = null; };
 const box = u => { const P = [[u.x0, u.y0], [u.x1, u.y0], [u.x1, u.y1], [u.x0, u.y1]].map(p => toScreen(...p)), Y = P.map(p => p[1]); return { x: toScreen(u.cx, u.cy)[0], top: Math.min(...Y), bot: Math.max(...Y) }; };
@@ -22,13 +23,14 @@ function fitIn(always) {
 const head = (u, t, s, back) => h('.hd', {}, A.bubble(u, 46, 22), h('div', {}, h('h2', { dir: 'auto' }, t), !back && u.en && u.dv && h('.dv', {}, u.dv), s && h('p.sub', {}, s)), h('button.rb.grey', { type: 'button', 'aria-label': back ? 'Back' : 'Close', onclick: back ?? (() => A.shut()) }, icon(back ? 'left' : 'x', 17)));
 export function popUp(u, app, moving) {
   A = app; popOff(); unit = u; el = h('', { id: 'pop', role: 'dialog', 'aria-label': title(u) }); document.body.append(el); const mine = el;
-  const fill = a => { if (el !== mine) return; const c = A.cat(u), tel = a?.details?.find(d => d.kind === 'phone' && d.value), q = (ic, t, on, main) => h('button.qa' + (main ? '.on' : ''), { type: 'button', onclick: on }, h('i', {}, icon(ic, 21)), t);
+  const fill = a => { if (el !== mine) return; if (u.biz) { put(el, bizCard(u, a)); const n = el.querySelector('.qs'); if (n) n.hidden = !n.childElementCount; return popPlace(); } const c = A.cat(u), L9 = linesOf(u, a), tel = a?.details?.find(d => d.kind === 'phone' && d.value) ?? (a?.contact && !L9.some(x => x.rows?.length) ? { value: a.contact } : null), q = (ic, t, on, main) => h('button.qa' + (main ? '.on' : ''), { type: 'button', onclick: on }, h('i', {}, icon(ic, 21)), t);
     const Q = A.quick(u, a);
     put(el, head(u, title(u), [c?.name, u.n && title(u) !== `Plot ${u.n}` && `Plot ${u.n}`].filter(Boolean).join(', ')), shopBox(a?.shop), h('.act', {}, G.ok('way') && btn('Show direction', 'nav', () => A.way(u)), h('button.sq', { type: 'button', 'aria-label': 'Share', title: 'Share', onclick: () => share(title(u), u.id) }, icon('share', 20), !G.ok('way') && 'Share')),
       h('.qs', {}, A.me() && q('list', 'Details', () => A.open(u)), a?.shop?.phone ? h('a.qa', { href: 'tel:' + a.shop.phone.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call') : tel && h('a.qa', { href: 'tel:' + tel.value.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call'), Q.map(x => q(x.icon, x.name, x.go, x.main)), A.can('edit') && !A.offline() && q('pen', 'Edit', () => A.go('edit', u))),
+      h('.rsc', {}, bizList(u, a), rowsBox(u, a)),
       A.fix() && !A.offline() && h('button.cor', { type: 'button', onclick: () => u.en || u.dv ? choose(u) : suggest(u) }, icon('pen', 18), u.en || u.dv ? 'Suggest a correction' : 'Do you know this house?', icon('next', 17))); const n = el.querySelector('.qs'); n.hidden = !n.childElementCount; n.classList.toggle('many', n.childElementCount > 5); popPlace(); };
   fill(null); if (moving) setTimeout(() => el === mine && fitIn(), 1000); else fitIn();
-  if (!A.offline() && (A.me() && (A.can('details') || mods.some(m => m.name)) || A.shop(u))) api('GET', 'address/' + u.id, null, { silent: true }).then(a => { if (el === mine && !el.querySelector('form')) { fill(a); } }).catch(() => {});
+  if (!A.offline() && (A.me() && (A.can('details') || mods.some(m => m.name)) || A.shop(u) || u.biz || u.b?.length)) api('GET', 'address/' + (u.house?.id ?? u.id), null, { silent: true }).then(a => { if (el === mine && !el.querySelector('form')) { fill(a); } }).catch(() => {});
 }
 // What is wrong: the name, the place, or the door is not known yet.
 function choose(u) {
