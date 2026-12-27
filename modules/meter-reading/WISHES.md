@@ -33,3 +33,8 @@ His words: "separate meter reading and meter adding, it can have a small pannel 
 - Phone, adding: tap a house, then Electricity or Water, and a short form opens with the house still in view. Sub, name and monthly fee are under "More". "Save, next house" goes to the nearest house without a meter.
 - Reading keeps working without internet, and the camera, number and location stay as they are.
 - Needs from the main app (kit): a place for a panel on the left on a computer, and cards to swipe on a phone.
+
+## 4. From the main app chat (27 December 2026): waits for "build" there
+- **Meters of a business:** none, one or several, from the house or added new. A meter belongs to the house or to one business, never both, and counts once. No choice "No meter" on the screen.
+- **Same name:** a filter in Houses for pairs with a spelling mistake: Merge, Not the same, Undo. The main app finds, merges and undoes. This module shows the filter.
+- **Undo needs a record.** After `house.moved` nothing tells which meters came from the other house, and `assigned` also changes names and the monthly fee. So write down for each move: a number for the merge, the meter, the old house, the old name and fee. Undo gives exactly those meters back with their readings. Meters added after the merge stay.
