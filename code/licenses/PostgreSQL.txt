@@ -1,0 +1,2 @@
+PostgreSQL Database Management System. Released under the PostgreSQL License: https://www.postgresql.org/about/licence/
+Bundled libraries (OpenSSL, ICU, zlib, libxml2 and others) keep their own licences.

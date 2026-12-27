@@ -1,0 +1,2 @@
+#!/bin/bash
+echo "INF |  https://sample-words-here.trycloudflare.com  |" >&2; sleep 1; echo "INF Registered tunnel connection connIndex=0" >&2; echo "$@ T=${TUNNEL_TOKEN:0:5}" >> /tmp/ft.log 2>/dev/null; exec sleep 1000

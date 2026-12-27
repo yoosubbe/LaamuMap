@@ -1,0 +1,4 @@
+#!/bin/bash
+[ -e /tmp/lx/nodata ] && case "$*" in */data*) exit 4;; esac
+for a in "$@"; do case "$a" in https://map.test/*) [ -e /tmp/lx/liveok ] && echo "{\"setup\":false}" && exit 0; exit 4;; esac; done
+exec /usr/local/bin/wget "$@"

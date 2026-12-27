@@ -1,0 +1,7 @@
+#!/bin/bash
+# stand-in for systemd: reads the real unit file
+U=/etc/systemd/system/laamumap.service; P=/tmp/lx/pid; v(){ sed -n "s/^$1=//p" $U; }
+alive(){ [ -s $P ] && kill -0 $(cat $P) 2>/dev/null; }
+stopit(){ alive || return 0; p=$(cat $P); kill -TERM $p; for _ in $(seq 180); do kill -0 $p 2>/dev/null || break; sleep .5; done; kill -0 $p 2>/dev/null && { echo "HAD TO KILL" >> /tmp/lx/log; kill -9 $p; }; rm -f $P; pgrep -u laamumap -a >> /tmp/lx/left 2>/dev/null; true; }
+startit(){ alive && return 0; sed -i "s/\"port\": 8080/\"port\": 8181/" /var/lib/laamumap/config.json; $(v ExecStartPre | sed 's/ \// \//'); set -a; . $(v EnvironmentFile); set +a; cd $(v WorkingDirectory); setsid runuser -u laamumap -- bash -c "exec $(v ExecStart)" >> /tmp/lx/log 2>&1 < /dev/null & sleep .6; pgrep -u laamumap -f 'node /opt/laamumap/launch.mjs' | head -1 > $P; }
+case "$1" in start) startit;; stop) stopit;; restart) stopit; startit;; is-active) alive;; *) :;; esac

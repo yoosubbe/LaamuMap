@@ -1,0 +1,12 @@
+# Installed by npm ci
+node_modules/
+# Made by tools/dev.sh: a local database, photos and passwords
+devdata/
+# The secret key that signs updates. Never commit it.
+*.key
+# Made by tools/make_release.sh
+FonadhooMap-update-*.zip
+# Computer leftovers
+.DS_Store
+Thumbs.db
+__pycache__/

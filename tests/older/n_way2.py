@@ -1,0 +1,26 @@
+import sys;sys.path.insert(0,'/home/claude/win')
+from n_turn import *
+with SP() as p:
+  # every plot: is there a way, and how fast on a slow phone
+  g,c,b=start(p,user=None);c.set_geolocation(ll(1975,5147));g.reload();g.wait_for_timeout(2200)
+  c.new_cdp_session(g).send('Emulation.setCPUThrottlingRate',dict(rate=6))
+  print('slow phone ms',g.evaluate("""async()=>{const u=document.scripts[0].src.replace('app.js','');const r=await import(u+'road.js'),{M,partsOf}=await import(u+'map.js');const a=performance.now(),q=await r.roads(),b=performance.now();r.reach(q,M.units[500],partsOf(M.units[500]));const d=performance.now();return [b-a,d-b,q.W,q.H,q.size].map(Math.round)}"""))
+  c.new_cdp_session(g).send('Emulation.setCPUThrottlingRate',dict(rate=1))
+  print(g.evaluate("""async()=>{const u=document.scripts[0].src.replace('app.js','');const r=await import(u+'road.js'),{M,partsOf,find,title}=await import(u+'map.js');const q=await r.roads();const S=[M.units.find(x=>x.en==='Newmoon'),M.units.find(x=>x.en==='Golden Rose')];const bad=[];let n=0,worst=0;const L=M.units.filter((x,i)=>x.en||i%6===0);for(const x of L){if(!r.reach(q,x,partsOf(x))){bad.push([x.id,x.en]);continue}for(const s of S){const w=r.wayFromHouse(q,s,partsOf(s));if(!w){bad.push([x.id,'none']);continue}n++;const e=w.at(-1),d=Math.max(0,Math.max(x.x0-e[0],e[0]-x.x1,x.y0-e[1],e[1]-x.y1));const air=Math.hypot(e[0]-w[0][0],e[1]-w[0][1]);const k=r.long(w)/Math.max(60,air);if(k>worst)worst=k;if(d>30)bad.push([x.id,x.en,Math.round(d)]);
+   for(let i=1;i<w.length;i++){const m=Math.max(1,Math.round(Math.hypot(w[i][0]-w[i-1][0],w[i][1]-w[i-1][1])/4));for(let j=1;j<m;j++){const X=w[i-1][0]+(w[i][0]-w[i-1][0])*j/m,Y=w[i-1][1]+(w[i][1]-w[i-1][1])*j/m;const c=q.cost[Math.round((Y-q.y0)*q.R)*q.W+Math.round((X-q.x0)*q.R)];if(!c){bad.push([x.id,x.en,'crosses',Math.round(X),Math.round(Y)]);j=1e9;i=1e9}}}}}return JSON.stringify([L.length,n,worst.toFixed(2),bad.length,bad.slice(0,14)])}"""))
+  # corners
+  print('corners',g.evaluate("""async()=>{const u=document.scripts[0].src.replace('app.js','');const {real}=await import(u+'corner.js'),{M}=await import(u+'map.js');const o={};let n=0;for(const s of M.shapes){const k=real(s).length;o[k]=(o[k]??0)+1}const s=M.byId.get('p0001');return [JSON.stringify(o),s.p.length,JSON.stringify(real(s))]}"""))
+  # not on the island: choose a start
+  c.set_geolocation(dict(latitude=4.17,longitude=73.5,accuracy=10));g.reload();g.wait_for_timeout(2500);find(g,'Golden Rose');g.click('#pop .qa.on, #pop .qa:has-text("Show direction")');g.wait_for_timeout(1500);print(g.inner_text('#wcd').replace('\n','|'));g.wait_for_timeout(3000);print(g.inner_text('#wcd').replace('\n','|'));shot(g,'v1');find(g,'Newmoon');g.wait_for_timeout(900);print(g.inner_text('#wcd').replace('\n','|'));shot(g,'v2');g.click('#wcd [aria-label=Close]');g.wait_for_timeout(600);print('closed',g.locator('#wcd').count());b.close()
+  # switches off
+  o=s.get(A+'options').json()['buttons'];print(o);s.put(A+'options',json=dict(buttons={k:False for k in o}));print(requests.get(A+'state').json())
+  g,c,b=start(p,user=None);g.wait_for_timeout(1500);print('off: ovl',g.locator('#ovl').count(),'tools',g.locator('#tool button:visible').count());find(g,'Newmoon');print(g.inner_text('#pop').replace('\n','|'));two(c,g,70);print('no turn',ang(g)[0]);b.close()
+  # signed in still has all, and the settings page
+  g,c,b=start(p);c.set_geolocation(ll(1975,5147));g.wait_for_timeout(1500);print('in tools',g.locator('#tool button:visible').count());find(g,'Newmoon');g.wait_for_timeout(600);print(g.inner_text('#pop').replace('\n','|'));shot(g,'v3');menu(g,'Settings');g.click('text=Buttons on the map');g.wait_for_timeout(700);shot(g,'v4')
+  for i in range(8):
+    x=g.locator('#page .sw:visible input:not(:checked)')
+    if not x.count():break
+    x.first.evaluate('e=>e.click()');g.wait_for_timeout(500)
+  shot(g,'v5');print(s.get(A+'options').json()['buttons'],'state off' ,requests.get(A+'state').json().get('off'))
+  g.locator('#page .bk').first.click();g.wait_for_timeout(400);g.locator('#page .bk').count() and back(g);g.click('[aria-label=Menu]');g.wait_for_timeout(500);print(g.inner_text('#side').replace('\n','|')[-200:]);g.evaluate("[...document.querySelectorAll('#side button')].find(b=>/Text size|My settings|admin01/.test(b.textContent+b.ariaLabel)).click()");g.wait_for_timeout(800);shot(g,'v6');g.click('text=Location is on');g.wait_for_timeout(900);print(g.inner_text('#ovl').replace('\n','|')[:120]);g.click('#ovl >> text=For 1 hour');g.wait_for_timeout(700);print('off',g.locator('#locb.on').count());b.close()
+  g,c,b=start(p,user=None,w=1400,h=860,mobile=False);c.set_geolocation(ll(1975,5147));g.reload();g.wait_for_timeout(2500);print('pc',g.evaluate("[...document.querySelectorAll('#tool button')].filter(e=>e.offsetParent).map(e=>e.id||e.ariaLabel)"));g.click('#rotb');g.wait_for_timeout(1000);print(ang(g)[0]);g.mouse.move(900,400);g.keyboard.down('Shift');g.mouse.down();g.mouse.move(800,650,steps=8);g.mouse.up();g.keyboard.up('Shift');g.wait_for_timeout(400);print(ang(g)[0]);shot(g,'v7');g.click('.fit');g.wait_for_timeout(1300);print('home',ang(g));find(g,'Grave Yard');g.click('#pop .qa:has-text("Show direction")');g.wait_for_timeout(2500);shot(g,'v8');print(ERR);b.close()

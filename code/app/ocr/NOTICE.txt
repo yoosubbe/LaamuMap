@@ -1,0 +1,3 @@
+The photo reader uses, unchanged:
+- PP-OCRv3 text models by PaddlePaddle (det.onnx, rec.onnx, chars.txt), Apache License 2.0, https://github.com/PaddlePaddle/PaddleOCR
+- ONNX Runtime by Microsoft (ort*.mjs, ort*.wasm), MIT License, https://github.com/microsoft/onnxruntime

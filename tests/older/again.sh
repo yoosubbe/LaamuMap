@@ -1,0 +1,1 @@
+cd /home/claude/win; (bash relive.sh; python3 /tmp/up.py /tmp/u120.zip /tmp/u130.zip /tmp/u140.zip /tmp/u150.zip /tmp/u160.zip /tmp/u171.zip /tmp/u180.zip /tmp/u190.zip) 2>&1 | tail -1; python3 t16.py 2>&1 | tail -${1:-30}

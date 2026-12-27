@@ -1,0 +1,1 @@
+mount --make-rprivate / ; mount --bind /tmp/n20/x/package/bin/node /usr/bin/node; mount --bind /tmp/lx/os /usr/lib/os-release; export PATH=/tmp/lx/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; "$@"

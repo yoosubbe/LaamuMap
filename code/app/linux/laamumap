@@ -1,0 +1,32 @@
+#!/bin/bash
+# Small helper for the map server: laamumap status | switch | restart | log | reset-admin
+set -uo pipefail
+D=/var/lib/laamumap; A=/opt/laamumap; ENVF=/etc/laamumap.env
+[ "$(id -u)" = 0 ] || { echo "  Please run this as root."; exit 1; }
+set -a; . $ENVF; set +a
+as() { runuser -u laamumap -- env FM_DATA="$FM_DATA" FM_PG="$FM_PG" FM_TUNNEL="$FM_TUNNEL" FM_NO_BROWSER=1 TZ="${TZ:-UTC}" /usr/bin/node $A/launch.mjs "$@"; }
+port() { node -p "JSON.parse(require('fs').readFileSync('$D/config.json')).port"; }
+up() { for _ in $(seq 60); do wget -qO- -T 3 "http://127.0.0.1:$(port)/api/state" 2>/dev/null | grep -q '"setup":false' && return 0; sleep 1; done; return 1; }
+ip4() { hostname -I | tr ' ' '\n' | grep -m1 -E '^[0-9.]+$'; }
+fetch() { rm -rf $D/incoming; mkdir -p $D/incoming; wget -qO- -T 60 -t 1 "$1/data" | tar -xz -C $D/incoming && [ -s $D/incoming/data/manifest.json ] && chown -R laamumap:laamumap $D/incoming; }
+case "${1:-status}" in
+  status) systemctl is-active --quiet laamumap && echo "  The map is running: http://$(ip4):$(port)" || echo "  The map is not running. Try: laamumap restart";;
+  restart) systemctl restart laamumap; up && echo "  The map is running." || { echo "  It did not start. Look at: laamumap log"; exit 1; };;
+  log) journalctl -u laamumap -n 60 --no-pager;;
+  reset-admin) as reset-admin;;
+  bring-in) fetch "$2" || { echo "  The data did not arrive completely."; exit 1; }; as bring-in $D/incoming/data; r=$?; rm -rf $D/incoming; exit $r;;
+  switch)
+    U=$(cat $D/move-from 2>/dev/null) || { echo "  There is nothing to switch."; exit 1; }
+    H=$(node -p "const w=JSON.parse(require('fs').readFileSync('$D/config.json')).waiting; w&&w.mode==='token'?w.host:''")
+    [ -z "$H" ] || command -v cloudflared >/dev/null || { echo "  The Cloudflare program is missing. Run: apt-get install cloudflared"; exit 1; }
+    held=0; undo() { [ $held = 1 ] && wget -qO- --post-data= "$U/release" >/dev/null 2>&1; systemctl start laamumap; echo; echo "  Nothing was switched. The old computer still runs the map."; exit 1; }
+    echo "  1/4  Pausing the old computer"; wget -qO- -T 30 --post-data= "$U/hold" >/dev/null || undo; held=1
+    echo "  2/4  Bringing the newest data"; systemctl stop laamumap; bash "$0" bring-in "$U" || undo
+    systemctl start laamumap; up || undo
+    echo "  3/4  Turning off the old computer's internet address"; wget -qO- -T 30 --post-data= "$U/done" >/dev/null || undo; held=0
+    echo "  4/4  Turning it on here"; sleep 3; systemctl stop laamumap; as go-live || true; rm -f $D/move-from; systemctl start laamumap; up || { echo "  The map did not start again. Look at: laamumap log"; exit 1; }
+    if [ -n "$H" ]; then for _ in $(seq 40); do wget -qO- -T 5 "https://$H/api/state" 2>/dev/null | grep -q '"setup"' && { echo; echo "  Done. https://$H now runs in this container."; echo "  Close Fonadhoo Map on the old computer. Keep it for some days, but do not start it."; exit 0; }; sleep 2; done
+      echo; echo "  The switch is made, but https://$H does not answer yet. Wait a few minutes, then look at Settings, Internet access."; exit 1; fi
+    echo; echo "  Done. The map runs here: http://$(ip4):$(port)";;
+  *) echo "  Use: laamumap status | restart | log | reset-admin | switch";;
+esac

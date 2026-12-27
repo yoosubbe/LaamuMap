@@ -1,0 +1,81 @@
+import pg from 'pg';
+import fs from 'node:fs';
+const here = f => new URL(f, import.meta.url);
+export async function open(opts) {
+  const pool = new pg.Pool({ ...opts, max: 8 });
+  pool.on('error', e => console.error('Database connection:', e.message));
+  await pool.query('CREATE TABLE IF NOT EXISTS migrations (name text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now())');
+  const q = (t, v) => pool.query(t, v).then(r => r.rows);
+  const tx = async fn => {
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      const r = await fn((t, v) => c.query(t, v).then(x => x.rows));
+      await c.query('COMMIT');
+      return r;
+    } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+  };
+  if (!(await q("SELECT 1 FROM migrations WHERE name='001'")).length) {
+    await tx(async t => {
+      await t(fs.readFileSync(here('001.sql'), 'utf8'));
+      const m = JSON.parse(fs.readFileSync(here('map.json'), 'utf8'));
+      const bg = m.shapes.filter(s => !s.id).map(({ points, fill }) => ({ points, fill }));
+      const S = m.shapes.filter(s => s.id);
+      const [v] = await t('INSERT INTO map_versions(file_name,width,height,background,is_current) VALUES($1,$2,$3,$4,true) RETURNING id',
+        ['Starting map', m.size[0], m.size[1], JSON.stringify(bg)]);
+      await t('INSERT INTO addresses(id,name_en,block,plot_number) SELECT * FROM unnest($1::text[],$2::text[],$3::text[],$4::text[])',
+        [S.map(s => s.id), S.map(s => s.name || null), S.map(s => s.block || null), S.map(s => s.number || null)]);
+      await t('INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT $1,a,p::jsonb,f FROM unnest($2::text[],$3::text[],$4::text[]) AS x(a,p,f)',
+        [v.id, S.map(s => s.id), S.map(s => JSON.stringify(s.points)), S.map(s => s.fill)]);
+      await t(`INSERT INTO detail_fields(label,kind,choices,position) VALUES
+        ('Owner','text',null,1),('Owner number','text',null,2),('Registry no.','text',null,3),('Plot size','text',null,4),
+        ('Status','choice','["Occupied","Empty","Under construction"]',5)`);
+      await t("INSERT INTO migrations(name) VALUES('001')");
+    });
+  }
+  // 002: the map from the owner's own SVG. Plots keep the addresses they had.
+  if (!(await q("SELECT 1 FROM migrations WHERE name='002'")).length) await tx(async t => {
+    const m = JSON.parse(fs.readFileSync(here('map2.json'), 'utf8')), N = m.shapes.filter(s => s.new), S = m.shapes;
+    await t('DELETE FROM map_versions');
+    await t('INSERT INTO addresses(id,name_en,is_address) SELECT * FROM unnest($1::text[],$2::text[],$3::bool[])', [N.map(s => s.id), N.map(s => s.en), N.map(s => !s.other)]);
+    await t(`UPDATE addresses a SET name_en=coalesce(a.name_en,x.en),name_dv=coalesce(a.name_dv,x.dv) FROM unnest($1::text[],$2::text[],$3::text[]) AS x(id,en,dv) WHERE a.id=x.id AND a.unverified`, [S.map(s => s.id), S.map(s => s.en), S.map(s => s.dv)]);
+    await saveMap(t, 'Fonadhoo_LUP_copy.svg', m.size, m.background, S, null);
+    await t(`DELETE FROM addresses a WHERE a.unverified AND a.name_en IS NULL AND a.name_dv IS NULL AND NOT EXISTS (SELECT 1 FROM plot_shapes WHERE address_id=a.id)
+      AND NOT EXISTS (SELECT 1 FROM address_details WHERE address_id=a.id) AND NOT EXISTS (SELECT 1 FROM meters WHERE address_id=a.id)`);
+    await t("INSERT INTO migrations(name) VALUES('002')");
+  });
+  // 003: show the drawing's own lines and names instead of filled plots.
+  if (!(await q("SELECT 1 FROM migrations WHERE name='003'")).length) await tx(async t => {
+    await t(`UPDATE map_versions v SET background=$1 WHERE jsonb_typeof(background)='array' AND (SELECT count(*) FROM plot_shapes WHERE map_version_id=v.id)=$2`, [fs.readFileSync(here('map3.json'), 'utf8'), JSON.parse(fs.readFileSync(here('map2.json'), 'utf8')).shapes.length]);
+    await t("INSERT INTO migrations(name) VALUES('003')");
+  });
+  // 004: rights per person, categories, joined places, readings. Also the frames around pitches as areas of their own.
+  if (!(await q("SELECT 1 FROM migrations WHERE name='004'")).length) await tx(async t => {
+    await t(fs.readFileSync(here('004.sql'), 'utf8'));
+    const X = JSON.parse(fs.readFileSync(here('map4.json'), 'utf8')), n2 = JSON.parse(fs.readFileSync(here('map2.json'), 'utf8')).shapes.length;
+    const vs = await t('SELECT id FROM map_versions v WHERE (SELECT count(*) FROM plot_shapes WHERE map_version_id=v.id)=$1', [n2]);
+    if (vs.length) {
+      const [{ n }] = await t('SELECT coalesce(max(substr(id,2)::int),0) n FROM addresses'), ids = X.map((_, i) => 'p' + String(Number(n) + i + 1).padStart(4, '0'));
+      await t('INSERT INTO addresses(id,is_address) SELECT x,false FROM unnest($1::text[]) x', [ids]);
+      for (const v of vs) await t('INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT $1,a,p::jsonb,$4 FROM unnest($2::text[],$3::text[]) AS x(a,p)', [v.id, ids, X.map(o => JSON.stringify(o.points)), '#ffffff']);
+    }
+    await t("INSERT INTO migrations(name) VALUES('004')");
+  });
+  // 005: settings per person, reading lists, late readings, prices, house photos, underground lines.
+  if (!(await q("SELECT 1 FROM migrations WHERE name='005'")).length) await tx(async t => { await t(fs.readFileSync(here('005.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('005')"); });
+  // 006: corrections, and points measured with a phone.
+  if (!(await q("SELECT 1 FROM migrations WHERE name='006'")).length) await tx(async t => { await t(fs.readFileSync(here('006.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('006')"); });
+  // 007: meters apart from names, own lists, requests of all kinds, closed roads, shops.
+  if (!(await q("SELECT 1 FROM migrations WHERE name='007'")).length) await tx(async t => { await t(fs.readFileSync(here('007.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('007')"); });
+  // 008: pre-reading lists, houses without a place, named lists, four decimals.
+  if (!(await q("SELECT 1 FROM migrations WHERE name='008'")).length) await tx(async t => { await t(fs.readFileSync(here('008.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('008')"); });
+  return { q, tx, end: () => pool.end() };
+}
+
+// Stores a map version and makes it the one in use. Runs inside the caller's transaction.
+export async function saveMap(t, name, size, background, S, userId) {
+  await t('UPDATE map_versions SET is_current=false WHERE is_current');
+  const [v] = await t('INSERT INTO map_versions(file_name,width,height,background,is_current,uploaded_by) VALUES($1,$2,$3,$4,true,$5) RETURNING id', [name, size[0], size[1], JSON.stringify(background), userId]);
+  await t('INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT $1,a,p::jsonb,f FROM unnest($2::text[],$3::text[],$4::text[]) AS x(a,p,f)', [v.id, S.map(s => s.id), S.map(s => JSON.stringify(s.points)), S.map(s => s.fill)]);
+  return v.id;
+}
