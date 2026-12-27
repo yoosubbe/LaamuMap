@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 27 December 2026. Newest version: **2.0.0** (LaamuMaps, made from Fonadhoo map 1.9.0). It is on the server only after the owner has installed it.
+Written 27 December 2026. Newest version: **2.0.1**. The owner's Windows computer runs 2.0.0 and holds the data; he is moving it to the container.
 
 Start here, then look in the folders:
 
@@ -468,6 +468,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 1.8.0 | Names and Meters apart, own lists, fixing readings, all requests, doors, closed roads, shops, follow |
 | 1.9.0 | Pre-reading list, Houses, not your list, named lists, 4 decimals |
 | 2.0.0 | LaamuMaps: main app, Meter reading and Cables apart, module kit, updates from GitHub, new glass look with one menu |
+| 2.0.1 | Moving to a server that still holds an older copy of the map works. That copy is put aside in `before-move-...`, and comes back if the move fails |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -477,7 +478,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 - A crooked or blurry photo of a list can give a wrong number without a warning. In one test with a crooked photo it was one reading of 41. Straight photos of his real list had none.
 - Not tried on a real iPhone: the compass, the pin, uploading a list photo.
 - Not tried: the Cloudflare part of `laamumap switch`, and real Google Maps.
-- He says the container is the real server now. Both sides need the same version if the Windows computer is ever used again.
+- The Windows computer is the real one until `laamumap switch` has run in the container.
 - Water has no price, so it has no amount. Above 600 units of electricity there is no amount.
 - The old tests in `tests/older` need a map that went through all versions and have fixed paths. Use them as examples.
 

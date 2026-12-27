@@ -9,7 +9,7 @@ import { open } from './db.js';
 import { createApp, hash } from './server.js';
 import { RIGHTS } from './rights.js';
 import { createTunnel } from './tunnel.js';
-import { bringIn } from './move.js';
+import { bringIn, KEEP } from './move.js';
 import { loadModules, newRights, readState, writeState } from './modules.js';
 
 const win = process.platform === 'win32', exe = win ? '.exe' : '';
@@ -80,34 +80,46 @@ async function main() {
   config.dbPassword ??= crypto.randomBytes(24).toString('hex');
   config.port ??= await pick(8080);
   saveConfig();
-  if (!fs.existsSync(path.join(PGD, 'READY'))) {
-    if (fs.existsSync(PGD)) fs.renameSync(PGD, PGD + '-unfinished-' + Date.now());
-    console.log('  Setting up the database for the first time. This can take a minute.');
-    const pw = path.join(DATA, 'pw.tmp'); fs.writeFileSync(pw, config.dbPassword, { mode: 0o600 });
-    const r = spawnSync(path.join(BIN, 'initdb' + exe), ['-D', PGD, '-U', 'fonadhoo', '-E', 'UTF8', '--locale=C', '-A', 'scram-sha-256', '--pwfile=' + pw], { encoding: 'utf8' });
-    fs.rmSync(pw, { force: true });
-    if (r.status !== 0) throw new Error('The database could not be created. ' + (r.error?.message ?? r.stderr ?? '').slice(-600));
-    fs.appendFileSync(path.join(PGD, 'postgresql.conf'), "\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\n");
-    fs.writeFileSync(path.join(PGD, 'READY'), '1');
-  }
-  if (!cmd) await tryModule();
-  if (await run('pg_ctl', ['status', '-D', PGD]) === 0) config.dbPort = Number(fs.readFileSync(path.join(PGD, 'postmaster.pid'), 'utf8').split('\n')[3]);
-  else {
-    config.dbPort = await pick(config.dbPort || 5433);
-    const c = await run('pg_ctl', ['start', '-w', '-t', '90', '-D', PGD, '-l', path.join(DATA, 'database.log'), '-o', `-p ${config.dbPort}`]);
-    if (c !== 0) throw new Error('The database did not start. See ' + path.join(DATA, 'database.log'));
-  }
-  saveConfig();
-  const db = await open({ host: '127.0.0.1', port: config.dbPort, user: 'fonadhoo', password: config.dbPassword, database: 'postgres' });
+  const ready = async () => {
+    if (!fs.existsSync(path.join(PGD, 'READY'))) {
+      if (fs.existsSync(PGD)) fs.renameSync(PGD, PGD + '-unfinished-' + Date.now());
+      console.log('  Setting up the database for the first time. This can take a minute.');
+      const pw = path.join(DATA, 'pw.tmp'); fs.writeFileSync(pw, config.dbPassword, { mode: 0o600 });
+      const r = spawnSync(path.join(BIN, 'initdb' + exe), ['-D', PGD, '-U', 'fonadhoo', '-E', 'UTF8', '--locale=C', '-A', 'scram-sha-256', '--pwfile=' + pw], { encoding: 'utf8' });
+      fs.rmSync(pw, { force: true });
+      if (r.status !== 0) throw new Error('The database could not be created. ' + (r.error?.message ?? r.stderr ?? '').slice(-600));
+      fs.appendFileSync(path.join(PGD, 'postgresql.conf'), "\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\n");
+      fs.writeFileSync(path.join(PGD, 'READY'), '1');
+    }
+    if (!cmd) await tryModule();
+    if (await run('pg_ctl', ['status', '-D', PGD]) === 0) config.dbPort = Number(fs.readFileSync(path.join(PGD, 'postmaster.pid'), 'utf8').split('\n')[3]);
+    else {
+      config.dbPort = await pick(config.dbPort || 5433);
+      const c = await run('pg_ctl', ['start', '-w', '-t', '90', '-D', PGD, '-l', path.join(DATA, 'database.log'), '-o', `-p ${config.dbPort}`]);
+      if (c !== 0) throw new Error('The database did not start. See ' + path.join(DATA, 'database.log'));
+    }
+    saveConfig();
+    return open({ host: '127.0.0.1', port: config.dbPort, user: 'fonadhoo', password: config.dbPassword, database: 'postgres' });
+  };
+  const stopDb = async () => { if (await run('pg_ctl', ['status', '-D', PGD]) === 0) await run('pg_ctl', ['stop', '-D', PGD, '-m', 'fast', '-w']); };
+  // A move starts with an empty database. What was here before is put aside, and comes back when the move does not work.
+  // It stays aside, unless it is only the first copy of this same move, which "laamumap switch" makes again.
+  const mark = path.join(DATA, 'brought-in'), again = fs.existsSync(mark), aside = path.join(DATA, `before-move-${Date.now()}`), ALL = ['database', ...KEEP, 'logo.png'].map(n => [path.join(DATA, n), path.join(aside, n)]);
+  const undo = async () => { await stopDb(); for (const [now, was] of ALL) { rm(now); if (fs.existsSync(was)) fs.renameSync(was, now); } rm(aside); };
+  if (cmd === 'bring-in') { await stopDb(); fs.mkdirSync(aside, { mode: 0o700 }); for (const [now, was] of ALL) if (fs.existsSync(now)) fs.renameSync(now, was); }
+  let db; try { db = await ready(); } catch (e) { if (cmd === 'bring-in') await undo(); throw e; }
   // Modules that came along from the old server are needed before their tables can be filled.
   if (cmd === 'bring-in') { const from = path.join(process.argv[3] ?? '', 'files', 'modules'); if (fs.existsSync(from)) { rm(path.join(DATA, 'modules')); fs.cpSync(from, path.join(DATA, 'modules'), { recursive: true }); } }
-  const version = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'package.json'), 'utf8')).version, modules = await loadModules({ db, dataDir: DATA, version });
+  const version = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'package.json'), 'utf8')).version;
+  let modules; try { modules = await loadModules({ db, dataDir: DATA, version }); } catch (e) { if (cmd === 'bring-in') { await db.end(); await undo(); } throw e; }
   if (cmd === 'bring-in' || cmd === 'go-live') {
     let bad = null; try {
-      if (cmd === 'go-live') { if (config.waiting) { config.net = config.waiting; delete config.waiting; saveConfig(); } }
+      if (cmd === 'go-live') { rm(mark); if (config.waiting) { config.net = config.waiting; delete config.waiting; saveConfig(); } }
       else { const dir = process.argv[3], n = await bringIn({ db, dir, dataDir: DATA, config, saveConfig, version }), z = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).zone; if (/^[\w+\/-]{1,60}$/.test(z ?? '')) fs.writeFileSync(path.join(DATA, 'zone'), z); console.log(`       ${n.addresses} addresses, ${n.meters} meters, ${n.readings} readings, ${n.users} accounts, ${n.pictures} pictures`); }
     } catch (e) { bad = e; }
-    await db.end(); await run('pg_ctl', ['stop', '-D', PGD, '-m', 'fast', '-w']); if (bad) throw bad; process.exit(0);
+    await db.end(); await run('pg_ctl', ['stop', '-D', PGD, '-m', 'fast', '-w']);
+    if (cmd === 'bring-in') { if (bad) await undo(); else { fs.writeFileSync(mark, new Date().toISOString()); if (again || !fs.readdirSync(aside).length) rm(aside); } }
+    if (bad) throw bad; process.exit(0);
   }
   await newRights(db, RIGHTS); for (const b of modules.broken) console.error(`  Module ${b.name} is not running: ${b.why}`);
   let ending = false;
