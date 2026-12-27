@@ -23,3 +23,13 @@ His words: "adding address and meter can be tow different form. address doesn't 
 - The printed list saves the phone of each row on its own meter.
 - Numbers that are on houses now: copied to every meter of that house that has none. Copied, never deleted. A house without meters keeps showing its number until its first meter takes it over.
 - Needs from the main app (kit): the contact number of a house, and a place in the small house window for the meters.
+
+## 3. Reading and adding meters apart (27 December 2026): waits for his choice and "build"
+His words: "separate meter reading and meter adding, it can have a small pannel on computer on left side. suggest me a good way for it and how to handle it on mobile, show the pannel or the map or combined with some creative way". Suggested, with sample pictures:
+
+- Read only reads. Meters only adds and changes. "Add a meter" leaves Read. For a meter that is missing on the way, Read keeps a small link "A meter is missing here", only with the right `addmeters`. It goes to the form of that house in Meters and then back to Read.
+- Computer: a small panel on the left beside the narrow menu. Read: progress, search, To read / Done, nearest first. Meters: "Add a meter", search, With meters / No meter. The house opens on the right, and the list stays.
+- Phone, both together: the map on top and cards at the bottom. Swipe to the next house and the map moves along. Tapping a house brings its card. Pull up for the list, with the map still showing above it.
+- Phone, adding: tap a house, then Electricity or Water, and a short form opens with the house still in view. Sub, name and monthly fee are under "More". "Save, next house" goes to the nearest house without a meter.
+- Reading keeps working without internet, and the camera, number and location stay as they are.
+- Needs from the main app (kit): a place for a panel on the left on a computer, and cards to swipe on a phone.
