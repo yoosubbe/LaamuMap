@@ -47,8 +47,8 @@ async function tryModule() {
   if (fs.existsSync(copy)) { const back = PGD + '-back', bad = PGD + '-failed-' + Date.now(); rm(back); fs.cpSync(copy, back, { recursive: true }); fs.chmodSync(back, 0o700); fs.renameSync(PGD, bad); fs.renameSync(back, PGD); rm(bad); rm(copy); }
   drop();
 }
-function moduleWorked() {
-  const S = readState(DATA); if (S.trial) { delete S.trial; writeState(DATA, S); }
+function moduleWorked(working) {
+  const S = readState(DATA); delete S.trial; writeState(DATA, { ...S, working });
   try {
     const b = path.join(DATA, 'backups'); if (fs.existsSync(b)) for (const o of fs.readdirSync(b).filter(n => /^before-[a-z]/.test(n)).map(n => path.join(b, n)).sort((x, y) => fs.statSync(y).ctimeMs - fs.statSync(x).ctimeMs).slice(2)) rm(o);
     // The version in use and the one before it stay.
@@ -114,6 +114,8 @@ async function main() {
   const end = async code => { if (ending) return; ending = true; console.log('  Stopping...'); tunnel.stop(); await app.stop(); await db.end(); await run('pg_ctl', ['stop', '-D', PGD, '-m', 'fast', '-w']); fs.rmSync(RUN, { force: true }); process.exit(code === 75 ? 75 : 0); };
   const tunnel = createTunnel({ config, dataDir: DATA });
   const app = createApp({ tunnel, db, config, saveConfig, onStop: end, dataDir: DATA, modules });
+  // An update of the main app never leaves a module behind that worked before. The launcher then goes back to the version before.
+  if (process.env.FM_TRIAL) { const was = readState(DATA).working, lost = modules.broken.filter(b => was ? was.includes(b.id) : true); if (lost.length) throw Error(`With this update ${lost.map(b => `${b.name} (${b.why})`).join(', ')} would stop working.`); }
   if (cmd === 'reset-admin') {
     const p = crypto.randomBytes(6).toString('hex');
     const [u] = await db.q("SELECT id,username FROM users ORDER BY (rights @> $1) DESC,('people'=ANY(rights)) DESC,active DESC,id LIMIT 1", [RIGHTS]);
@@ -129,7 +131,7 @@ async function main() {
   for (let i = 0; i < 12 && !await free(config.port); i++) await new Promise(r => setTimeout(r, 500));
   if (!await free(config.port)) { const p = await pick(config.port + 1); console.log(`  Port ${config.port} is used by another program, so the app is using ${p}.`); config.port = p; saveConfig(); }
   await app.start();
-  updateWorked(); moduleWorked(); tunnel.start();
+  updateWorked(); moduleWorked(modules.mods.map(m => m.id)); tunnel.start();
   fs.writeFileSync(RUN, String(process.pid));
   setInterval(() => { if (fs.existsSync(STOP)) end(0); }, 700);
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) try { process.on(s, () => end(0)); } catch {}
