@@ -39,3 +39,11 @@ His words: "separate meter reading and meter adding, it can have a small pannel 
 - **Same name:** a filter in Houses for pairs with a spelling mistake: Merge, Not the same, Undo. The main app finds, merges and undoes. This module shows the filter.
 - **Undo needs a record.** After `house.moved` nothing tells which meters came from the other house, and `assigned` also changes names and the monthly fee. So write down for each move: a number for the merge, the meter, the old house, the old name and fee. Undo gives exactly those meters back with their readings. Meters added after the merge stay.
 - Built so: the meter form asks "This meter is for" only in a house with businesses. "Meters of the business" is a page with a tick for each meter of the house. The record is the table `meter_reading_moves`. A list row with the name of a business goes to that business.
+
+## 5. The reading list, with the photo first (28 December 2026): waits for "build"
+His words: "why no photo upload? i think we have build it right?" and "its the new reading list. it just shows the ore reading so they can compare". A photo was possible, but hidden behind "Upload a pre-reading list".
+
+- The paper is the reading list of this month. The earlier reading on it is only there to compare. So the word "pre-reading" goes away on every screen and in every message.
+- My own list, in this order: Photo of the reading list, Reading list from Excel, Choose on the map, Only house names from Excel, Copy last month. The same names in Reading lists and Houses.
+- The photo line opens a page that asks for photos only, the Excel line one that asks for the file only.
+- How the list is read, checked and saved stays the same.
