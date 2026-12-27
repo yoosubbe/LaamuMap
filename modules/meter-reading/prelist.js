@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readSheet, can, workbook, norm, far, PLACED, houses } from './kit.js';
+import { readSheet, can, workbook, norm, far, PLACED, houses, businesses } from './kit.js';
 import { monthOf } from './readings.js';
+import { phoneOf } from './meters.js';
 const close = (a, b) => a.length > 3 && b.length > 3 && far(a, b) <= Math.min(2, Math.floor(Math.min(a.length, b.length) / 3));
 const mnum = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''), TYPES = ['D', 'B', 'BS', 'G'];
 const nice = s => s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/\s+/g, ' ').trim();
@@ -72,8 +73,10 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
 
   // Which house and meter each row means.
   on('POST', 'prelist/check', ['read', 'prelist'], async ({ user, body }) => {
-    const rows = tidy(body.rows), A = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${PLACED} placed FROM addresses a WHERE a.place_id IS NULL AND (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL OR EXISTS(SELECT 1 FROM meters WHERE address_id=a.id AND active))`), of = new Map(A.map(a => [a.id, a])), Mt = (await q('SELECT id::int,address_id a,kind,meter_number no,sub FROM meters WHERE active')).filter(m => of.has(m.a)), byNo = new Map(Mt.map(m => [m.kind + mnum(m.no), m])), bySub = new Map(); for (const m of Mt) if (m.sub) bySub.set(m.sub, [...bySub.get(m.sub) ?? [], m]);
+    const B = await businesses.list(q); // A shop can be the whole place. Then the list has its name and the house has none.
+    const rows = tidy(body.rows), A = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${PLACED} placed FROM addresses a WHERE a.place_id IS NULL AND (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL OR EXISTS(SELECT 1 FROM meters WHERE address_id=a.id AND active) OR a.id=ANY($1))`, [B.map(b => b.house)]), of = new Map(A.map(a => [a.id, a])), Mt = (await q('SELECT id::int,address_id a,kind,meter_number no,sub FROM meters WHERE active')).filter(m => of.has(m.a)), byNo = new Map(Mt.map(m => [m.kind + mnum(m.no), m])), bySub = new Map(); for (const m of Mt) if (m.sub) bySub.set(m.sub, [...bySub.get(m.sub) ?? [], m]);
     const by = new Map(), add = (k, id) => { if (k) by.set(k, new Set([...by.get(k) ?? [], id])); }; for (const a of A) { a.k = norm(a.en); add(a.k, a.id); add(norm(a.dv), a.id); } for (const x of await q('SELECT name,address_id a FROM house_names')) if (of.has(x.a) && !by.has(x.name)) add(x.name, x.a);
+    for (const b of B) { const a = of.get(b.house); if (!a) continue; if (b.whole && !a.en && !a.dv) { a.en = b.en; a.dv = b.dv; } for (const k of [norm(b.en), norm(b.dv)]) if (!by.has(k) || [...by.get(k)].every(i => B.some(x => x.house === i && [norm(x.en), norm(x.dv)].includes(k)))) add(k, b.house); }
     const names = new Set(rows.map(r => norm(r.name))), base = n => { const m = /^(.*\D)\s*(\d{1,2})$/.exec(n.trim()); return m && +m[2] > 1 && (names.has(norm(m[1])) || by.has(norm(m[1])) || rows.some(r => close(norm(r.name), norm(m[1])) && r.name !== n)) ? m[1].trim() : n; }, H = new Map(), seen = new Set();
     for (const r of rows) {
       r.kind = kind(r); r.house = base(r.name); const k = norm(r.house), known = byNo.get(r.kind + r.no), twin = (bySub.get(r.sub) ?? []).find(m => m.kind === r.kind); r.ask = null;
@@ -105,18 +108,18 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
       let id = [...have.values()][0]?.address_id ?? null; const label = str(h.name, 200) || R[0][1].name;
       if (!id && /^p\d+$/.test(h.id ?? '')) { const [a] = await t('SELECT coalesce(place_id,id) id FROM addresses WHERE id=$1', [h.id]); need(a, 'One of these houses is no longer there. Upload the list again.', 409); id = a.id; }
       if (!id) { need(label, `Row ${R[0][1].n}: write the name of the house.`); id = await houses.create(t, label); sum.fresh++; }
-      sum.houses++; await t('SELECT 1 FROM addresses WHERE id=$1 FOR UPDATE', [id]); for (const w of new Set([label, ...(Array.isArray(h.also) ? h.also.slice(0, 20).map(x => str(x, 200)) : [])])) await houses.alias(t, id, w);
+      const [own] = await t('SELECT name_en,name_dv FROM addresses WHERE id=$1', [id]), S = await businesses.list(t, id), shopOf = w => { const k = norm(w), b = k && ![norm(own.name_en), norm(own.name_dv)].includes(k) && S.find(b => [norm(b.en), norm(b.dv)].includes(k)); return b ? Number(b.id) : null; };
+      sum.houses++; await t('SELECT 1 FROM addresses WHERE id=$1 FOR UPDATE', [id]); for (const w of new Set([label, ...(Array.isArray(h.also) ? h.also.slice(0, 20).map(x => str(x, 200)) : [])])) if (!shopOf(w)) await houses.alias(t, id, w);
       for (const [i, r] of R) {
         let m = have.get(i); if (!m && Number(body.rows[i].old?.id) && body.rows[i].swap) { await t('UPDATE meters SET active=false WHERE id=$1 AND active AND sub=$2 AND kind=$3', [Number(body.rows[i].old.id), r.sub, r.kind]); }
-        if (m) await t("UPDATE meters SET sub=coalesce(nullif($2,''),sub),phases=coalesce($3,phases),ctype=coalesce(nullif($4,''),ctype) WHERE id=$1", [m.id, r.sub, r.ph, r.type]);
-        else { const E = await t('SELECT kind,fee FROM meters WHERE address_id=$1 AND active', [id]), same = E.filter(x => x.kind === r.kind).length, k = r.kind === 'water' ? 'Water' : 'Electricity'; [m] = await t('INSERT INTO meters(address_id,kind,label,meter_number,fee,sub,phases,ctype) VALUES($1,$2,$3,$4,$5,nullif($6,\'\'),$7,nullif($8,\'\')) RETURNING id::int', [id, r.kind, same ? `Meter ${same + 1}` : k, r.no, r.kind === 'electricity' && !E.some(x => x.fee), r.sub, r.ph, r.type]); sum.added++; }
+        if (m) await t("UPDATE meters SET sub=coalesce(nullif($2,''),sub),phases=coalesce($3,phases),ctype=coalesce(nullif($4,''),ctype),phone=coalesce(nullif($5,''),phone) WHERE id=$1", [m.id, r.sub, r.ph, r.type, r.phone]);
+        else { const E = await t('SELECT kind,fee,business::int FROM meters WHERE address_id=$1 AND active', [id]), shop = shopOf(r.name) ?? shopOf(label), same = E.filter(x => x.kind === r.kind && x.business === shop).length, k = r.kind === 'water' ? 'Water' : 'Electricity'; [m] = await t('INSERT INTO meters(address_id,kind,label,meter_number,fee,sub,phases,ctype,phone,business) VALUES($1,$2,$3,$4,$5,nullif($6,\'\'),$7,nullif($8,\'\'),nullif($9,\'\'),$10) RETURNING id::int', [id, r.kind, same ? `Meter ${same + 1}` : k, r.no, r.kind === 'electricity' && !E.some(x => x.fee), r.sub, r.ph, r.type, r.phone || (E.length ? '' : phoneOf(await houses.contactOf(t, id)) ?? ''), shop]); sum.added++; }
         sum.meters++; got.push([m.id, r.n]);
         if (r.last !== null && r.date && r.date.slice(0, 7) <= now) {
           const at = new Date(r.date + 'T12:00:00+05:00'), M = r.date.slice(0, 7) + '-01', near = async (o, d) => (await t(`SELECT value::float v FROM counted WHERE meter_id=$1 AND month${o}$2 ORDER BY month ${d},(status='accepted') DESC LIMIT 1`, [m.id, M]))[0]?.v, [e] = await t("SELECT value::float v FROM readings WHERE meter_id=$1 AND month=$2 AND status<>'replaced' LIMIT 1", [m.id, M]);
           if (e) { if (e.v !== +r.last) sum.kept++; } else if (at.getTime() < Date.now() + 432e5) { const lo = await near('<', 'DESC'), hi = await near('>', 'ASC'), ok = can(user, 'check') && !(lo > +r.last) && !(hi < +r.last); await t("INSERT INTO readings(id,meter_id,month,value,no_location_reason,taken_at,read_by,flags,status,late,reason,checked_by,checked_at) VALUES($1,$2,$3,$4,'From a list',$5,$6,'{}',$7,$8,$9,$10,$11)", [randomUUID(), m.id, M, r.last, at, user.id, ok ? 'accepted' : 'check', lo === undefined ? 'previous' : 'missing', str(`From the list ${name}`, 200), ok ? user.id : null, ok ? new Date() : null]); ok ? sum.readings++ : sum.waiting++; }
         }
       }
-      const tel = R.map(([, r]) => r.phone).find(Boolean); if (tel) await houses.contact(t, id, tel);
     }
     need(used.size, 'There is nothing to save.');
     /* the reading list itself */
@@ -135,7 +138,8 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
 
   /* ---------- the houses panel ---------- */
   on('GET', 'houses', 'meters', async ({ user }) => ({
-    houses: await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${PLACED} placed,coalesce(m.e,0) e,coalesce(m.w,0) w,m.nos FROM addresses a LEFT JOIN (SELECT address_id,count(*) FILTER (WHERE kind='electricity')::int e,count(*) FILTER (WHERE kind='water')::int w,array_agg(meter_number||' '||coalesce(sub,'')) nos FROM meters WHERE active GROUP BY 1) m ON m.address_id=a.id
+    shops: (await businesses.list(q)).map(b => ({ house: b.house, en: b.en, dv: b.dv, whole: b.whole })),
+    houses: await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${PLACED} placed,coalesce(m.e,0) e,coalesce(m.w,0) w,m.nos FROM addresses a LEFT JOIN (SELECT address_id,count(*) FILTER (WHERE kind='electricity')::int e,count(*) FILTER (WHERE kind='water')::int w,array_agg(meter_number||' '||coalesce(sub,'') ORDER BY id) nos FROM meters WHERE active GROUP BY 1) m ON m.address_id=a.id
       WHERE a.place_id IS NULL AND (m.address_id IS NOT NULL OR (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL) AND NOT ${PLACED}) ORDER BY lower(coalesce(a.name_en,a.name_dv)) NULLS LAST,a.id`),
     waiting: full(user) ? await q('SELECT w.id,w.name,w.who,jsonb_array_length(w.rows) n,u.username by,w.added_at at FROM list_waiting w JOIN users u ON u.id=w.added_by ORDER BY w.id') : [] }));
   on('GET', 'prelist/waiting/(\\d+)', 'prelist', async ({ user, m }) => { need(full(user), 'Your account does not have the right to do this.', 403); const [w] = await q('SELECT name,who,rows FROM list_waiting WHERE id=$1', [m[1]]); need(w, 'These meters were already added.', 409); return w; });
@@ -154,9 +158,10 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
   }));
   on('GET', 'lists/named.xlsx', ['read', 'assign', 'check'], async ({ user, url, res }) => {
     const g = k => url.searchParams.get(k), u = Number(g('u')) || Number(user.id), M = g('m') ?? ''; need(/^20\d\d-(0[1-9]|1[0-2])$/.test(M), 'Choose a month.'); need(u === Number(user.id) || can(user, 'assign') || can(user, 'check'), 'Your account does not have the right to do this.', 403); const day = d => d && new Date(d.getTime() + 5 * 36e5).toISOString().slice(0, 10).split('-').reverse().join('-');
-    const R = await q(`SELECT l.pos,l.taken_from,a.name_en en,a.name_dv dv,a.plot_number n,m.kind,m.label,m.meter_number no,m.sub,m.phases,m.ctype,p.value::float pv,p.taken_at pa,c.value::float v,c.taken_at at,(SELECT value FROM address_details d JOIN detail_fields f ON f.id=d.field_id WHERE d.address_id=a.id AND lower(f.label)='contact number' LIMIT 1) tel FROM reading_lists l JOIN meters m ON m.id=l.meter_id JOIN addresses a ON a.id=m.address_id
+    const R = await q(`SELECT l.pos,l.taken_from,a.name_en en,a.name_dv dv,a.plot_number n,m.kind,m.label,m.business::int,m.meter_number no,m.sub,m.phases,m.ctype,p.value::float pv,p.taken_at pa,c.value::float v,c.taken_at at,m.phone tel FROM reading_lists l JOIN meters m ON m.id=l.meter_id JOIN addresses a ON a.id=m.address_id
       LEFT JOIN LATERAL (SELECT value,taken_at FROM counted WHERE meter_id=m.id AND month<$1 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true LEFT JOIN LATERAL (SELECT value,taken_at FROM counted WHERE meter_id=m.id AND month=$1 ORDER BY (status='accepted') DESC,taken_at DESC LIMIT 1) c ON true WHERE l.month=$1 AND l.user_id=$2 AND l.own=$3 AND l.name=$4 ORDER BY l.pos NULLS LAST,a.name_en,m.id`, [M + '-01', u, g('own') !== '0', g('name') ?? '']); need(R.length, 'This list is empty.', 404);
-    const nr = r => /(\d+)$/.exec(r.label ?? '')?.[1], b = workbook('List', ['#', 'Sub', 'Address', 'Type', 'Meter No', 'Pre Reading Date', 'Pre Reading', 'Reading', 'Date'], R.map((r, i) => [r.pos ?? i + 1, r.sub, [title(r) + (nr(r) && /^Meter/.test(r.label) ? ` ${nr(r)}` : ''), r.kind === 'electricity' ? `(${r.phases ?? 1}.PH)` : '', can(user, 'details') ? r.tel : ''].filter(Boolean).join(' '), r.ctype, r.no, day(r.pa), r.pv, r.v, day(r.at)]), [7, 15, 44, 7, 18, 17, 14, 14, 12]);
+    const S = new Map((await businesses.list(q)).map(b => [Number(b.id), b.en || b.dv]));
+    const nr = r => /(\d+)$/.exec(r.label ?? '')?.[1], b = workbook('List', ['#', 'Sub', 'Address', 'Type', 'Meter No', 'Pre Reading Date', 'Pre Reading', 'Reading', 'Date'], R.map((r, i) => [r.pos ?? i + 1, r.sub, [(S.get(r.business) ?? title(r)) + (nr(r) && /^Meter/.test(r.label) ? ` ${nr(r)}` : ''), r.kind === 'electricity' ? `(${r.phases ?? 1}.PH)` : '', can(user, 'details') ? r.tel : ''].filter(Boolean).join(' '), r.ctype, r.no, day(r.pa), r.pv, r.v, day(r.at)]), [7, 15, 44, 7, 18, 17, 14, 14, 12]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${(g('name') || 'List').replace(/[^\w .-]+/g, ' ')} ${M}.xlsx"`, 'Cache-Control': 'no-store' }); res.end(b); return res;
   });
 }

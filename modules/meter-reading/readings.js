@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { between } from './public/bill.js';
-import { workbook, bareJpeg, okPlace, toLl, distance, location } from './kit.js';
+import { workbook, bareJpeg, okPlace, toLl, distance, location, businesses } from './kit.js';
 const ZONE = 5 * 3600e3; // Maldives time
 export const monthOf = (d = new Date()) => new Date(d.getTime() + ZONE).toISOString().slice(0, 7);
 const parse = v => { v = String(v ?? '').trim().replace(',', '.'); return /^\d{1,11}(\.\d{1,4})?$/.test(v) ? v : null; };
@@ -19,7 +19,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
   // Everything a reader needs for the month, also kept on the phone for work without internet.
   on('GET', 'month', ['read', 'check'], async ({ user, url }) => {
     const M = month(url.searchParams.get('m')), all = await q('SELECT l.meter_id::int id,u.username by,l.own,l.name,l.taken_from f FROM reading_lists l LEFT JOIN users u ON u.id=l.given_by WHERE l.user_id=$1 AND l.month=$2', [user.id, M]), given = all.filter(x => !x.own), own = all.filter(x => x.own);
-    const meters = await q(`SELECT m.id::int,m.address_id a,m.kind k,m.label l,m.meter_number no,m.sub,m.fee,r.id r,r.value::float v,r.status s,r.taken_at ra,(r.read_by=$2) me,r.checked_at IS NOT NULL ck,r.was::float was,r.edited_at ea,
+    const meters = await q(`SELECT m.id::int,m.address_id a,m.kind k,m.label l,m.meter_number no,m.sub,m.fee,m.business::int,r.id r,r.value::float v,r.status s,r.taken_at ra,(r.read_by=$2) me,r.checked_at IS NOT NULL ck,r.was::float was,r.edited_at ea,
         p.value::float lv,to_char(p.month,'YYYY-MM') lm,p.taken_at la,u.avg::float avg,(SELECT count(*)::int FROM readings WHERE meter_id=m.id AND late IS NOT NULL AND status='check') lt
       FROM meters m
       LEFT JOIN LATERAL (SELECT id,value,status,taken_at,read_by,checked_at,was,edited_at FROM counted WHERE meter_id=m.id AND month=$1 ORDER BY (status='check') DESC,taken_at DESC LIMIT 1) r ON true
@@ -96,7 +96,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
   on('GET', 'meters/(\\d+)', 'meters', async ({ m }) => {
     const [x] = await q(`SELECT m.id::int,m.kind,m.label,m.meter_number number,m.fee,m.address_id a,${names},(${historySql(240)}) h FROM meters m JOIN addresses a ON a.id=m.address_id WHERE m.id=$1`, [m[1]]); need(x, 'Not found.', 404); return x;
   });
-  on('GET', 'checks', 'check', ({ url }) => q(`SELECT r.id,to_char(r.month,'YYYY-MM') AS month,r.value::float AS value,r.lat,r.lng,r.accuracy_m acc,r.no_location_reason why,r.taken_at at,r.received_at added,r.flags,r.late,r.reason,r.photo_file IS NOT NULL photo,r.was::float was,u.username by,m.id::int meter,m.fee,m.kind,m.label,m.meter_number number,m.address_id a,${names},
+  on('GET', 'checks', 'check', ({ url }) => q(`SELECT r.id,to_char(r.month,'YYYY-MM') AS month,r.value::float AS value,r.lat,r.lng,r.accuracy_m acc,r.no_location_reason why,r.taken_at at,r.received_at added,r.flags,r.late,r.reason,r.photo_file IS NOT NULL photo,r.was::float was,u.username by,m.id::int meter,m.fee,m.business::int,m.kind,m.label,m.meter_number number,m.address_id a,${names},
       (SELECT json_build_object('m',to_char(p.month,'YYYY-MM'),'v',p.value::float,'at',p.taken_at) FROM counted p WHERE p.meter_id=m.id AND p.month<r.month ORDER BY p.month DESC,(p.status='accepted') DESC,p.taken_at DESC LIMIT 1) last,
       (SELECT json_build_object('m',to_char(p.month,'YYYY-MM'),'v',p.value::float,'at',p.taken_at) FROM counted p WHERE p.meter_id=m.id AND p.month>r.month ORDER BY p.month,(p.status='accepted') DESC,p.taken_at DESC LIMIT 1) next
     FROM readings r JOIN meters m ON m.id=r.meter_id JOIN addresses a ON a.id=m.address_id JOIN users u ON u.id=r.read_by WHERE r.status='check' AND (r.month=$1 OR r.late IS NOT NULL) ORDER BY r.late IS NULL,r.month,r.taken_at,r.id`, [month(url.searchParams.get('m'))]));
@@ -116,13 +116,14 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
   }));
   on('GET', 'readings.xlsx', 'check', async ({ url, res }) => {
     const M = month(url.searchParams.get('m')), prices = await setting('prices');
-    const R = await q(`SELECT ${names},m.kind,m.label,m.meter_number,m.sub,m.ctype,m.fee,p.value::float last,to_char(p.month,'YYYY-MM') lm,p.taken_at la,r.value::float v,r.taken_at at,u.username,c.username cb,r.lat,r.lng,r.accuracy_m acc,r.flags,r.status FROM meters m JOIN addresses a ON a.id=m.address_id
+    const R = await q(`SELECT ${names},m.kind,m.label,m.meter_number,m.sub,m.ctype,m.business::int,m.fee,p.value::float last,to_char(p.month,'YYYY-MM') lm,p.taken_at la,r.value::float v,r.taken_at at,u.username,c.username cb,r.lat,r.lng,r.accuracy_m acc,r.flags,r.status FROM meters m JOIN addresses a ON a.id=m.address_id
       LEFT JOIN LATERAL (SELECT * FROM counted WHERE meter_id=m.id AND month=$1 ORDER BY (status='accepted') DESC,taken_at DESC LIMIT 1) r ON true LEFT JOIN users u ON u.id=r.read_by LEFT JOIN users c ON c.id=r.checked_by
       LEFT JOIN LATERAL (SELECT value,month,taken_at FROM counted WHERE meter_id=m.id AND month<$1 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true WHERE m.active OR r.id IS NOT NULL ORDER BY a.name_en NULLS LAST,a.id,m.kind,m.id`, [M]);
+    const S = new Map((await businesses.list(q)).map(b => [Number(b.id), b.en || b.dv]));
     const F = { lower: 'Lower than last month', high: 'Unusually high', nolocation: 'No location', second: 'Second reading', far: 'Far from the house' };
     const B = r => r.v != null && r.last != null ? between({ m: r.lm, v: r.last, at: r.la }, { m: M.slice(0, 7), v: r.v, at: r.at }, prices, r.fee) : null;
-    const rows = R.map(r => [r.en, r.dv, r.n, r.kind === 'water' ? 'Water' : 'Electricity', r.label, r.meter_number, r.last, r.v, r.v != null && r.last != null ? Math.round((r.v - r.last) * 1e4) / 1e4 : null, B(r)?.days ?? null, r.kind === 'electricity' ? B(r)?.bill?.total ?? null : null, r.at && new Date(r.at.getTime() + ZONE).toISOString().slice(0, 16).replace('T', ' '), r.username, r.cb, r.lat, r.lng, r.acc && Math.round(r.acc), r.lat != null ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}` : null, r.v == null ? 'Not read' : r.status === 'check' ? 'To check' : 'Accepted', (r.flags ?? []).map(f => F[f] ?? f).join(', '), r.sub, r.ctype]);
-    const b = workbook(M.slice(0, 7), ['English name', 'Dhivehi name', 'Plot number', 'Type', 'Meter', 'Meter number', 'Last reading', 'This reading', 'Used', 'Days', 'Bill MVR (estimate)', 'Time', 'Read by', 'Checked by', 'Latitude', 'Longitude', 'Accuracy (m)', 'Map link', 'Status', 'Notes', 'Sub', 'Customer type'], rows, [24, 24, 12, 12, 20, 16, 13, 13, 11, 8, 18, 17, 14, 14, 12, 12, 13, 30, 12, 28, 15, 14]);
+    const rows = R.map(r => [r.en, r.dv, r.n, r.kind === 'water' ? 'Water' : 'Electricity', r.label, r.meter_number, r.last, r.v, r.v != null && r.last != null ? Math.round((r.v - r.last) * 1e4) / 1e4 : null, B(r)?.days ?? null, r.kind === 'electricity' ? B(r)?.bill?.total ?? null : null, r.at && new Date(r.at.getTime() + ZONE).toISOString().slice(0, 16).replace('T', ' '), r.username, r.cb, r.lat, r.lng, r.acc && Math.round(r.acc), r.lat != null ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}` : null, r.v == null ? 'Not read' : r.status === 'check' ? 'To check' : 'Accepted', (r.flags ?? []).map(f => F[f] ?? f).join(', '), r.sub, r.ctype, S.get(r.business) ?? null]);
+    const b = workbook(M.slice(0, 7), ['English name', 'Dhivehi name', 'Plot number', 'Type', 'Meter', 'Meter number', 'Last reading', 'This reading', 'Used', 'Days', 'Bill MVR (estimate)', 'Time', 'Read by', 'Checked by', 'Latitude', 'Longitude', 'Accuracy (m)', 'Map link', 'Status', 'Notes', 'Sub', 'Customer type', 'Business'], rows, [24, 24, 12, 12, 20, 16, 13, 13, 11, 8, 18, 17, 14, 14, 12, 12, 13, 30, 12, 28, 15, 14, 24]);
     res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${location.name} readings ${M.slice(0, 7)}.xlsx"`, 'Cache-Control': 'no-store' }); res.end(b); return res;
   });
 }

@@ -12,9 +12,9 @@ export default function start(app) {
   on('PUT', 'readingcolors', ['check', 'fields'], ({ user, body }) => tx(async t => {
     const v = { done: hex(body.done), partly: hex(body.partly), todo: hex(body.todo) }; await saveSetting(t, 'reading_colors', v); await log(t, user, 'Reading colours changed', null, null, v); return {};
   }).then(r => { changed(); return r; }));
-  const meters = id => q(`SELECT m.id::int,m.kind,m.label,m.meter_number number,m.fee,m.sub,m.phases ph,m.ctype,(${historySql(14)}) h FROM meters m WHERE m.address_id=$1 AND m.active ORDER BY m.kind,m.id`, [id]);
+  const meters = (id, user) => q(`SELECT m.id::int,${can(user, 'details') ? 'm.phone,' : ''}m.kind,m.label,m.meter_number number,m.fee,m.sub,m.business::int,m.phases ph,m.ctype,(${historySql(14)}) h FROM meters m WHERE m.address_id=$1 AND m.active ORDER BY m.kind,m.id`, [id]);
   return {
-    house: async ({ user, id }) => can(user, 'meters') ? { meters: await meters(id) } : null,
+    house: async ({ user, id }) => can(user, 'meters') ? { meters: await meters(id, user) } : null,
     map: async ({ user }) => user ? { readingColors: await setting('reading_colors'), ...(can(user, 'meters') && { prices: await setting('prices') }) } : null,
     // Houses that came with a list and have no place on the map yet.
     loose: user => can(user, 'meters'),

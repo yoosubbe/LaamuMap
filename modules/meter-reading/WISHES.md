@@ -1,0 +1,41 @@
+# Wishes for Meter reading
+
+Written down here first. Build only after the owner writes "build".
+
+## 1. A list of meters when Meters is opened (27 December 2026): built in 1.1.0
+His words: "show a list of meters when i click meters in left pannel". Sample pictures were shown on the same day.
+
+- Meters in the menu opens the map as now, with a card: "Meters", how many meters and houses, search, and All / Electricity / Water.
+- One line for each meter: house, kind, meter number, last reading and its month. Sorted by house name.
+- Search finds the house name (English and Dhivehi), the meter number and the Sub.
+- Tapping a line shows the house on the map with its meters, as now. Closing it goes back to the list, at the same place and with the same search.
+- Computer: the panel on the right. Phone: the card from the bottom; pull it down to see the map.
+- Houses without a place on the map are in the list too, marked "Not on the map".
+- People with the right `addmeters` see it (address `meters`). The list shows 100 lines, then "Show more". On a phone, pulled down, it shows two lines and the search.
+
+## 2. A contact number on each meter (27 December 2026): built in 1.2.0
+His words: "adding address and meter can be tow different form. address doesn't have a contact number, but meter can have a contact number". The sample with both forms was made in the main app chat.
+
+- A form of its own for one meter: electricity or water, meter number, Sub, name, contact number, monthly fee. "Save" and "Save, then add another".
+- A new meter offers the number of another meter in the same house with one tap.
+- The number is sent only to people with the right `details`, as the house number is today. Someone with only `addmeters` does not see it, and saving never empties it.
+- On the house, each meter shows its number with a button to call.
+- The printed list saves the phone of each row on its own meter.
+- Numbers that are on houses now: copied to every meter of that house that has none. Copied, never deleted. A house without meters keeps showing its number until its first meter takes it over.
+- Needs from the main app (kit): the contact number of a house, and a place in the small house window for the meters.
+
+## 3. Reading and adding meters apart (27 December 2026): waits for his choice and "build"
+His words: "separate meter reading and meter adding, it can have a small pannel on computer on left side. suggest me a good way for it and how to handle it on mobile, show the pannel or the map or combined with some creative way". Suggested, with sample pictures:
+
+- Read only reads. Meters only adds and changes. "Add a meter" leaves Read. For a meter that is missing on the way, Read keeps a small link "A meter is missing here", only with the right `addmeters`. It goes to the form of that house in Meters and then back to Read.
+- Computer: a small panel on the left beside the narrow menu. Read: progress, search, To read / Done, nearest first. Meters: "Add a meter", search, With meters / No meter. The house opens on the right, and the list stays.
+- Phone, both together: the map on top and cards at the bottom. Swipe to the next house and the map moves along. Tapping a house brings its card. Pull up for the list, with the map still showing above it.
+- Phone, adding: tap a house, then Electricity or Water, and a short form opens with the house still in view. Sub, name and monthly fee are under "More". "Save, next house" goes to the nearest house without a meter.
+- Reading keeps working without internet, and the camera, number and location stay as they are.
+- Needs from the main app (kit): a place for a panel on the left on a computer, and cards to swipe on a phone.
+
+## 4. From the main app chat (27 December 2026): built in 1.2.0, together with LaamuMaps 2.1.0
+- **Meters of a business:** none, one or several, from the house or added new. A meter belongs to the house or to one business, never both, and counts once. No choice "No meter" on the screen.
+- **Same name:** a filter in Houses for pairs with a spelling mistake: Merge, Not the same, Undo. The main app finds, merges and undoes. This module shows the filter.
+- **Undo needs a record.** After `house.moved` nothing tells which meters came from the other house, and `assigned` also changes names and the monthly fee. So write down for each move: a number for the merge, the meter, the old house, the old name and fee. Undo gives exactly those meters back with their readings. Meters added after the merge stay.
+- Built so: the meter form asks "This meter is for" only in a house with businesses. "Meters of the business" is a page with a tick for each meter of the house. The record is the table `meter_reading_moves`. A list row with the name of a business goes to that business.
