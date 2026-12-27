@@ -139,7 +139,7 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
   /* ---------- the houses panel ---------- */
   on('GET', 'houses', 'meters', async ({ user }) => ({
     shops: (await businesses.list(q)).map(b => ({ house: b.house, en: b.en, dv: b.dv, whole: b.whole })),
-    houses: await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${PLACED} placed,coalesce(m.e,0) e,coalesce(m.w,0) w,m.nos FROM addresses a LEFT JOIN (SELECT address_id,count(*) FILTER (WHERE kind='electricity')::int e,count(*) FILTER (WHERE kind='water')::int w,array_agg(meter_number||' '||coalesce(sub,'')) nos FROM meters WHERE active GROUP BY 1) m ON m.address_id=a.id
+    houses: await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${PLACED} placed,coalesce(m.e,0) e,coalesce(m.w,0) w,m.nos FROM addresses a LEFT JOIN (SELECT address_id,count(*) FILTER (WHERE kind='electricity')::int e,count(*) FILTER (WHERE kind='water')::int w,array_agg(meter_number||' '||coalesce(sub,'') ORDER BY id) nos FROM meters WHERE active GROUP BY 1) m ON m.address_id=a.id
       WHERE a.place_id IS NULL AND (m.address_id IS NOT NULL OR (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL) AND NOT ${PLACED}) ORDER BY lower(coalesce(a.name_en,a.name_dv)) NULLS LAST,a.id`),
     waiting: full(user) ? await q('SELECT w.id,w.name,w.who,jsonb_array_length(w.rows) n,u.username by,w.added_at at FROM list_waiting w JOIN users u ON u.id=w.added_by ORDER BY w.id') : [] }));
   on('GET', 'prelist/waiting/(\\d+)', 'prelist', async ({ user, m }) => { need(full(user), 'Your account does not have the right to do this.', 403); const [w] = await q('SELECT name,who,rows FROM list_waiting WHERE id=$1', [m[1]]); need(w, 'These meters were already added.', 409); return w; });

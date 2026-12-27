@@ -4,7 +4,7 @@ import { R, said, usedOf, costOf, totalOf, mayFix, fixPage, money, loadMonth, lo
 import { metered, loadMetered, enterMeters, forgetMeters, meterList, meterCard, newMeters, houseRows, named } from './meters.js';
 import { between } from './bill.js';
 import { historyCard, together, latest } from './history.js';
-import { housesPage } from './houses.js';
+import { housesPage, housesChanged } from './houses.js';
 import { listsPage } from './lists.js';
 import { pricesPage } from './prices.js';
 const can = r => app.can(r), on = r => can(r) && !app.offline();
@@ -17,7 +17,7 @@ function readChips() {
   const mine = on('check') || on('fields'), leg = [['done', 'Done'], ['partly', 'Partly'], ['todo', 'To read']].map(([k, t]) => key(colorOf(k) ?? R.colors[k], t));
   return [h((mine ? 'button' : '') + '.legend', mine ? { type: 'button', onclick: readingColors, 'aria-label': 'Done, partly, to read. Change the reading colours' } : {}, leg, mine && icon('pen', 15)), app.offline() && h('.legend.off', {}, icon('off', 18), 'No internet')];
 }
-const openHistory = safe(async (u, id, back) => { const a = await api('GET', 'address/' + u.id); if (M.sel !== u.id) return; clean(); historyCard(u, a.meters, id, { sheet: k => app.sheet(k), back: back ?? (() => app.open(u, false, true)), again: x => openHistory(u, x, back), can, offline: app.offline() }); });
+const openHistory = safe(async (u, id, back) => { const at = M.sel, a = await api('GET', 'address/' + u.id); if (M.sel !== at) return; clean(); historyCard(u, a.meters, id, { sheet: k => app.sheet(k), back: back ?? (() => app.open(u, false, true)), again: x => openHistory(u, x, back), can, offline: app.offline() }); });
 
 /* ---------- Read ---------- */
 const ring = p => {
@@ -85,7 +85,7 @@ export default function start() {
       { icon: 'up', name: 'Waiting to send', can: () => can('read'), open: () => waitPage(), badge: () => waiting().length }],
     settings: [{ icon: 'money', name: 'Electricity prices', text: 'For the bill amount of a reading', can: () => can('settings'), open: pricesPage }, { icon: 'colors', name: 'Reading colours', text: 'Done, partly and to read', can: () => can('check') || can('fields'), open: back => readingColors(back) }],
     quick: (u, a) => [can('read') && a?.meters?.length > 0 && { name: 'New reading', icon: 'cam', main: true, mode: 'read' }, on('addmeters') && { name: 'Meters', icon: 'bolt', mode: 'meters' }].filter(Boolean),
-    rows: (u, a, b) => houseRows(u, a, b, id => openHistory(u, id)),
+    rows: (u, a, b) => houseRows(u, a, b, (id, back) => openHistory(u, id, back)),
     house: (u, a) => a.meters?.length > 1 && together(a.meters),
     map: m => { R.prices = m.prices ?? null; R.colors = m.readingColors ?? {}; },
     details: () => item('gauge', 'Meter numbers', 'Come from the meter list of each house'),
@@ -95,6 +95,7 @@ export default function start() {
     },
     // Readings that are not sent yet stay on the phone.
     async leave() { const n = waiting().length; if (n && !await ask('Readings are waiting', `${n} ${n === 1 ? 'reading is' : 'readings are'} not sent yet. They stay on this phone and are sent when you sign in here again.`, 'Sign out', 'Stay')) return false; R.open = false; },
+    hears: { 'app.houses'() { housesChanged(); if (app.now() === 'meters') loadMetered().then(() => app.base()).catch(() => {}); } },
     // Other modules can ask: app.ask('meter-reading', 'house', 'p12').
     answers: { house: async id => { if (!can('meters') || app.offline()) return undefined; const a = await api('GET', 'address/' + id, null, { silent: true }); return (a.meters ?? []).map(m => ({ id: m.id, kind: m.kind, number: m.number, label: m.label, last: latest(m) ?? null })); } },
   };

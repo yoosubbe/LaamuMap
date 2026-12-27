@@ -58,18 +58,19 @@ export const newMeters = safe(async (u, back) => {
 
 /* ---------- the lines in the window of a house, or of one business in it ---------- */
 // After a change the house is opened again, so its lines are right.
-const reopen = async id => { await app.reload(); if (app.now() === 'meters') await loadMetered(); else if (can('read') || can('check')) loadMonth().catch(() => {}); const u = find(id); if (u) app.open(u, false, true); };
+const showAgain = (u, b) => app.open(b && find('b' + b.id) || u, false, !b);
+const reopen = async (id, b) => { await app.reload(); if (app.now() === 'meters') await loadMetered(); else if (can('read') || can('check')) loadMonth().catch(() => {}); const u = find(id); if (u) showAgain(u, b); };
 const addHere = safe(async (u, shop) => {
-  const a = await api('GET', 'address/' + u.id), go = L => meterForm(u, L, null, { first: oldTel(a, L), shop, back: () => app.open(u, false, true), done: async more => { if (!more) return reopen(u.id); go((await api('GET', 'address/' + u.id)).meters ?? []); } }); go(a.meters ?? []);
+  const a = await api('GET', 'address/' + u.id), go = L => meterForm(u, L, null, { first: oldTel(a, L), shop, back: () => showAgain(u, shop), done: async more => { if (!more) return reopen(u.id, shop); go((await api('GET', 'address/' + u.id)).meters ?? []); } }); go(a.meters ?? []);
 });
 // A business can have none, one or several of the meters in its house.
 const shopPage = safe(async (u, b) => {
   const L = (await api('GET', 'address/' + u.id)).meters ?? []; if (!L.length) return addHere(u, b); const name = b.en || b.dv, end = async () => { clean(); await closePage(true); };
-  const f = form('Save', async f => { await api('PUT', 'meters/business/' + b.id, { ids: f.getAll('m').map(Number) }); await end(); toast('Saved'); await reopen(u.id); }, h('.card', {}, L.map(m => { const other = m.business !== b.id && shopOf(m, u); return h('label.mpk', {}, h('i.' + ic(m), {}, icon(ic(m), 19)), h('div', {}, h('b', { dir: 'auto' }, kindName(m)), h('small', { dir: 'auto' }, [m.number, other && `now for ${other}`].filter(Boolean).join(', '))), h('input', { type: 'checkbox', name: 'm', value: m.id, checked: m.business === b.id })); }))); f.lastChild.prepend(icon('check'));
+  const f = form('Save', async f => { await api('PUT', 'meters/business/' + b.id, { ids: f.getAll('m').map(Number) }); await end(); toast('Saved'); await reopen(u.id, b); }, h('.card', {}, L.map(m => { const other = m.business !== Number(b.id) && shopOf(m, u); return h('label.mpk', {}, h('i.' + ic(m), {}, icon(ic(m), 19)), h('div', {}, h('b', { dir: 'auto' }, kindName(m)), h('small', { dir: 'auto' }, [m.number, other && `now for ${other}`].filter(Boolean).join(', '))), h('input', { type: 'checkbox', name: 'm', value: m.id, checked: m.business === Number(b.id) })); }))); f.lastChild.prepend(icon('check'));
   page('Meters of the business', { back: async () => { if (await mayLeave()) await end(); }, sub: `${name} in ${title(u)}` }, h('h3', {}, 'Meters in this house'), f, btn('Add a new meter', 'plus', async () => { if (await mayLeave()) { await end(); addHere(u, b); } }, '.soft')); clean();
 });
 export function houseRows(u, a, b, history) {
   if (!a?.meters) return null; const S = new Set((u.b ?? []).map(b => Number(b.id))), L = a.meters.filter(m => b ? m.business === Number(b.id) : !S.has(m.business)), may = can('addmeters') && !app.offline(); if (!L.length && !may) return null;
-  const line = m => { const k = kindOf(m), own = m.label && m.label.toLowerCase() !== k.toLowerCase(); return { icon: ic(m), tone: ic(m), name: own ? m.label : k, text: [own && k, rowText(m)].filter(Boolean).join(', '), ...(m.phone && { phone: m.phone }), end: rowEnd(m), go: () => history(m.id) }; };
+  const line = m => { const k = kindOf(m), own = m.label && m.label.toLowerCase() !== k.toLowerCase(); return { icon: ic(m), tone: ic(m), name: own ? m.label : k, text: [own && k, rowText(m)].filter(Boolean).join(', '), ...(m.phone && { phone: m.phone }), end: rowEnd(m), go: () => history(m.id, () => showAgain(u, b)) }; };
   return { title: 'Meters', rows: L.map(line), ...(may && { add: { name: 'Add a meter', go: () => b ? shopPage(u, b) : addHere(u) } }) };
 }

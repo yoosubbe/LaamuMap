@@ -1,6 +1,6 @@
-# The contact number of each meter. Run it on a map where tests/t18.py ran with an older version, so that houses have contact numbers.
+# The contact number of each meter. On a map from an older version: tests/same.py save before.json, update to this version, then: contact.py before.json
 # Everything is invented. FM_URL points it to another address.
-import requests,os
+import requests,os,sys,json
 B=os.environ.get('FM_URL','http://localhost:8080')+'/api/';bad=[]
 def S(u,p):
   s=requests.Session();s.headers['X-App']='1';r=s.post(B+'login',json=dict(username=u,password=p));assert r.ok,r.text;return s
@@ -14,9 +14,9 @@ def user(n,R):
   s=S(n,'first-pass-1');s.post(B+'password',json=dict(old='first-pass-1',password='own-pass-99'));return S(n,'own-pass-99')
 sees=user('sees01',['details','meters','addmeters']);blind=user('blind01',['meters','addmeters']);only=user('only01',['meters'])
 old={}
-for h in a.get(B+'houses').json()['houses']:
-  d=get(a,h['id']);t=[x['value'] for x in d.get('details',[]) if x['label'].lower()=='contact number' and x['value']]
-  if t and d['meters']:old[h['id']]=(t[0],d['meters'])
+for k,v in json.load(open(sys.argv[1])).items():
+  t=[x['value'] for x in v['body'].get('details',[]) if x['label'].lower()=='contact number' and x['value']] if k.startswith('admin01 address/') and v['code']==200 else []
+  if t and v['body'].get('meters'):i=k.split('/')[1];old[i]=(t[0].replace(' ',''),get(a,i)['meters'])
 ok('houses with an old number',len(old)>5,len(old))
 ok('every meter got the number of its house',all(m['phone']==t.replace(' ','') for t,M in old.values() for m in M),old)
 i=next(k for k,(t,M) in old.items() if len(M)>1);t,M=old[i];m=M[0];base=dict(kind=m['kind'],number=m['number'],label=m['label'],fee=m['fee'],sub=m['sub'] or '')
