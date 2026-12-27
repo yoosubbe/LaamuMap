@@ -1,9 +1,9 @@
 // Meter reading: the three ways to use the map (Read, Check, Meters), the pages, and what a house shows.
 import { h, icon, api, toast, form, input, select, card, row, item, tag, btn, page, closePage, ask, clean, safe, when, monthName, num, colorField, M, view, find, title, app } from '../../kit.js';
 import { R, said, usedOf, costOf, totalOf, mayFix, fixPage, money, loadMonth, loadQueue, flush, waiting, status, needsCheck, isDone, readPage, waitPage, meterName, meterUnit, thisMonth, mineOf, listOn, tally, listPage } from './read.js';
-import { kindName, metered, loadMetered, enterMeters, forgetMeters, meterList, meterCard, newMeters } from './meters.js';
+import { metered, loadMetered, enterMeters, forgetMeters, meterList, meterCard, newMeters, houseRows, named } from './meters.js';
 import { between } from './bill.js';
-import { historyCard, meterRows, latest } from './history.js';
+import { historyCard, together, latest } from './history.js';
 import { housesPage } from './houses.js';
 import { listsPage } from './lists.js';
 import { pricesPage } from './prices.js';
@@ -58,7 +58,7 @@ async function checkCard(u) {
   const after = async t => { clean(); toast(t); await loadMonth().catch(() => {}); if (M.sel === u.id) { await checkCard(u); if (!checks.some(r => r.a === u.id)) { await app.shut(true); app.base(); } } };
   if (!L.length) return app.sheet([app.head(u, h('p.sub', {}, 'Nothing to check here')), (R.by.get(u.id) ?? []).length > 0 && card(R.by.get(u.id).map(m => item(m.k === 'water' ? 'drop' : 'bolt', meterName(m), m.no, m.r ? tag(num(m.v), 'ok') : tag('To read'), () => openHistory(u, m.id, () => checkCard(u)), m.k === 'water' ? 'drop' : 'bolt')))]);
   const nb = (t, x) => h('.tile', {}, h('small', {}, x ? monthName(x.m) : t), h('b', {}, x ? num(x.v) : 'None'));
-  app.sheet([app.head(u), L.map(r => h('.card.ck', {}, h('b.t', {}, `${kindName(r)}, ${r.number}`), r.late && h('.note.warn', {}, icon('clock', 20), h('span', {}, h('b', {}, `Added later for ${monthName(r.month, true)}`), h('small', {}, `By ${r.by}, ${when(r.added)}${r.reason ? `. ${r.reason}` : ''}`))), r.flags.map(f => h('.note.bad', {}, icon('warn', 20), h('span', {}, F[f] ?? f))), r.photo ? h('img.photo', { src: `/api/readings/${r.id}/photo`, alt: 'Photo of the meter' }) : h('p.none', {}, 'No photo was added'),
+  app.sheet([app.head(u), L.map(r => h('.card.ck', {}, h('b.t', {}, `${named(r)}, ${r.number}`), r.late && h('.note.warn', {}, icon('clock', 20), h('span', {}, h('b', {}, `Added later for ${monthName(r.month, true)}`), h('small', {}, `By ${r.by}, ${when(r.added)}${r.reason ? `. ${r.reason}` : ''}`))), r.flags.map(f => h('.note.bad', {}, icon('warn', 20), h('span', {}, F[f] ?? f))), r.photo ? h('img.photo', { src: `/api/readings/${r.id}/photo`, alt: 'Photo of the meter' }) : h('p.none', {}, 'No photo was added'),
     h('.tiles.t3', {}, nb('Before', r.last), h('.tile.me2', {}, h('small', {}, 'This one'), h('b', {}, num(r.value))), nb('After', r.next)), billLine(r), row(r.late ? 'Date of the reading' : 'Read by', r.late ? new Date(r.at).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : `${r.by}, ${when(r.at)}`), r.lat != null && h('a.link', { href: `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`, target: '_blank', rel: 'noopener' }, `Open the place in Google Maps (${Math.round(r.acc)} m)`),
     form('Approve', async f => { const v = f.get('value').trim().replace(',', '.'); await api('PUT', 'readings/' + r.id, { value: v }); await after(+v === r.value ? 'Approved' : 'Corrected'); }, (() => { const l = input(`Reading in ${(r.kind === 'water' ? 'm³' : 'kWh')}`, 'value', r.value, { inputMode: 'decimal', required: true }), i = l.querySelector('input'); i.classList.add('big'); i.addEventListener('input', () => i.form.querySelector('.btn').textContent = +i.value.replace(',', '.') === r.value ? 'Approve' : 'Save the corrected number'); return l; })()),
     h('button.link.red', { type: 'button', onclick: safe(async () => { if (await ask(r.late ? 'Refuse this reading?' : 'Remove this reading?', r.late ? 'The month stays empty. The history keeps a note.' : 'The meter goes back to "To read". The history keeps a note.', r.late ? 'Refuse' : 'Remove', 'Keep it', true)) { await api('PUT', 'readings/' + r.id, { remove: true }); await after(r.late ? 'Refused' : 'Removed'); } }) }, r.late ? 'Refuse this reading' : 'Remove this reading')))]);
@@ -85,7 +85,8 @@ export default function start() {
       { icon: 'up', name: 'Waiting to send', can: () => can('read'), open: () => waitPage(), badge: () => waiting().length }],
     settings: [{ icon: 'money', name: 'Electricity prices', text: 'For the bill amount of a reading', can: () => can('settings'), open: pricesPage }, { icon: 'colors', name: 'Reading colours', text: 'Done, partly and to read', can: () => can('check') || can('fields'), open: back => readingColors(back) }],
     quick: (u, a) => [can('read') && a?.meters?.length > 0 && { name: 'New reading', icon: 'cam', main: true, mode: 'read' }, on('addmeters') && { name: 'Meters', icon: 'bolt', mode: 'meters' }].filter(Boolean),
-    house: (u, a) => a.meters?.length > 0 && meterRows(a.meters, id => openHistory(u, id)),
+    rows: (u, a, b) => houseRows(u, a, b, id => openHistory(u, id)),
+    house: (u, a) => a.meters?.length > 1 && together(a.meters),
     map: m => { R.prices = m.prices ?? null; R.colors = m.readingColors ?? {}; },
     details: () => item('gauge', 'Meter numbers', 'Come from the meter list of each house'),
     async boot(mode) {

@@ -8,7 +8,9 @@ export const thisMonth = () => new Date(Date.now() + 5 * 36e5).toISOString().sli
 // Two lists can exist side by side: the one that was given, and the reader's own.
 const setLists = j => { const g = j?.given ?? j?.mine; R.given = g?.ids?.length ? g : null; R.own = j?.own?.length ? { by: app.me()?.username, ids: j.own } : null; R.lists = (j?.lists ?? []).map(l => ({ ...l, key: `n:${l.own}|${l.name}` })); pickList(); };
 export function pickList(k) { if (k) R.view = k; const one = R.lists.find(l => l.key === R.view); if (!one && R.view !== 'all' && !R[R.view]) R.view = R.given ? 'given' : 'own'; R.mine = one ?? (R.view === 'all' ? null : R[R.view]); if (k) arrange(); }
-const mName = m => m.k === 'water' ? 'Water' : 'Electricity', full = m => { const k = mName(m); return !m.l || m.l.toLowerCase() === k.toLowerCase() ? k : `${k}, ${m.l}`; }, unit = m => m.k === 'water' ? 'm³' : 'kWh';
+// The business in the house that a meter is for. When it is the whole place, the name is there already.
+export const shopOf = (m, u = find(m.a)) => { const b = m.business && u?.b?.find(b => Number(b.id) === m.business); return b && !b.w ? b.en || b.dv || '' : ''; };
+const mName = m => m.k === 'water' ? 'Water' : 'Electricity', full = m => { const k = mName(m); return [shopOf(m), k, m.l && m.l.toLowerCase() !== k.toLowerCase() && m.l].filter(Boolean).join(', '); }, unit = m => m.k === 'water' ? 'm³' : 'kWh';
 
 function arrange() {
   R.by = new Map(); const wait = new Map(R.queue.filter(q => q.user === app.me()?.username && !q.error && q.month === R.month).map(q => [q.meter, q]));

@@ -1,8 +1,7 @@
 // Old readings of a house: small table, bill amounts, and adding a month nobody read.
 import { h, put, icon, api, toast, monthName, num, when, uuid, shrink, safe, sees, title } from '../../kit.js';
 import { between } from './bill.js';
-import { tel } from './meters.js';
-import { R, money, amount, thisMonth } from './read.js';
+import { R, money, amount, thisMonth, shopOf } from './read.js';
 const nm = m => { const k = m.kind === 'water' ? 'Water' : 'Electricity'; return m.label && m.label.toLowerCase() !== k.toLowerCase() ? m.label : k; }, unit = m => m.kind === 'water' ? 'm³' : 'kWh', step = (m, n) => { const d = new Date(m + '-15'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
 const short = (m, y) => monthName(m).slice(0, 3) + (y ? ` ${m.slice(2, 4)}` : ''), dot = 'to approve';
 // One row for each month, newest first. Readings added later wait until they are approved, and do not count before that.
@@ -16,16 +15,20 @@ function rowsOf(m) {
 }
 export const latest = m => { const { rows } = rowsOf(m), r = rows.find(x => x.ok); return r && { ...r, used: r.b?.used, sum: m.kind === 'water' ? null : r.b?.bill?.total ?? null }; };
 
-export function meterRows(M2, open) {
-  const L = M2.map(m => ({ m, l: latest(m) })), T = L.filter(x => x.l?.sum != null && x.l.m === L.find(y => y.l?.sum != null).l.m), sum = T.reduce((s, x) => s + x.l.sum, 0);
-  return h('.card.mrs', {}, L.map(({ m, l }) => h('button.it', { type: 'button', onclick: () => open(m.id) }, h('i.' + (m.kind === 'water' ? 'drop' : 'bolt'), {}, icon(m.kind === 'water' ? 'drop' : 'bolt', 19)), h('div', {}, h('b', { dir: 'auto' }, nm(m)), h('small', {}, [m.number, l ? `${num(l.v)} in ${short(l.m)}` : 'No readings yet'].join(', ')), m.phone && h('small', {}, `Contact ${tel(m.phone)}`)), h('div.rt', {}, h('b', {}, l?.sum != null ? money(l.sum) : l?.used != null ? `${num(l.used)} ${unit(m)}` : ''), l?.sum != null && h('small', {}, `${num(l.used)} ${unit(m)}`)))), T.length > 1 && h('.rw.sum', {}, h('span', {}, `Together, ${monthName(T[0].l.m)}`), h('b', {}, money(sum))));
+// What stands with a meter in the window of its house: the last reading, and its amount.
+export const rowText = m => { const l = latest(m); return [m.number, l ? `${num(l.v)} in ${short(l.m)}` : 'No readings yet'].join(', '); };
+export const rowEnd = m => { const l = latest(m), used = l?.used != null && `${num(l.used)} ${unit(m)}`; return used ? h('.rt', {}, h('b', {}, l.sum != null ? money(l.sum) : used), l.sum != null && h('small', {}, used)) : null; };
+// All bills of the newest month together, when a house has several.
+export function together(M2) {
+  const L = M2.map(latest).filter(l => l?.sum != null), m = L.reduce((s, l) => l.m > s ? l.m : s, ''), T = L.filter(l => l.m === m);
+  return T.length > 1 && h('.card.mrs', {}, h('.rw.sum', {}, h('span', {}, `Together, ${monthName(m)}`), h('b', {}, money(T.reduce((s, l) => s + l.sum, 0)))));
 }
 
 const FL = { lower: 'Lower than before', high: 'Unusually high', nolocation: 'No location', second: 'Second reading', far: 'Far from the house' };
 const colour = n => ['#435d70', '#7a5200', '#0b6b57', '#8c3a2b', '#0a4fa8', '#5c5145', '#4d6b1f'][[...n].reduce((s, c) => s + c.charCodeAt(0), 0) % 7];
 export function historyCard(u, meters, id, ctx) {
   const m = meters.find(x => x.id === id) ?? meters[0]; if (!m) return ctx.back(); const mayAdd = (ctx.can('read') || ctx.can('check')) && !ctx.offline, { rows, one, C } = rowsOf(m), water = m.kind === 'water', body = h('tbody'), first = rows.slice(0, 7), redo = () => ctx.again(m.id);
-  const several = meters.length > 1, tabs = several && h('.seg.mt2', { role: 'tablist' }, meters.map(x => h('button' + (x === m ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(x === m), onclick: () => historyCard(u, meters, x.id, ctx) }, icon(x.kind === 'water' ? 'drop' : 'bolt', 14), nm(x))));
+  const several = meters.length > 1, tabs = several && h('.seg.mt2', { role: 'tablist' }, meters.map(x => h('button' + (x === m ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(x === m), onclick: () => historyCard(u, meters, x.id, ctx) }, icon(x.kind === 'water' ? 'drop' : 'bolt', 14), [shopOf(x, u), (!x.business || meters.some(y => y !== x && y.business === x.business && y.kind === x.kind)) && nm(x)].filter(Boolean).join(', ') || nm(x))));
   const line = r => {
     if (r.gap) return h('tr.ms1', {}, h('th', { scope: 'row' }, short(r.m)), h('td', { colSpan: water ? 3 : 4 }, h('div', {}, h('span.mi', {}, icon('warn', 14), 'Missing'), mayAdd && h('button.ad', { type: 'button', onclick: e => addForm(e.currentTarget.closest('tr'), r.m) }, icon('plus', 13), 'Add'))));
     const wait = r.late && r.s === 'check', tr = h('tr.rd' + (wait ? '.wtg' : ''), { tabIndex: 0, role: 'button', 'aria-expanded': 'false', onclick: () => detail(tr, r), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); detail(tr, r); } } }, h('th', { scope: 'row' }, short(r.m, r.m.slice(0, 4) !== thisMonth().slice(0, 4))), h('td', {}, num(r.v)), wait ? h('td', { colSpan: water ? 1 : 2 }, h('span.mi', {}, 'Waiting')) : [h('td', {}, r.b ? num(r.b.used) : ''), !water && h('td', {}, r.b?.bill?.total != null ? r.b.bill.total.toLocaleString('en', { minimumFractionDigits: 2 }) : '')], h('td.w', {}, h('div', {}, h('i.wa', { style: `background:${colour(r.by)}` }, r.by[0].toUpperCase()), h('span', {}, r.by), !wait && r.s === 'check' && h('em.dt1', { title: 'Needs checking' })))); return tr;
@@ -45,6 +48,6 @@ export function historyCard(u, meters, id, ctx) {
   };
   const fill = L => put(body, L.map(line)); fill(first);
   const more = m.h.length >= 14 || rows.length > first.length;
-  ctx.sheet([h('.hd.c', {}, h('div', {}, h('h2', { dir: 'auto' }, title(u)), h('small', {}, several ? m.number : `${nm(m)}, ${m.number}`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Back', onclick: ctx.back }, icon('left', 18))), tabs,
+  ctx.sheet([h('.hd.c', {}, h('div', {}, h('h2', { dir: 'auto' }, title(u)), h('small', {}, several ? [shopOf(m, u) && nm(m), m.number].filter(Boolean).join(', ') : `${nm(m)}, ${m.number}`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Back', onclick: ctx.back }, icon('left', 18))), tabs,
     rows.length ? h('.card.tbc', {}, h('table.tb.h', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Month'), h('th', {}, 'Reading'), h('th', {}, unit(m)), !water && h('th', {}, 'MVR'), h('th.w', {}, 'Read by'))), body), more && h('button.all', { type: 'button', onclick: safe(async e => { const b = e.currentTarget; const f = await api('GET', 'meters/' + m.id); m.h = f.h; b.remove(); fill(rowsOf(m).rows); }) }, 'All readings', icon('arrow', 15)), one && mayAdd && h('button.all', { type: 'button', onclick: e => { e.currentTarget.remove(); addForm(null, null); } }, icon('plus', 15), 'Add the previous reading')) : h('p.none', {}, 'No readings yet.')]);
 }

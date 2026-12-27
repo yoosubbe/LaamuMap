@@ -13,7 +13,7 @@ His words: "show a list of meters when i click meters in left pannel". Sample pi
 - Houses without a place on the map are in the list too, marked "Not on the map".
 - People with the right `addmeters` see it (address `meters`). The list shows 100 lines, then "Show more". On a phone, pulled down, it shows two lines and the search.
 
-## 2. A contact number on each meter (27 December 2026): waits for "build"
+## 2. A contact number on each meter (27 December 2026): built for 1.2.0
 His words: "adding address and meter can be tow different form. address doesn't have a contact number, but meter can have a contact number". The sample with both forms was made in the main app chat.
 
 - A form of its own for one meter: electricity or water, meter number, Sub, name, contact number, monthly fee. "Save" and "Save, then add another".
@@ -34,7 +34,8 @@ His words: "separate meter reading and meter adding, it can have a small pannel 
 - Reading keeps working without internet, and the camera, number and location stay as they are.
 - Needs from the main app (kit): a place for a panel on the left on a computer, and cards to swipe on a phone.
 
-## 4. From the main app chat (27 December 2026): waits for "build" there
+## 4. From the main app chat (27 December 2026): built for 1.2.0, waits for LaamuMaps 2.1.0
 - **Meters of a business:** none, one or several, from the house or added new. A meter belongs to the house or to one business, never both, and counts once. No choice "No meter" on the screen.
 - **Same name:** a filter in Houses for pairs with a spelling mistake: Merge, Not the same, Undo. The main app finds, merges and undoes. This module shows the filter.
 - **Undo needs a record.** After `house.moved` nothing tells which meters came from the other house, and `assigned` also changes names and the monthly fee. So write down for each move: a number for the merge, the meter, the old house, the old name and fee. Undo gives exactly those meters back with their readings. Meters added after the merge stay.
+- Built so: the meter form asks "This meter is for" only in a house with businesses. "Meters of the business" is a page with a tick for each meter of the house. The record is the table `meter_reading_moves`. A list row with the name of a business goes to that business.
