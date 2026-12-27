@@ -10,12 +10,14 @@ const DAY = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10), WH
 // Opening hours and doors only belong to places everyone visits, never to homes.
 const OPEN = ['gov', 'mosque', 'school', 'health', 'shop', 'ball', 'star', 'food', 'boat', 'pin'], SHOP = ['gov', 'health', 'shop', 'food', 'boat', 'school', 'pin', 'ball', 'star'];
 export const closedNow = q => q("SELECT id,x,y,why,to_char(until,'YYYY-MM-DD') until FROM closed_roads WHERE opened_at IS NULL AND (until IS NULL OR until>=$1::date) ORDER BY id", [DAY()]);
+const boxOf = P => { const X = P.map(p => p[0]), Y = P.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; };
 const gapTo = (P, x, y) => { let d = 1e9, inside = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [x1, y1] = P[j], [x2, y2] = P[i], u = x2 - x1, v = y2 - y1, t = Math.max(0, Math.min(1, ((x - x1) * u + (y - y1) * v) / (u * u + v * v || 1))); d = Math.min(d, Math.hypot(x - x1 - u * t, y - y1 - v * t)); if ((y1 > y) !== (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1) inside = !inside; } return inside ? 0 : d; };
+export const hoursOf = (need, str) => (v, w) => { v = str(v, 11); if (!v) return null; if (v === 'closed') return v; need(/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(v) && v.slice(0, 5) !== v.slice(6), `Write both times for ${w}.`); return v; };
 export async function shopOf(q, user, a) {
   const [s] = await q('SELECT s.public,s.phone,s.week,s.friday,s.note,c.icon FROM shops s JOIN addresses a ON a.id=s.address_id JOIN categories c ON c.id=a.category_id WHERE s.address_id=$1', [a]); if (!s || !SHOP.includes(s.icon) || !s.public && !can(user, 'edit')) return undefined; delete s.icon; return s;
 }
 export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host }) {
-  const dir = path.join(dataDir, 'requests'); fs.mkdirSync(dir, { recursive: true });
+  const hours = hoursOf(need, str), dir = path.join(dataDir, 'requests'); fs.mkdirSync(dir, { recursive: true });
   const sent = new Map(), slow = ip => { const now = Date.now(); if (sent.size > 20000) sent.clear(); const L = (sent.get(ip) ?? []).filter(t => now - t < 36e5); need(L.length < 30, 'You sent many requests. Try again in an hour.', 429); L.push(now); sent.set(ip, L); };
   const keys = new Map(); // lets the sender add photos for some minutes
   const current = t => t('SELECT id FROM map_versions WHERE is_current').then(r => r[0].id), shapes = async (t, a) => (await t('SELECT s.points p FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=$2 AND (a.id=$1 OR a.place_id=$1)', [a, await current(t)])).map(r => r.p);
@@ -57,6 +59,9 @@ export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, d
     const put = (id, o) => t('UPDATE addresses SET name_en=$2,name_dv=$3,category_id=$4,is_address=$5,unverified=false,door_x=NULL,door_y=NULL,updated_at=now() WHERE id=$1', [id, o.name_en, o.name_dv, o.category_id, o.is_address]); await put(A, b); await put(B, { ...a, is_address: true });
     await host.tell(t, 'house.swapped', { a: A, b: B, user });
     for (const [tab, cols] of [['address_details', 'field_id,value'], ['shops', 'public,phone,week,friday,note']]) { const R = await t(`DELETE FROM ${tab} WHERE address_id IN ($1,$2) RETURNING *`, [A, B]), C = cols.split(','); for (const r of R) await t(`INSERT INTO ${tab}(address_id,${cols}) VALUES($1,${C.map((_, i) => '$' + (i + 2)).join(',')})`, [r.address_id === A ? B : A, ...C.map(c => r[c])]); }
+    { // The pin of a business keeps its place inside the house.
+      const size = async id => boxOf((await shapes(t, id)).flat()), P = { [A]: await size(A), [B]: await size(B) }; for (const b of await t('SELECT id,address_id,x,y FROM businesses WHERE address_id IN ($1,$2)', [A, B])) { const to = b.address_id === A ? B : A, f = P[b.address_id], g = P[to], move = (v, i) => v === null ? null : g[i] + (v - f[i]) / (f[i + 2] - f[i] || 1) * (g[i + 2] - g[i]); await t('UPDATE businesses SET address_id=$2,x=$3,y=$4 WHERE id=$1', [b.id, to, move(b.x, 0), move(b.y, 1)]); }
+    }
     const live = (await t("SELECT id FROM house_photos WHERE address_id IN ($1,$2) AND status='live'", [A, B])).map(r => r.id); await t("UPDATE house_photos SET status='old' WHERE id=ANY($1)", [live]); await t('UPDATE house_photos SET address_id=CASE address_id WHEN $1 THEN $2 ELSE $1 END WHERE address_id IN ($1,$2)', [A, B]); await t("UPDATE house_photos SET status='live' WHERE id=ANY($1)", [live]);
     await log(t, user, b.name_en || b.name_dv ? 'Two houses changed places' : 'House moved to another plot', named(a), { plot: A }, { plot: B, ...(b.name_en || b.name_dv ? { 'changed with': named(b) } : {}) });
   }
@@ -80,7 +85,6 @@ export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, d
     calm(req, 300); const [a] = await q('SELECT a.id,a.is_place,a.door_x x,a.door_y y,c.icon FROM addresses a LEFT JOIN categories c ON c.id=a.category_id WHERE a.id=$1', [m[1]]); if (a?.x == null) return {}; if (a.is_place || OPEN.includes(a.icon)) return { stop: [a.x, a.y] };
     const [P] = await shapes(q, a.id); if (!P) return {}; const C = real({ p: P }), K = C.length > 2 ? C : P; let best = null; K.forEach((p, i) => { const n = K[(i + 1) % K.length], d = gapTo([p, n], a.x, a.y); if (!best || d < best.d) best = { d, s: [(p[0] + n[0]) / 2, (p[1] + n[1]) / 2] }; }); return { stop: best.s.map(v => Math.round(v * 10) / 10) };
   });
-  const hours = (v, w) => { v = str(v, 11); if (!v) return null; if (v === 'closed') return v; need(/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(v) && v.slice(0, 5) !== v.slice(6), `Write both times for ${w}.`); return v; };
   on('PUT', 'address/(p\\d+)/shop', 'edit', ({ user, m, body }) => tx(async t => {
     const [a] = await t('SELECT a.*,c.icon FROM addresses a LEFT JOIN categories c ON c.id=a.category_id WHERE a.id=$1', [m[1]]); need(a && !a.place_id, 'This address was not found.', 404); need(SHOP.includes(a.icon), 'This is only for shops and services, not for homes. Choose the category first.');
     const v = { public: body.public === true, phone: str(body.phone, 30) || null, week: hours(body.week, 'Saturday to Thursday'), friday: hours(body.friday, 'Friday'), note: str(body.note, 120) || null }; need(!v.phone || /^[+\d][\d\s-]{5,}$/.test(v.phone), 'Write the phone number with digits only.');

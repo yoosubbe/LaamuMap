@@ -11,7 +11,7 @@ export function wrong(m, version) {
   if (typeof m.name !== 'string' || !m.name || m.name.length > 40 || typeof m.icon !== 'string') return 'Its module.json has no name or icon.';
   if (!Array.isArray(m.rights) || !m.rights.length || !m.rights.every(r => /^[a-z][\w.-]{1,60}$/.test(r?.key ?? '') && r.name)) return 'Its module.json has no rights.';
   if (!m.rights.some(r => r.key === m.see)) return 'Its module.json does not say which right opens it.';
-  if (!Array.isArray(m.addresses ?? []) || ![m.open ?? [], m.offline ?? [], m.also ?? []].every(L => Array.isArray(L) && L.every(f => FILE.test(f)))) return 'Its module.json has a wrong list.';
+  if (!Array.isArray(m.addresses ?? []) || !Array.isArray(m.keeps ?? []) || ![m.open ?? [], m.offline ?? [], m.also ?? []].every(L => Array.isArray(L) && L.every(f => FILE.test(f)))) return 'Its module.json has a wrong list.';
   if (m.kit.split('.')[0] !== KIT.split('.')[0] || newer(m.kit, KIT)) return `It was made with module kit ${m.kit}. This app has kit ${KIT}.`;
   if (newer(m.needs, version)) return `It needs LaamuMaps ${m.needs} or newer. This is ${version}.`;
   return null;
