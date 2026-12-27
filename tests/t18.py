@@ -40,7 +40,6 @@ r=save(mi,C2,to='me',mine=True);ok('reader own known',r.ok and r.json()['left']=
 L=a.get(B+'lists').json();p=[x for x in L['people'] if x['username']=='taker01'][0];ok('assigner sees',p['lists'][0]['from']=='Hassaan',p);X=a.get(B+'history').json();ok('history',any(e['action']=='Reading list taken over' for e in X),[e['action'] for e in X[:6]])
 # reading counts on both
 import re
-src=open('/home/claude/win/t17b.py').read()
 from PIL import Image
 b=io.BytesIO();Image.effect_noise((400,300),40).convert('RGB').save(b,'JPEG')
 import base64,uuid
