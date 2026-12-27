@@ -3,12 +3,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
-import { signed } from './signed.js';
 import { newer, readState, writeState, wrong, KIT } from './modules.js';
 const PUBKEY = fs.readFileSync(path.join(import.meta.dirname, 'update.pub'), 'utf8'), sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const V = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/, REPO = /^[\w.-]{1,60}\/[\w.-]{1,100}$/, MAIN = 'fonadhoo-map', MODULE = 'laamumaps-module:'; // the main app keeps its first name, so that 1.9.0 accepts it
-export { signed };
+export const signed = i => Buffer.from(JSON.stringify([i.app, i.version, i.launcher, Object.entries(i.files).sort((a, b) => a[0] < b[0] ? -1 : 1)]));
 const DAY = 864e5;
+// The owner's private repository counts as the owner: only that GitHub account can put something there. Set to true to ask for the signature there as well.
+const GITHUB_NEEDS_KEY = false;
 
 export function updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveConfig, onStop, host, version, isLocal, check }) {
   const versionFile = path.join(dataDir, 'version.json'), canUpdate = () => !!process.env.FM_CAN_UPDATE;
@@ -16,14 +17,14 @@ export function updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveC
   let updating = false;
 
   // Looks at a ZIP and says what it is. Nothing is written before everything in it is right.
-  function open(zip, local) {
+  function open(zip, trusted) {
     let total = 0, files, info; const not = 'This is not a LaamuMaps update file.';
     try { files = unzipSync(zip, { filter: f => { total += f.originalSize; if (total > 400e6) throw Error('size'); return true; } }); info = JSON.parse(Buffer.from(files['update.json']).toString()); } catch { need(false, not); }
     const id = typeof info?.app === 'string' && info.app.startsWith(MODULE) ? info.app.slice(MODULE.length) : null; need((info?.app === MAIN || id) && V.test(info.version ?? '') && info.files && typeof info.files === 'object', not);
     const names = Object.keys(info.files), folder = id ? 'module/' : 'app/'; need((id ? ['module.json', 'server.js'] : ['start.mjs', 'package.json']).every(n => names.includes(n)), 'The update file is not complete.');
     for (const n of names) { need(/^[\w@.+-]+(\/[\w@.+-]+)*$/.test(n) && !n.split('/').some(x => /^\.+$/.test(x)), 'The update file has a wrong file name in it.'); const f = files[folder + n]; need(f && sha(f) === info.files[n], 'The update file is damaged. Download it again.'); }
     let real = false; try { real = crypto.verify(null, signed(info), PUBKEY, Buffer.from(info.signature ?? '', 'base64')); } catch {}
-    need(real || local, 'This update file is not signed, so it can only be used on the server computer.', 403);
+    need(real || trusted, 'This update file is not signed, so it can only be used on the server computer.', 403);
     return { id, info, names, get: n => files[folder + n] };
   }
   const write = (dir, z) => { const part = dir + '.part'; fs.rmSync(part, { recursive: true, force: true }); for (const n of z.names) { const t = path.join(part, ...n.split('/')); fs.mkdirSync(path.dirname(t), { recursive: true }); fs.writeFileSync(t, z.get(n)); } fs.rmSync(dir, { recursive: true, force: true }); fs.renameSync(part, dir); };
@@ -77,7 +78,7 @@ export function updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveC
   on('POST', 'updates/check', 'settings', async () => { need(config.updates?.key, 'Add the key from GitHub first.'); await look(); return state(); });
   on('POST', 'updates/install', 'settings', async ({ user, body }) => {
     need(await check(user, String(body.password ?? '')), 'Your password is not right.'); need(canUpdate(), 'This copy cannot update itself.', 403); need(!updating, 'An update is already running.', 409); await look(); need(!error, error); const w = waiting().find(x => x.what === body.what); need(w, 'This update is already installed.', 409); need(!w.later, w.later);
-    let zip; try { zip = await get((body.what === 'main' ? list.main : list.modules[body.what]).file, 15 * 60000); } catch (e) { need(false, e.message, 502); } return install(zip, user, false, body.what);
+    let zip; try { zip = await get((body.what === 'main' ? list.main : list.modules[body.what]).file, 15 * 60000); } catch (e) { need(false, e.message, 502); } return install(zip, user, !GITHUB_NEEDS_KEY, body.what);
   });
   // Once a day the server looks by itself. It never installs anything by itself.
   const timer = setInterval(() => { if (Date.now() - at > DAY) look(); }, 36e5); timer.unref(); setTimeout(look, 30000).unref();
