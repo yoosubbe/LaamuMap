@@ -6,7 +6,7 @@ const can = r => app.can(r), draws = () => can('lines') && !app.offline(), count
 /* ---------- the card of the module ---------- */
 function summary() {
   const K = kinds(); app.sheet([h('.hd', {}, h('div', {}, h('h2', {}, 'Cables'), h('p.sub', {}, K.length ? 'Tap a line to see its details' : 'There are no lines yet')), draws() && h('button.btn.sml', { type: 'button', onclick: () => drawLine() }, icon('plus', 18), 'Add a line')),
-    app.more() && K.length > 0 && h('.kn', {}, K.map(k => { const on = L.on.has(k); return h('button' + (on ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': String(on), style: `--c:${KIND[k].color}`, onclick: () => { turn(k, !on); app.lines(); summary(); } }, h('span', {}, icon(KIND[k].icon, 20)), h('b', {}, KIND[k].name), sampleOnly(k) ? h('em.smpt', {}, 'Sample') : null, h('i' + (KIND[k].dash.length ? '.ds' : ''))); }))], 'sum');
+    app.more() && K.length > 0 && h('.kn', {}, K.map(k => { const on = L.on.has(k); return h('button' + (on ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': String(on), style: `--c:${KIND[k].color}`, onclick: () => { turn(k, !on); app.lines(); summary(); } }, h('span', {}, icon(KIND[k].icon, 20)), h('b', {}, KIND[k].name, sampleOnly(k) && h('small', {}, 'Sample')), h('i' + (KIND[k].dash.length ? '.ds' : ''))); }))], 'sum');
 }
 
 /* ---------- details ---------- */
@@ -63,7 +63,7 @@ export default function start() {
   D = null; const V = view(), looks = () => can('map') || can('lines');
   L.more = l => draws() && h('.two', {}, btn('Details', 'pen', () => detailCard(l), '.soft'), btn('Move points', 'fit', () => drawLine(l), '.soft'));
   return { ...V,
-    modes: [{ id: 'cables', name: 'Cables', icon: 'cable', can: () => can('seelines') || can('lines'), offline: false, summary, enter: () => { if (!L.on.size) { for (const k of kinds()) turn(k, true); app.lines(); } } }],
+    modes: [{ id: 'cables', name: 'Lines on the map', chip: 'Cables', icon: 'cable', can: () => can('seelines') || can('lines'), offline: false, summary, enter: () => { if (!L.on.size) { for (const k of kinds()) turn(k, true); app.lines(); } } }],
     layers: () => [...V.layers(), draws() && { name: 'Add a line', icon: 'plus', go: () => drawLine() }].filter(Boolean),
     pages: [{ icon: 'list', name: 'All lines', can: looks, open: () => linesPage() }],
     settings: [{ icon: 'cable', name: 'Underground lines', text: 'All lines, samples and removed lines', can: looks, open: linesPage }],

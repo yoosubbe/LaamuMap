@@ -52,7 +52,7 @@ function topBar() {
   search = { focus: () => inp.focus(), reset: () => { if (inp.value) { inp.value = ''; go(); } drop.hidden = true; finding(false); }, hide: () => { drop.hidden = true; if (document.activeElement === inp) inp.blur(); finding(false); } };
   const enterApp = () => { wantSearch = false; signIn(); };
   put($('top'), h('.tl', {}, round('menu', 'Menu', () => side(true)), app.location && h('button.loc', { type: 'button', 'aria-label': `${app.location}. Show the whole island`, onclick: () => home() }, icon('map', 18), h('b', {}, app.location))),
-    h('.tr', {}, h('.gl', {}, round('share', 'Share this map', () => share('LaamuMaps')), me ? av('button', { type: 'button', 'aria-label': 'My settings', onclick: () => go2(() => mySettings(me, offline, passwordPage)) }) : h('button.rb.sgn', { type: 'button', 'aria-label': 'Sign in', onclick: enterApp }, icon('user', 20), h('b', {}, 'Sign in')))));
+    h('.tr', {}, h('.gl', {}, round('search', 'Search a house', () => { finding(true); inp.focus(); if (inp.readOnly) inp.click(); }, '.srb'), round('share', 'Share this map', () => share('LaamuMaps')), me ? av('button', { type: 'button', 'aria-label': 'My settings', onclick: () => go2(() => mySettings(me, offline, passwordPage)) }) : h('button.rb.sgn', { type: 'button', 'aria-label': 'Sign in', onclick: enterApp }, icon('user', 20), h('b', {}, 'Sign in')))));
   put($('dock'), h('.find1', {}, icon('search', 20), inp, clear, h('span', { id: 'locs' })), drop);
   chips();
 }
@@ -61,7 +61,7 @@ const bubble = (u, s = 52, i = 24) => { const c = catOf(u), e = h('i.bub', { sty
 function chips() {
   const at = $('chips'); if (!at) return; const chip = (kids, on, click, a = {}) => h('button.chip' + (on ? '.on' : ''), { type: 'button', onclick: click, 'aria-pressed': String(!!on), ...a }, kids);
   if (M.preview) return put(at); if (picker) return put(at, h('button.chip.md', { type: 'button', 'aria-label': 'Stop choosing', onclick: () => stopPicker() }, icon('list', 18), h('bdi', {}, picker.title), icon('x', 16)));
-  const m9 = mode !== 'view' && now(), leave = m9 && h('button.chip.md', { type: 'button', 'aria-label': `Leave ${m9.name}`, onclick: () => setMode('view') }, icon(m9.icon, 18), m9.name, icon('x', 16));
+  const m9 = mode !== 'view' && now(), leave = m9 && h('button.chip.md', { type: 'button', 'aria-label': `Leave ${m9.chip ?? m9.name}`, onclick: () => setMode('view') }, icon(m9.icon, 18), m9.chip ?? m9.name, icon('x', 16));
   if (m9?.chips) return put(at, leave, m9.chips());
   const used = new Set(M.units.map(u => u.c)), C = M.cats.filter(c => used.has(c.id));
   put(at, leave, mode === 'edit' && chip([icon('join', 18), 'Select areas'], choosing, () => choosing ? endChoose() : startChoose()), C.map(c => chip([h('i', { style: `background:${c.color}` }, icon(c.icon, 17)), c.name], filter === c.id, () => { filter = filter === c.id ? null : c.id; redraw(); chips(); })), mode === 'edit' && h('.legend', {}, h('i.dot'), 'No name yet'));
@@ -199,7 +199,7 @@ const mayset = () => ['people', 'fields', 'map', 'import', 'settings', 'history'
 let badges = []; // [element, how many]
 function side(on, quiet) {
   const s = $('side'); if (on === undefined) on = s.classList.contains('on'); if (wide() && on && s.classList.contains('on') && s.firstChild && !quiet) on = false; const rail = wide() && !on; badges = [];
-  const go = (f, pg) => async e => { const b = e?.currentTarget; if (!await mayLeave()) return; clean(); if (!wide()) side(false); await f(); markSide(); if (pg && document.body.classList.contains('paged')) b?.classList.add('on'); };
+  const go = (f, pg) => async e => { const b = e?.currentTarget; if (!await mayLeave()) return; clean(); if (!wide()) side(false); await f(); markSide(); if (pg && document.body.classList.contains('paged')) { $('side').querySelectorAll('.nv.on').forEach(x => x.classList.remove('on')); b?.classList.add('on'); } };
   const nv = (ic, t, f, { k, pg, n, red, sub } = {}) => { const em = n && h('em' + (red ? '.rd9' : ''), { hidden: true }); if (em) badges.push([em, n]); return h('button.nv' + (sub ? '.sb' : ''), { type: 'button', title: rail ? t : null, onclick: go(f, pg), 'data-k': k || null }, icon(ic, sub ? 19 : 21), h('span', {}, t), em); };
   const fold = (id, ic, t, kids, first) => { const open = folds.get(id) ?? first; if (kids.length === 1 && id === 'map') return kids; if (rail) return h('button.nv', { type: 'button', title: t, 'data-f': id, onclick: () => { folds.set(id, true); side(true); } }, icon(ic, 21), h('span', {}, t)); return h('.fd' + (open ? '.open' : ''), {}, h('button.nv', { type: 'button', 'aria-expanded': String(!!open), onclick: e => { const p = e.currentTarget.parentNode, v = !p.classList.contains('open'); p.classList.toggle('open', v); e.currentTarget.setAttribute('aria-expanded', String(v)); folds.set(id, v); } }, icon(ic, 21), h('span', {}, h('b', {}, t)), icon('chev', 17)), h('.kids', {}, kids)); };
   const mk = m => nv(m.icon, m.name, () => setMode(m.id), { k: m.id, sub: true }), own = OWN.filter(m => m.can()), alone = own.length < 2, first = !me || !mods.some(m => modesOf(m).length);

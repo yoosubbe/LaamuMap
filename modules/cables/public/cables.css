@@ -1,5 +1,5 @@
 /* the card of the module: one button for each kind of line */
 .kn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kn button{display:flex;align-items:center;gap:9px;min-height:48px;padding:0 13px;border-radius:16px;background:var(--card2);box-shadow:0 0 0 1px var(--line);color:var(--mt);opacity:.75}.kn .on{opacity:1;color:var(--tx);box-shadow:0 0 0 1px var(--line2),0 3px 9px -4px rgba(23,40,54,.3)}.kn span{color:var(--c);display:flex}.kn b{flex:1;font-size:14.5px;font-weight:650}.kn i{width:20px;height:4px;border-radius:2px;background:var(--c);flex:none}.kn i.ds{background:repeating-linear-gradient(90deg,var(--c) 0 8px,transparent 8px 12px)}.kn button:not(.on) i{background:var(--line2)}
-.kn .smpt{margin:0}
+.kn small{display:block;font-size:12px;font-weight:700;color:#5e3d00}
 /* choosing the kind of a new line */
 .kd{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px}.kd button{display:grid;justify-items:center;gap:2px;padding:8px 0 6px;border-radius:14px;background:var(--card2);box-shadow:0 0 0 1px var(--line);color:var(--c)}.kd small{font-size:12px;font-weight:650;color:var(--tx)}.kd .on{background:var(--c);color:#fff}.kd .on small{color:#fff}
