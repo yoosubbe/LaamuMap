@@ -447,7 +447,8 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- Whether an update from GitHub also needs the signature is one line in `updates.js`: `GITHUB_NEEDS_KEY`. See the pull request of 2.0.0 for what the owner chose.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.0.1 is in it.
+- The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
 ---
@@ -493,7 +494,8 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 1. More locations, such as Gan. The database has a table `locations` with Fonadhoo in it; adding one is not built yet.
 2. **Read the number from the meter photo.** The person always confirms or edits. An unsure number leaves the box empty. Sample: `design/approved-samples/photo-reading-sample.jpg`. Plan in the notes, item 11 after 1.7.1.
 3. The monthly fee for each Sub, if he says yes.
-4. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
+4. **Businesses in a house.** A house keeps its own name and can hold several businesses, each with a name in English and Dhivehi, a type (shop, café, restaurant, other), hours, phone, its own meter if it has one, and "Show to the public". Small signs on the map, a list "In this house" on the house card, found by name and by type, also under the filter "Shop or business". The public never sees the house's owner, details or meters, or a business that is not public. Sample, shown but not yet approved: `design/samples/businesses-*.jpg`.
+5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
 ---
 
