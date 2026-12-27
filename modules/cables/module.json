@@ -1,0 +1,39 @@
+{
+  "id": "cables",
+  "name": "Cables",
+  "icon": "cable",
+  "about": "Underground lines: electricity, fiber, water and sewerage",
+  "version": "1.0.0",
+  "kit": "1.0.0",
+  "needs": "2.0.0",
+  "see": "seelines",
+  "rights": [
+    {
+      "key": "seelines",
+      "name": "See underground lines",
+      "text": "All lines and their details"
+    },
+    {
+      "key": "lines",
+      "name": "Draw underground lines",
+      "text": "Add, change and remove lines",
+      "needs": [
+        "seelines"
+      ]
+    }
+  ],
+  "also": [
+    "map",
+    "settings"
+  ],
+  "addresses": [
+    "lines",
+    "samples"
+  ],
+  "open": [
+    "view.js"
+  ],
+  "offline": [
+    "seelines"
+  ]
+}

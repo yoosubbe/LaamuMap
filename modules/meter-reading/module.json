@@ -1,0 +1,79 @@
+{
+  "id": "meter-reading",
+  "name": "Meter reading",
+  "icon": "bolt",
+  "about": "Meters, monthly readings, checking and reading lists",
+  "version": "1.0.0",
+  "kit": "1.0.0",
+  "needs": "2.0.0",
+  "see": "meters",
+  "rights": [
+    {
+      "key": "meters",
+      "name": "See meters and readings",
+      "text": "Numbers, months and photos"
+    },
+    {
+      "key": "addmeters",
+      "name": "Add and change meters",
+      "text": "The meters of every house",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "read",
+      "name": "Enter readings",
+      "text": "Photo and number, every month",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "check",
+      "name": "Check readings",
+      "text": "Approve, correct and Excel",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "assign",
+      "name": "Give out reading lists",
+      "text": "Who reads which houses",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "prelist",
+      "name": "Add houses from a list",
+      "text": "New houses and meters from the printed list",
+      "needs": [
+        "details"
+      ]
+    }
+  ],
+  "also": [
+    "settings",
+    "fields"
+  ],
+  "addresses": [
+    "month",
+    "readings",
+    "meters",
+    "checks",
+    "lists",
+    "prelist",
+    "houses",
+    "metered",
+    "readingcolors",
+    "address/(p\\d+)/meters"
+  ],
+  "offline": [
+    "read"
+  ],
+  "folders": [
+    "photos"
+  ]
+}

@@ -1,6 +1,9 @@
 import pg from 'pg';
 import fs from 'node:fs';
 const here = f => new URL(f, import.meta.url);
+// How many rows every table has. After an update nothing may be missing.
+export const countAll = async q => { const o = {}; for (const { n } of await q("SELECT c.relname n FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='public' AND c.relkind='r' ORDER BY 1")) o[n] = (await q(`SELECT count(*)::int c FROM "${n.replaceAll('"', '""')}"`))[0].c; return o; };
+export const nothingLost = (before, after) => { for (const n in before) if (!(after[n] >= before[n])) throw Error(`The update would lose data (${n}: ${before[n]} rows before, ${after[n] ?? 0} after), so it was stopped.`); };
 export async function open(opts) {
   const pool = new pg.Pool({ ...opts, max: 8 });
   pool.on('error', e => console.error('Database connection:', e.message));
@@ -15,7 +18,11 @@ export async function open(opts) {
       return r;
     } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
   };
-  if (!(await q("SELECT 1 FROM migrations WHERE name='001'")).length) {
+  const had = new Set((await q('SELECT name FROM migrations')).map(x => x.name));
+  // 2.0.0 was tested coming from 1.9.0. An older map has to go to 1.9.0 first.
+  if (had.has('001') && !had.has('008')) { await pool.end(); throw Error('This map is older than 1.9.0. Install update 1.9.0 first, then this one. Nothing was changed.'); }
+  const before = had.has('001') && !had.has('009') ? await countAll(q) : null;
+  if (!had.has('001')) {
     await tx(async t => {
       await t(fs.readFileSync(here('001.sql'), 'utf8'));
       const m = JSON.parse(fs.readFileSync(here('map.json'), 'utf8'));
@@ -69,6 +76,12 @@ export async function open(opts) {
   if (!(await q("SELECT 1 FROM migrations WHERE name='007'")).length) await tx(async t => { await t(fs.readFileSync(here('007.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('007')"); });
   // 008: pre-reading lists, houses without a place, named lists, four decimals.
   if (!(await q("SELECT 1 FROM migrations WHERE name='008'")).length) await tx(async t => { await t(fs.readFileSync(here('008.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('008')"); });
+  // 009: locations, rights of modules.
+  if (!had.has('009')) await tx(async t => {
+    const was = await t('SELECT id,rights FROM users'); await t(fs.readFileSync(here('009.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('009')");
+    const now = new Map((await t('SELECT id,rights FROM users')).map(u => [u.id, u.rights])); for (const u of was) if (!u.rights.every(r => now.get(u.id)?.includes(r))) throw Error('The update would take away rights, so it was stopped.');
+    if (before) nothingLost(before, await countAll(t));
+  });
   return { q, tx, end: () => pool.end() };
 }
 

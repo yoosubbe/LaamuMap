@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-const HOURS = 24, KEEP = ['photos', 'houses', 'maps', 'requests'], sha = t => crypto.createHash('sha256').update(t).digest('hex');
+const HOURS = 24, KEEP = ['photos', 'houses', 'maps', 'requests', 'modules'], sha = t => crypto.createHash('sha256').update(t).digest('hex');
 // Everything in one stream, in the plain tar format every Linux can open.
 async function* tar(items) {
   const head = (n, size, type) => { const b = Buffer.alloc(512), oct = (v, at, len) => b.write(v.toString(8).padStart(len - 1, '0'), at, 'ascii'); b.write(n, 0, 100, 'utf8'); oct(0o644, 100, 8); oct(0, 108, 8); oct(0, 116, 8); oct(size, 124, 12); oct(Math.floor(Date.now() / 1000), 136, 12); b.write('        ', 148); b.write(type, 156); b.write('ustar\0' + '00', 257); let s = 0; for (const x of b) s += x; b.write(s.toString(8).padStart(6, '0') + '\0 ', 148); return b; };

@@ -5,10 +5,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { readSize, match } from './mapscan.js';
 import { saveMap } from './db.js';
-import { previewLines, saveLines, restoreLines, keepSnapshot } from './lines.js';
 const title = a => a.name_en || a.name_dv || (a.plot_number ? `Plot ${a.plot_number}` : 'Unnamed plot');
 
-export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
+export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host }) {
+  // Lines in the drawing belong to a module. Without it they are left out, and nothing else changes.
+  const lines = async (what, d) => (await host.ask('drawing', what, d))[0] ?? null;
   let job = null;
   const dir = path.join(dataDir, 'maps'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const old = async () => q(`SELECT a.id,a.name_en,a.name_dv,a.block,a.plot_number,s.points FROM plot_shapes s JOIN addresses a ON a.id=s.address_id JOIN map_versions v ON v.id=s.map_version_id WHERE v.is_current`);
@@ -29,8 +30,7 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
       try {
         const r = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : { error: 'The drawing could not be read. Save it again from Illustrator as SVG.' };
         if (r.error) throw Error(/parsing|root node/i.test(r.error) ? 'This drawing is damaged or empty. Save it again from Illustrator as SVG.' : r.error);
-        const net = r.net?.kinds.length ? await previewLines(q, r.net) : null, only = r.plots.length < 20 && net?.kinds.some(k => k.total); me.net = net; me.old = net?.old;
-        if (net) { const { m: _, old: __, ...x } = net; me.netInfo = x; } if (r.net && !net) me.groups = r.net.groups;
+        const net = r.net?.kinds.length ? await lines('preview', { q, net: r.net }) : null, only = r.plots.length < 20 && net?.info.kinds.some(k => k.total); me.netInfo = net?.info; me.netView = net?.view; if (r.net && !net) me.groups = r.net.groups;
         if (only) { Object.assign(me, { r, only: true, state: 'ready', summary: { only: true, net: me.netInfo } }); fs.rmSync(file, { force: true }); fs.rmSync(out, { force: true }); return; }
         if (r.plots.length < 20) throw Error('Only a few closed plots were found, and no underground lines. Check that the plot lines are visible, or that the layers are named Electricity, Fiber, Water and Sewerage.');
         const O = await old(), m = match(O, r.plots), by = new Map(O.map(o => [o.id, o]));
@@ -44,7 +44,7 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
     return { id };
   }, 95e6);
   on('GET', 'mapfile', 'map', async () => job ? { id: job.id, state: job.state, progress: job.progress, name: job.name, error: job.error, summary: job.summary } : { state: 'none' });
-  on('GET', 'mapfile/shapes', 'map', async () => { need(job?.state === 'ready', 'There is no new map to look at.', 404); const net = job.net ? { net: { fresh: job.r.net.lines.map((l, i) => ({ id: 'l' + i, k: l.k, n: l.n, p: l.p, how: job.net.m.lines[i].how })), old: job.old.filter(o => !o.removed).map(o => ({ id: o.id, k: o.k, n: o.n, p: o.p, gone: job.net.m.gone.includes(o.id) })) } } : {};
+  on('GET', 'mapfile/shapes', 'map', async () => { need(job?.state === 'ready', 'There is no new map to look at.', 404); const net = job.netView ? { net: job.netView } : {};
     if (job.only) return { only: true, ...net };
     return { ...net, background: { ...job.r.background, texts: job.r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: 'n' + p }) })) }, shapes: job.r.plots.map((o, i) => ({ id: 'n' + i, p: o.points, f: o.fill, en: o.en, dv: o.dv, h: true, mark: !job.m.byNew.has(i) ? 'new' : job.m.unsure.has(i) ? 'unsure' : '' })) }; });
   on('POST', 'mapfile/discard', 'map', async () => { need(job?.state !== 'working', 'Wait until the map is read.', 409); job = null; return {}; });
@@ -52,19 +52,19 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
     need(job?.state === 'ready' && job.id === body.id, 'Upload the map again.', 409); const { r, m, name } = job; job.state = 'saving';
     try {
       await tx(async t => {
-        await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); await keepSnapshot(t);
+        await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); await lines('keep', { t });
         // Only lines in the file: the houses stay, and this still becomes a version of its own.
         if (job.only) {
           const [v] = await t('INSERT INTO map_versions(file_name,width,height,background,is_current,uploaded_by) SELECT $1,width,height,background,false,$2 FROM map_versions WHERE is_current RETURNING id', [name, user.id]);
           await t('INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT $1,address_id,points,fill FROM plot_shapes WHERE map_version_id=(SELECT id FROM map_versions WHERE is_current)', [v.id]);
-          await t('UPDATE map_versions SET is_current=false WHERE is_current'); await t('UPDATE map_versions SET is_current=true WHERE id=$1', [v.id]); await saveLines(t, r.net, user); await log(t, user, 'New underground lines published', name); return;
+          await t('UPDATE map_versions SET is_current=false WHERE is_current'); await t('UPDATE map_versions SET is_current=true WHERE id=$1', [v.id]); await lines('save', { t, net: r.net, user }); await log(t, user, 'New underground lines published', name); return;
         }
         const [{ n }] = await t("SELECT coalesce(max(substr(id,2)::int),0) n FROM addresses"); let next = Number(n);
         const S = r.plots.map((o, i) => ({ ...o, id: m.byNew.get(i) ?? 'p' + String(++next).padStart(4, '0'), fresh: !m.byNew.has(i) })), N = S.filter(s => s.fresh), K = S.filter(s => !s.fresh && (s.en || s.dv));
         await t('INSERT INTO addresses(id,name_en,name_dv,is_address) SELECT * FROM unnest($1::text[],$2::text[],$3::text[],$4::bool[])', [N.map(s => s.id), N.map(s => s.en), N.map(s => s.dv), N.map(s => !!(s.en || s.dv) || (!s.ring && s.area < 4500))]);
         await t(`UPDATE addresses a SET name_en=${body.names ? 'coalesce(x.en,a.name_en)' : 'coalesce(a.name_en,x.en)'},name_dv=${body.names ? 'coalesce(x.dv,a.name_dv)' : 'coalesce(a.name_dv,x.dv)'} FROM unnest($1::text[],$2::text[],$3::text[]) AS x(id,en,dv) WHERE a.id=x.id`, [K.map(s => s.id), K.map(s => s.en), K.map(s => s.dv)]);
         await saveMap(t, name, r.size, { ...r.background, texts: r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: S[p].id }) })) }, S, user.id);
-        if (r.net?.kinds.length) await saveLines(t, r.net, user);
+        if (r.net?.kinds.length) await lines('save', { t, net: r.net, user });
         await log(t, user, 'New map published', name);
       });
       job = null; changed(); return {};
@@ -72,12 +72,12 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
   });
   on('GET', 'mapversions', 'map', async () => ({
     versions: await q('SELECT v.id,v.file_name name,v.created_at at,v.is_current current,u.username by FROM map_versions v LEFT JOIN users u ON u.id=v.uploaded_by ORDER BY v.id DESC'),
-    orphans: (await q(`SELECT a.* FROM addresses a WHERE (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL OR EXISTS(SELECT 1 FROM address_details WHERE address_id=a.id) OR EXISTS(SELECT 1 FROM meters WHERE address_id=a.id AND active))
+    orphans: (await q(`SELECT a.* FROM addresses a WHERE (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL OR EXISTS(SELECT 1 FROM address_details WHERE address_id=a.id) OR ${host.holds('a')})
       AND NOT EXISTS(SELECT 1 FROM plot_shapes s JOIN map_versions v ON v.id=s.map_version_id JOIN addresses b ON b.id=s.address_id WHERE v.is_current AND (b.id=a.id OR b.place_id=a.id)) ORDER BY a.name_en`)).map(title) }));
   on('POST', 'mapversions/(\\d+)/use', 'map', ({ user, m }) => tx(async t => {
     await t('LOCK TABLE map_versions IN EXCLUSIVE MODE');
-    const [v] = await t('SELECT file_name,net FROM map_versions WHERE id=$1', [m[1]]); need(v, 'Not found.', 404);
-    await keepSnapshot(t); await t('UPDATE map_versions SET is_current=false WHERE is_current'); await restoreLines(t, v.net); await t('UPDATE map_versions SET is_current=true WHERE id=$1', [m[1]]);
+    const [v] = await t('SELECT file_name FROM map_versions WHERE id=$1', [m[1]]); need(v, 'Not found.', 404);
+    await lines('keep', { t }); await t('UPDATE map_versions SET is_current=false WHERE is_current'); await lines('restore', { t, version: Number(m[1]) }); await t('UPDATE map_versions SET is_current=true WHERE id=$1', [m[1]]);
     await log(t, user, 'Map version changed', v.file_name); job = null; return {};
   }).then(r => { changed(); return r; }));
 }

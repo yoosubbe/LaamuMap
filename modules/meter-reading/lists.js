@@ -1,13 +1,9 @@
 // Which reader takes which meters in a month, from an Excel sheet.
-import { readSheet } from 'read-excel-file/node';
-import { can } from './rights.js';
-import { workbook } from './xlsx.js';
+import { readSheet, can, workbook, norm, far } from './kit.js';
 import { monthOf } from './readings.js';
-const norm = s => (s ?? '').normalize('NFC').toLowerCase().replace(/[\s'’"().,_/-]+/g, '');
-const far = (a, b) => { if (Math.abs(a.length - b.length) > 2) return 9; let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; };
 export function listRoutes({ on, need, str, q, tx, log }) {
   const month = v => { v = String(v || monthOf()); need(/^20\d\d-(0[1-9]|1[0-2])$/.test(v), 'Choose a month.'); return v + '-01'; };
-  const readers = () => q("SELECT id::int,username FROM users WHERE active AND 'read'=ANY(rights) ORDER BY lower(username)");
+  const readers = () => q("SELECT id::int,username FROM users WHERE may(id,'read') ORDER BY lower(username)");
   // Lists that came from paper keep their name when houses are added or taken out.
   const names = (t, M, U, own) => t("SELECT user_id::int u,meter_id::int m,name,taken_from f,pos FROM reading_lists WHERE month=$1 AND user_id=ANY($2) AND own=$3 AND name<>''", [M, U, own]);
   const rename = (t, M, W, own) => W.length && t('UPDATE reading_lists l SET name=x.n,taken_from=x.f,pos=x.p FROM unnest($2::bigint[],$3::bigint[],$4::text[],$5::text[],$6::int[]) x(u,m,n,f,p) WHERE l.month=$1 AND l.user_id=x.u AND l.meter_id=x.m AND l.own=$7', [M, W.map(x => x.u), W.map(x => x.m), W.map(x => x.name), W.map(x => x.f), W.map(x => x.pos), own]);
@@ -44,7 +40,7 @@ export function listRoutes({ on, need, str, q, tx, log }) {
     for (const r of rows) { const u = Number(r.user), m = Number(r.meter); need(Number.isSafeInteger(u) && Number.isSafeInteger(m), 'Bad request.'); need(!L.has(m) || L.get(m) === u, 'One meter is given to two people. Check the lists again.'); L.set(m, u); }
     need(L.size, 'There is nothing to save.'); const U = [...new Set(L.values())];
     if (!boss) { need(can(user, 'read'), 'Your account does not have the right to do this.', 403); need(U.length === 1 && U[0] === Number(user.id), 'You can only make your own list.', 403); }
-    need((await t("SELECT 1 FROM users WHERE id=ANY($1) AND active AND 'read'=ANY(rights)", [U])).length === U.length, 'One of these people cannot enter readings. Check their rights first.');
+    need((await t("SELECT 1 FROM users WHERE id=ANY($1) AND may(id,'read')", [U])).length === U.length, 'One of these people cannot enter readings. Check their rights first.');
     need((await t('SELECT 1 FROM meters WHERE id=ANY($1) AND active', [[...L.keys()]])).length === L.size, 'One of these meters is no longer in use. Upload the file again.', 409);
     const was = await names(t, M, U, !boss); await t('DELETE FROM reading_lists WHERE month=$1 AND user_id=ANY($2) AND own=$3', [M, U, !boss]); if (boss) await t('DELETE FROM reading_lists WHERE month=$1 AND meter_id=ANY($2) AND NOT own', [M, [...L.keys()]]);
     await t('INSERT INTO reading_lists(month,user_id,meter_id,given_by,own) SELECT $1,u,m,$4,$5 FROM unnest($2::bigint[],$3::bigint[]) x(u,m)', [M, [...L.values()], [...L.keys()], user.id, !boss]); await rename(t, M, was, !boss);
@@ -53,7 +49,7 @@ export function listRoutes({ on, need, str, q, tx, log }) {
   on('GET', 'lists', 'assign', async ({ url }) => {
     const M = month(url.searchParams.get('m'));
     const people = await q(`SELECT u.id::int,u.username,g.username by,count(l.meter_id)::int meters,count(DISTINCT m.address_id)::int houses,count(c.meter_id)::int done FROM users u LEFT JOIN reading_lists l ON l.user_id=u.id AND l.month=$1 AND NOT l.own LEFT JOIN meters m ON m.id=l.meter_id LEFT JOIN users g ON g.id=l.given_by
-      LEFT JOIN (SELECT DISTINCT meter_id FROM counted WHERE month=$1) c ON c.meter_id=l.meter_id WHERE u.active AND 'read'=ANY(u.rights) GROUP BY u.id,u.username,g.username ORDER BY lower(u.username)`, [M]);
+      LEFT JOIN (SELECT DISTINCT meter_id FROM counted WHERE month=$1) c ON c.meter_id=l.meter_id WHERE may(u.id,'read') GROUP BY u.id,u.username,g.username ORDER BY lower(u.username)`, [M]);
     const merged = []; for (const p of people) { const o = merged.find(x => x.id === p.id); if (o) { o.meters += p.meters; o.houses += p.houses; o.done += p.done; } else merged.push(p); }
     const [{ free }] = await q('SELECT count(DISTINCT address_id)::int free FROM meters m WHERE active AND NOT EXISTS(SELECT 1 FROM reading_lists l WHERE l.meter_id=m.id AND l.month=$1 AND NOT l.own)', [M]);
     const own = new Map((await q('SELECT l.user_id::int u,count(DISTINCT m.address_id)::int n FROM reading_lists l JOIN meters m ON m.id=l.meter_id WHERE l.own AND l.month=$1 GROUP BY 1', [M])).map(x => [x.u, x.n])); for (const p of merged) p.own = own.get(p.id) ?? 0;
@@ -67,7 +63,7 @@ export function listRoutes({ on, need, str, q, tx, log }) {
   }));
   on('POST', 'lists/copy', 'assign', ({ user, body }) => tx(async t => {
     const to = month(body.month), from = month(body.from); need(to !== from, 'Choose another month.');
-    const r = await t(`INSERT INTO reading_lists(month,user_id,meter_id,given_by,name,pos) SELECT $1,l.user_id,l.meter_id,$3,l.name,l.pos FROM reading_lists l JOIN meters m ON m.id=l.meter_id AND m.active JOIN users u ON u.id=l.user_id AND u.active AND 'read'=ANY(u.rights) WHERE l.month=$2 AND NOT l.own AND NOT EXISTS(SELECT 1 FROM reading_lists x WHERE x.month=$1 AND x.meter_id=l.meter_id AND NOT x.own) ON CONFLICT DO NOTHING RETURNING 1`, [to, from, user.id]);
+    const r = await t(`INSERT INTO reading_lists(month,user_id,meter_id,given_by,name,pos) SELECT $1,l.user_id,l.meter_id,$3,l.name,l.pos FROM reading_lists l JOIN meters m ON m.id=l.meter_id AND m.active JOIN users u ON u.id=l.user_id AND may(u.id,'read') WHERE l.month=$2 AND NOT l.own AND NOT EXISTS(SELECT 1 FROM reading_lists x WHERE x.month=$1 AND x.meter_id=l.meter_id AND NOT x.own) ON CONFLICT DO NOTHING RETURNING 1`, [to, from, user.id]);
     need(r.length, `There is nothing to copy from ${from.slice(0, 7)}.`); await log(t, user, 'Reading lists copied', `${from.slice(0, 7)} to ${to.slice(0, 7)}`); return { copied: r.length };
   }));
   // The reader's own list, chosen on the map.

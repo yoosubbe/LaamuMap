@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { can } from './rights.js';
-import { bareJpeg } from './readings.js';
+import { bareJpeg } from './jpeg.js';
 export function photoRoutes({ on, need, str, q, tx, log, dataDir }) {
   const dir = path.join(dataDir, 'houses'); fs.mkdirSync(dir, { recursive: true });
   const who = 'a.name_en en,a.name_dv dv,a.plot_number n', side = s => s === 1 ? 'Front' : 'Street';

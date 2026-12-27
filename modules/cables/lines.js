@@ -1,6 +1,5 @@
 // Underground lines: drawn in the app or taken from the drawing. Their details live here, never in the drawing.
 import fs from 'node:fs';
-import { okPlace } from './public/geo.js';
 export const KINDS = ['electricity', 'fiber', 'water', 'sewerage'];
 const NAMES = { electricity: 'Electricity', fiber: 'Fiber', water: 'Water', sewerage: 'Sewerage' };
 const SAMPLES = JSON.parse(fs.readFileSync(new URL('samples.json', import.meta.url), 'utf8'));
@@ -28,7 +27,8 @@ const COLS = `id,kind k,name n,points p,depth::float d,size s,material m,year y,
 export const allLines = q => q(`SELECT ${COLS},removed FROM net_lines ORDER BY id`);
 export async function previewLines(q, net) {
   const kinds = net.kinds, old = (await allLines(q)).filter(o => kinds.includes(o.k)), m = pair(old, net.lines), by = new Map(old.map(o => [o.id, o])), has = o => o && ['d', 's', 'm', 'y', 'c', 't'].some(k => o[k] != null && o[k] !== '');
-  return { m, kinds: kinds.map(k => { const c = { kind: k, total: 0, same: 0, changed: 0, split: 0, new: 0, gone: [], length: 0 }; net.lines.forEach((l, i) => { if (l.k !== k) return; c.total++; c[m.lines[i].how]++; c.length += len(l.p); }); for (const id of m.gone) if (by.get(id).k === k) c.gone.push({ name: by.get(id).n || `Line ${id}`, details: has(by.get(id)) }); return c; }), old, skipped: net.skipped };
+  const info = { kinds: kinds.map(k => { const c = { kind: k, total: 0, same: 0, changed: 0, split: 0, new: 0, gone: [], length: 0 }; net.lines.forEach((l, i) => { if (l.k !== k) return; c.total++; c[m.lines[i].how]++; c.length += len(l.p); }); for (const id of m.gone) if (by.get(id).k === k) c.gone.push({ name: by.get(id).n || `Line ${id}`, details: has(by.get(id)) }); return c; }), skipped: net.skipped };
+  return { info, view: { fresh: net.lines.map((l, i) => ({ id: 'l' + i, k: l.k, n: l.n, p: l.p, how: m.lines[i].how })), old: old.filter(o => !o.removed).map(o => ({ id: o.id, k: o.k, n: o.n, p: o.p, gone: m.gone.includes(o.id) })) } };
 }
 const snap = t => t("SELECT coalesce(json_agg(json_build_object('id',id,'n',name,'p',points,'s',source,'r',removed)),'[]') j FROM net_lines").then(r => r[0].j);
 export const keepSnapshot = async t => t('UPDATE map_versions SET net=$1 WHERE is_current', [JSON.stringify(await snap(t))]);
@@ -47,9 +47,10 @@ export async function restoreLines(t, net) {
   await t("UPDATE net_lines SET removed=true WHERE source='svg' AND NOT id=ANY($1)", [ids]);
 }
 // What a person may get. The public only gets the layers that are switched on, and never a sample.
+// Someone who signed in without the right to see lines gets the same as the public.
 export async function linesFor(q, setting, user) {
   const L = await q(`SELECT ${COLS} FROM net_lines WHERE NOT removed ORDER BY id`);
-  if (!user) { const S = await setting('public_lines') ?? {}; return { lines: L.filter(l => S[l.k] === true).map(l => S.details === true ? { id: l.id, k: l.k, n: l.n, p: l.p, d: l.d, s: l.s, m: l.m, y: l.y, c: l.c } : { id: l.id, k: l.k, p: l.p }) }; }
+  if (!user?.rights.includes('seelines')) { const S = await setting('public_lines') ?? {}; return { lines: L.filter(l => S[l.k] === true).map(l => S.details === true ? { id: l.id, k: l.k, n: l.n, p: l.p, d: l.d, s: l.s, m: l.m, y: l.y, c: l.c } : { id: l.id, k: l.k, p: l.p }) }; }
   const real = new Set(L.map(l => l.k)); return { lines: L.map(({ source, ...l }) => l), samples: (await setting('samples')) === true ? SAMPLES.filter(s => !real.has(s.k)).map((s, i) => ({ ...s, id: 's' + i, sample: 1 })) : [] };
 }
 export function lineRoutes({ on, need, str, q, tx, log, changed, setting }) {
@@ -72,12 +73,5 @@ export function lineRoutes({ on, need, str, q, tx, log, changed, setting }) {
     await t('UPDATE net_lines SET points=$2,name=$3,depth=$4,size=$5,material=$6,year=$7,condition=$8,note=$9,updated_at=now(),updated_by=$10 WHERE id=$1', [o.id, ...Object.values(v), user.id]); if (Object.keys(after).length) await log(t, user, 'Underground line changed', show({ ...o, name: v.name }), before, after); return {};
   })));
   on('GET', 'lines/removed', ['lines', 'map'], () => q(`SELECT ${COLS},updated_at at FROM net_lines WHERE removed ORDER BY updated_at DESC LIMIT 200`));
-  // Where the drawing lies on the world, and how long one unit of it is.
-  on('PUT', 'place', 'map', ({ user, body }) => done(tx(async t => {
-    if (body.back) { const [b] = await t("SELECT value FROM settings WHERE key='place_before'"); need(okPlace(b?.value), 'There is no earlier position.'); body.place = b.value; body.how = 'back'; }
-    const p = body.place; need(p === null || okPlace(p), 'This position is not complete. Move the map again.');
-    const v = p && { a: p.a, b: p.b, tx: p.tx, ty: p.ty }; await t("UPDATE settings SET value=(SELECT value FROM settings WHERE key='place') WHERE key='place_before'"); await t("UPDATE settings SET value=$1 WHERE key='place'", [JSON.stringify(v)]); await log(t, user, !v ? 'Map location removed' : body.how === 'gps' ? 'Map location set with GPS' : body.how === 'back' ? 'Earlier map location put back' : 'Map matched with Google Maps', null); return {};
-  })));
-  on('PUT', 'unit', 'map', ({ user, body }) => done(tx(async t => { const u = body.unit === null ? null : Number(body.unit); need(u === null || u > .001 && u < 1000, 'Write the distance in metres.'); await t("UPDATE settings SET value=$1 WHERE key='unit'", [JSON.stringify(u)]); await log(t, user, 'Map scale changed', null); return {}; })));
   on('PUT', 'samples', ['map', 'lines'], ({ user, body }) => done(tx(async t => { await t("UPDATE settings SET value=$1 WHERE key='samples'", [JSON.stringify(!!body.on)]); await log(t, user, body.on ? 'Sample lines shown' : 'Sample lines removed', null); return {}; })));
 }

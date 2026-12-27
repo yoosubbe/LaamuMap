@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { can } from './rights.js';
-import { bareJpeg } from './readings.js';
+import { bareJpeg } from './jpeg.js';
 import { real } from './public/corner.js';
 export const fixFor = async (setting, user) => { const s = await setting('corrections'); return s?.on === true && (!!user || s.public === true); };
 const DAY = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10), WHY = ['Road work', 'Water on the road', 'Event', 'Other'];
@@ -14,7 +14,7 @@ const gapTo = (P, x, y) => { let d = 1e9, inside = false; for (let i = 0, j = P.
 export async function shopOf(q, user, a) {
   const [s] = await q('SELECT s.public,s.phone,s.week,s.friday,s.note,c.icon FROM shops s JOIN addresses a ON a.id=s.address_id JOIN categories c ON c.id=a.category_id WHERE s.address_id=$1', [a]); if (!s || !SHOP.includes(s.icon) || !s.public && !can(user, 'edit')) return undefined; delete s.icon; return s;
 }
-export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm }) {
+export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host }) {
   const dir = path.join(dataDir, 'requests'); fs.mkdirSync(dir, { recursive: true });
   const sent = new Map(), slow = ip => { const now = Date.now(); if (sent.size > 20000) sent.clear(); const L = (sent.get(ip) ?? []).filter(t => now - t < 36e5); need(L.length < 30, 'You sent many requests. Try again in an hour.', 429); L.push(now); sent.set(ip, L); };
   const keys = new Map(); // lets the sender add photos for some minutes
@@ -52,9 +52,10 @@ export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, d
 
   // Two houses change places. The land keeps its plot number, everything about the house goes along.
   async function swap(t, user, A, B) {
+    host.whole();
     const L = await t('SELECT * FROM addresses WHERE id=ANY($1) ORDER BY id FOR UPDATE', [[A, B]]), a = L.find(x => x.id === A), b = L.find(x => x.id === B); need(a && b && !a.place_id && !b.place_id && !a.is_place && !b.is_place, 'One of these plots now belongs to a joined place. Refuse this request.', 409);
     const put = (id, o) => t('UPDATE addresses SET name_en=$2,name_dv=$3,category_id=$4,is_address=$5,unverified=false,door_x=NULL,door_y=NULL,updated_at=now() WHERE id=$1', [id, o.name_en, o.name_dv, o.category_id, o.is_address]); await put(A, b); await put(B, { ...a, is_address: true });
-    await t('UPDATE meters SET address_id=CASE address_id WHEN $1 THEN $2 ELSE $1 END WHERE address_id IN ($1,$2)', [A, B]);
+    await host.tell(t, 'house.swapped', { a: A, b: B, user });
     for (const [tab, cols] of [['address_details', 'field_id,value'], ['shops', 'public,phone,week,friday,note']]) { const R = await t(`DELETE FROM ${tab} WHERE address_id IN ($1,$2) RETURNING *`, [A, B]), C = cols.split(','); for (const r of R) await t(`INSERT INTO ${tab}(address_id,${cols}) VALUES($1,${C.map((_, i) => '$' + (i + 2)).join(',')})`, [r.address_id === A ? B : A, ...C.map(c => r[c])]); }
     const live = (await t("SELECT id FROM house_photos WHERE address_id IN ($1,$2) AND status='live'", [A, B])).map(r => r.id); await t("UPDATE house_photos SET status='old' WHERE id=ANY($1)", [live]); await t('UPDATE house_photos SET address_id=CASE address_id WHEN $1 THEN $2 ELSE $1 END WHERE address_id IN ($1,$2)', [A, B]); await t("UPDATE house_photos SET status='live' WHERE id=ANY($1)", [live]);
     await log(t, user, b.name_en || b.name_dv ? 'Two houses changed places' : 'House moved to another plot', named(a), { plot: A }, { plot: B, ...(b.name_en || b.name_dv ? { 'changed with': named(b) } : {}) });

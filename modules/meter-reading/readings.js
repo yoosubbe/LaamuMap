@@ -1,20 +1,13 @@
 // Monthly meter readings: saving, checking, history and the Excel file.
 import fs from 'node:fs';
 import path from 'node:path';
-import { workbook } from './xlsx.js';
 import { between } from './public/bill.js';
-import { okPlace, toLl, distance } from './public/geo.js';
+import { workbook, bareJpeg, okPlace, toLl, distance, location } from './kit.js';
 const ZONE = 5 * 3600e3; // Maldives time
 export const monthOf = (d = new Date()) => new Date(d.getTime() + ZONE).toISOString().slice(0, 7);
 const parse = v => { v = String(v ?? '').trim().replace(',', '.'); return /^\d{1,11}(\.\d{1,4})?$/.test(v) ? v : null; };
 const names = 'a.name_en en,a.name_dv dv,a.plot_number n';
 
-// Photos from phones hold the place and the phone's name. Only the picture itself is kept.
-export function bareJpeg(b) {
-  if (!(b.length > 500 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff)) return null; const out = [b.subarray(0, 2)]; let i = 2;
-  while (i + 4 <= b.length && b[i] === 0xff) { const k = b[i + 1]; if (k === 0xff) { i++; continue; } if (k === 0xda) { out.push(b.subarray(i)); return Buffer.concat(out); } const n = b.readUInt16BE(i + 2); if (n < 2 || i + 2 + n > b.length) return null; if (!(k >= 0xe1 && k <= 0xef && k !== 0xee) && k !== 0xfe) out.push(b.subarray(i, i + 2 + n)); i += 2 + n; }
-  return null;
-}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Readings of one meter, newest first, with everything the history needs.
 export const historySql = lim => `SELECT coalesce(json_agg(json_build_object('id',x.id,'m',to_char(x.month,'YYYY-MM'),'v',x.value::float,'at',x.taken_at,'by',x.by,'s',x.status,'late',x.late,'why',x.reason,'lat',x.lat,'lng',x.lng,'nl',x.no_location_reason,'photo',x.photo_file IS NOT NULL,'cb',x.cb,'f',x.flags) ORDER BY x.month DESC,x.taken_at DESC),'[]')
@@ -112,7 +105,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
     await t('SELECT pg_advisory_xact_lock($1)', [r.meter_id]);
     const who = `${r.name_en || r.name_dv || 'Plot'}, ${r.meter_number}`;
     // Nobody approves what they added themselves, unless nobody else can.
-    if (r.late && r.status === 'check' && r.read_by === user.id && !body.remove) need(!(await t("SELECT 1 FROM users WHERE active AND 'check'=ANY(rights) AND id<>$1 LIMIT 1", [user.id])).length, 'You added this one yourself. Someone else with the right has to approve it.', 403);
+    if (r.late && r.status === 'check' && r.read_by === user.id && !body.remove) need(!(await t("SELECT 1 FROM users WHERE may(id,'check') AND id<>$1 LIMIT 1", [user.id])).length, 'You added this one yourself. Someone else with the right has to approve it.', 403);
     if (body.remove) { await t("UPDATE readings SET status='replaced',checked_by=$2,checked_at=now() WHERE id=$1", [r.id, user.id]); await log(t, user, r.late && r.status === 'check' ? 'Added reading refused' : 'Reading removed', who, { value: +r.value }, null); return {}; }
     const v = body.value == null || body.value === '' ? r.value : parse(body.value); need(v !== null, 'Write the number on the meter, such as 4512.7.');
     if (r.late) fits(v, await near(t, r.meter_id, r.month));
@@ -130,6 +123,6 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
     const B = r => r.v != null && r.last != null ? between({ m: r.lm, v: r.last, at: r.la }, { m: M.slice(0, 7), v: r.v, at: r.at }, prices, r.fee) : null;
     const rows = R.map(r => [r.en, r.dv, r.n, r.kind === 'water' ? 'Water' : 'Electricity', r.label, r.meter_number, r.last, r.v, r.v != null && r.last != null ? Math.round((r.v - r.last) * 1e4) / 1e4 : null, B(r)?.days ?? null, r.kind === 'electricity' ? B(r)?.bill?.total ?? null : null, r.at && new Date(r.at.getTime() + ZONE).toISOString().slice(0, 16).replace('T', ' '), r.username, r.cb, r.lat, r.lng, r.acc && Math.round(r.acc), r.lat != null ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}` : null, r.v == null ? 'Not read' : r.status === 'check' ? 'To check' : 'Accepted', (r.flags ?? []).map(f => F[f] ?? f).join(', '), r.sub, r.ctype]);
     const b = workbook(M.slice(0, 7), ['English name', 'Dhivehi name', 'Plot number', 'Type', 'Meter', 'Meter number', 'Last reading', 'This reading', 'Used', 'Days', 'Bill MVR (estimate)', 'Time', 'Read by', 'Checked by', 'Latitude', 'Longitude', 'Accuracy (m)', 'Map link', 'Status', 'Notes', 'Sub', 'Customer type'], rows, [24, 24, 12, 12, 20, 16, 13, 13, 11, 8, 18, 17, 14, 14, 12, 12, 13, 30, 12, 28, 15, 14]);
-    res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="Fonadhoo readings ${M.slice(0, 7)}.xlsx"`, 'Cache-Control': 'no-store' }); res.end(b); return res;
+    res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${location.name} readings ${M.slice(0, 7)}.xlsx"`, 'Cache-Control': 'no-store' }); res.end(b); return res;
   });
 }
