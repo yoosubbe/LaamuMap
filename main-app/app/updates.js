@@ -3,10 +3,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
+import { signed } from './signed.js';
 import { newer, readState, writeState, wrong, KIT } from './modules.js';
 const PUBKEY = fs.readFileSync(path.join(import.meta.dirname, 'update.pub'), 'utf8'), sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const V = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/, REPO = /^[\w.-]{1,60}\/[\w.-]{1,100}$/, MAIN = 'fonadhoo-map', MODULE = 'laamumaps-module:'; // the main app keeps its first name, so that 1.9.0 accepts it
-export const signed = i => Buffer.from(JSON.stringify([i.app, i.version, i.launcher, Object.entries(i.files).sort((a, b) => a[0] < b[0] ? -1 : 1)]));
+export { signed };
 const DAY = 864e5;
 
 export function updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveConfig, onStop, host, version, isLocal, check }) {

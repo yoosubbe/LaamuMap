@@ -23,7 +23,7 @@ export async function loadMonth() {
   catch (e) { if (e.status) throw e; if (!R.meters.length) { const j = await keep.get('month'); if (j?.user === app.me().username) { R.month = j.month; R.meters = j.meters; setLists(j); if (j.month !== thisMonth()) { R.month = thisMonth(); setLists(null); for (const m of R.meters) { if (m.r) { m.lv = m.v; m.lm = j.month; m.la = m.ra; } m.r = m.v = m.s = null; } } } } }
   await loadQueue();
 }
-export async function loadQueue() { try { R.queue = await run('queue', 'readonly', s => s.getAll()); R.queue.sort((a, b) => a.at < b.at ? -1 : 1); } catch { } arrange(); }
+export async function loadQueue() { try { R.queue = await run('queue', 'readonly', s => s.getAll()); R.queue = R.queue.filter(q => !q.module || q.module === 'meter-reading'); R.queue.sort((a, b) => a.at < b.at ? -1 : 1); } catch { } arrange(); }
 export const waiting = () => R.queue.filter(q => q.user === app.me()?.username);
 let sending = null;
 export const flush = () => sending ??= (async () => {

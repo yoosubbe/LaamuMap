@@ -8,28 +8,14 @@ import { can, addRights, GROUPS } from './rights.js';
 import { workbook } from './xlsx.js';
 import { bareJpeg } from './jpeg.js';
 import * as geo from './public/geo.js';
+import { KIT, HOOKS, newer, wrong, V, ID, FILE } from './manifest.js';
+export { KIT, newer, wrong };
 
 const here = import.meta.dirname, json = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-export const KIT = json(path.join(here, 'kit.json')).version;
-export const newer = (a, b) => { const [x, y] = [a, b].map(v => String(v).split('.').map(Number)); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
-const V = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/, ID = /^[a-z][a-z0-9-]{1,30}$/, FILE = /^[\w@.+-]+(\/[\w@.+-]+)*$/;
-
 // Which version of each module runs, and an update that is still being tried.
 const stateFile = dataDir => path.join(dataDir, 'modules', 'state.json');
 export const readState = dataDir => ({ failed: {}, ...json(stateFile(dataDir)) });
 export const writeState = (dataDir, s) => { const f = stateFile(dataDir); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.new', JSON.stringify(s)); fs.renameSync(f + '.new', f); };
-
-// Says what is wrong with a module.json, or null.
-export function wrong(m, version) {
-  if (!m || !ID.test(m.id ?? '') || !V.test(m.version ?? '') || !V.test(m.kit ?? '') || !V.test(m.needs ?? '')) return 'Its module.json is not complete.';
-  if (typeof m.name !== 'string' || !m.name || m.name.length > 40 || typeof m.icon !== 'string') return 'Its module.json has no name or icon.';
-  if (!Array.isArray(m.rights) || !m.rights.length || !m.rights.every(r => /^[a-z][\w.-]{1,60}$/.test(r?.key ?? '') && r.name)) return 'Its module.json has no rights.';
-  if (!m.rights.some(r => r.key === m.see)) return 'Its module.json does not say which right opens it.';
-  if (!Array.isArray(m.addresses ?? []) || ![m.open ?? [], m.offline ?? [], m.folders ?? [], m.also ?? []].every(L => Array.isArray(L) && L.every(f => FILE.test(f)))) return 'Its module.json has a wrong list.';
-  if (m.kit.split('.')[0] !== KIT.split('.')[0] || newer(m.kit, KIT)) return `It was made with module kit ${m.kit}. This app has kit ${KIT}.`;
-  if (newer(m.needs, version)) return `It needs LaamuMaps ${m.needs} or newer. This is ${version}.`;
-  return null;
-}
 
 // Every module that is here, with all its versions, the newest first.
 export function discover(dataDir, version) {
@@ -42,7 +28,6 @@ export function discover(dataDir, version) {
   return L;
 }
 
-const HOOKS = ['house', 'map', 'loose', 'counts', 'options', 'saveOptions', 'scan', 'drawing', 'visitors', 'clash'];
 export async function loadModules({ db, dataDir, version }) {
   const mods = [], broken = [], trial = readState(dataDir).trial, ORDER = ['meter-reading', 'cables'], rank = id => ORDER.indexOf(id) + 1 || 99;
   const found = [...discover(dataDir, version)].sort((a, b) => rank(a[0]) - rank(b[0]) || (a[0] < b[0] ? -1 : 1));
@@ -99,6 +84,8 @@ export function createHost({ mods, broken, base, trial }) {
     const add = (method, p, right, fn, raw) => { base.need(right !== undefined, 'A route needs a right.'); on(method, p, right, fn, raw, m); };
     const app = {
       id: m.id, version: m.man.version, dir: m.dir, dataDir: base.dataDir, need: base.need, str: base.str, q: base.q, tx: base.tx, changed: base.changed, setting: base.setting, saveSetting: base.saveSetting, calm: base.calm, ipOf: base.ipOf,
+      // The module's own folder for files. It is made at the first use, and it moves along to another server.
+      get files() { const d = path.join(base.dataDir, 'files', m.id); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; },
       // New addresses are /api/x/<module>/<path>. The first two modules keep the addresses they had in 1.9.0.
       on: (method, p, right, fn, raw) => { const first = /^[\w-]+/.exec(p)?.[0]; add(method, own.has(first) || own.has(p) ? p : `x/${m.id}/${p}`, right, fn, raw); },
       log: (t, user, action, target, before, after) => log(t, user, action, target, before, after, m.id),
@@ -108,7 +95,7 @@ export function createHost({ mods, broken, base, trial }) {
       // undefined: the other module is not here, is switched off, or does not know this question.
       ask: async (id, question, user, data) => { const x = get(id), f = answers.get(`${id}.${question}`); return x && isOn(x) && f ? f({ user, data }) : undefined; },
     };
-    try { const H = m.start(app) ?? {}; for (const k in H) if (![...HOOKS, 'holds'].includes(k)) throw Error(`"${k}" is not a hook of the module kit.`); m.hooks = H; }
+    try { const H = m.start(app) ?? {}; for (const k in H) if (!HOOKS.includes(k)) throw Error(`"${k}" is not a hook of the module kit.`); m.hooks = H; }
     catch (e) { if (trial?.id === m.id && trial.version === m.man.version) throw Object.assign(Error(`${m.man.name} ${m.man.version} did not start. ${e.message}`), { trial: true }); console.error(`  Module ${m.man.name} ${m.man.version}: ${e.stack}`); mods.splice(mods.indexOf(m), 1); broken.push({ id: m.id, name: m.man.name, version: m.man.version, why: 'It did not start.' }); }
   }
   return host;

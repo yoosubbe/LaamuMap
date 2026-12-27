@@ -20,7 +20,10 @@ function readChips() {
 const openHistory = safe(async (u, id, back) => { const a = await api('GET', 'address/' + u.id); if (M.sel !== u.id) return; clean(); historyCard(u, a.meters, id, { sheet: k => app.sheet(k), back: back ?? (() => app.open(u, false, true)), again: x => openHistory(u, x, back), can, offline: app.offline() }); });
 
 /* ---------- Read ---------- */
-const ring = p => { const e = h('span.ring'), L = 2 * Math.PI * 33; e.innerHTML = `<svg width="80" height="80" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="33" fill="none" stroke="#dde6ec" stroke-width="9"/><circle cx="42" cy="42" r="33" fill="none" stroke="#435d70" stroke-width="9" stroke-linecap="round" stroke-dasharray="${p ? Math.max(.5, L * p) : 0} ${L}" transform="rotate(-90 42 42)"/></svg>`; e.append(h('b', {}, `${Math.floor(p * 100)}%`)); return e; };
+const ring = p => {
+  const el = (t, a, ...k) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const n in a) e.setAttribute(n, a[n]); e.append(...k); return e; }, L = 2 * Math.PI * 33, c = { cx: 42, cy: 42, r: 33, fill: 'none', 'stroke-width': 9 };
+  return h('span.ring', {}, el('svg', { width: 80, height: 80, viewBox: '0 0 84 84', 'aria-hidden': 'true' }, el('circle', { ...c, stroke: '#dde6ec' }), el('circle', { ...c, stroke: '#435d70', 'stroke-linecap': 'round', 'stroke-dasharray': `${p ? Math.max(.5, L * p) : 0} ${L}`, transform: 'rotate(-90 42 42)' })), h('b', {}, `${Math.floor(p * 100)}%`));
+};
 const face = m => h('i.' + (m.k === 'water' ? 'drop' : 'bolt'), {}, icon(m.k === 'water' ? 'drop' : 'bolt', 20)), left = n => `${n} ${n === 1 ? 'meter' : 'meters'} left`;
 function readSummary() {
   if (!R.month) return app.sheet([h('p.none', {}, 'Loading the meters...')], 'sum');
