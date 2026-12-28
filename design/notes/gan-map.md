@@ -25,4 +25,4 @@ Three PDFs, not SVG: Thundi, Mathimaradhoo, Mukurimagu. CorelDRAW, A3, dated Apr
 - The scales differ: plots in Mathimaradhoo are drawn at about 0.6 of the size in the other two. No shared border was found, so every ward needs its own points.
 
 ## The points
-Nine, three for each ward, are marked in `1 Points to send.jpg`. He can send coordinates in the chat, so the wards can be joined before the app has a screen for it. Positions on the sheet (sheet = 2000 wide) are in `source/draw.py`, `PINS`.
+Nine, three for each ward, are marked in `1 Points to send.jpg`. Not from Google Maps: its platform terms (3.2.3 c) forbid making content from its map, and whether that covers single points is unclear. He stands at each spot and the app measures it, as for Fonadhoo. So the app must hold a second island first. Proposed to the main app chat on 28 December 2026: it builds that part, also needed for "Collect map data"; this chat prepares the drawings. Positions on the sheet (sheet = 2000 wide) are in `source/draw.py`, `PINS`.
