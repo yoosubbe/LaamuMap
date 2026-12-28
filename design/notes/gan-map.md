@@ -73,3 +73,12 @@ To "Shall I build the islands and points first, then the driving, with ideas 1 a
 - `satellite/reef.geojson`: the edge of the shallow reef around the four islands, cut straight where the picture ends.
 - Picture dots to metres (EPSG:32643): east = 331480 + 10 x, north = 217270 - 10 y. In `wards-place.json` each ward has [k real, k imaginary, t real, t imaginary]: dot = k * sheet point + t, with the sheet of `ready/<ward> clean.svg`.
 - Mukurimagu cannot be placed surely from the picture: several places fit about as well, up to 100 m or more apart. The one in the file keeps the stadium on the field and every plot on land. Measure this ward first.
+
+## His new charts (28 December 2026): "use these charts when you draw"
+Three PDFs again, saved that day. These are the main drawings now.
+- Compared line by line with the first ones: every line is the same, to about 2 units of the sheet (under 1 m). The names are the same too. The scale did not change.
+- Turned upright, a quarter turn (Mathimaradhoo 88.8 degrees), and cut to the drawing. New sheets: Thundi 3550.19 x 5866.25, Mathimaradhoo 3664.43 x 5857.05, Mukurimagu 2669.54 x 5755.20.
+- Taken out by him: many block and cabinet numbers, one of the two names of one road in Thundi, and in Mukurimagu one Mosque and the Dhiraagu site. They are out of ours too.
+- `ready/<ward> clean.svg`, `PRIVATE names.json`, the Excel list, `satellite/wards-place.json` and pictures 1, 2 and 3 are made again on the new sheets. `mapscan.js` reads 794, 766 and 368 areas. Sizes and positions written higher up in this note are of the first charts, and so are pictures 4 and 6.
+- Upright is not yet exactly north: by the first fit to the satellite picture, Thundi still turns about 1 degree, Mathimaradhoo about 2, and Mukurimagu about 26 (that one is not sure). So the app must turn a drawing from its points, not only move it.
+- Old and new PDFs: `source/first charts`, `source/new charts`. Scripts: `clean2.py`, `new.py`, `names2.py`, and `diff.py` for the comparison.
