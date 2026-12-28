@@ -177,3 +177,5 @@ His words: "how do i train it to what to look for from a photo?", then photos of
 - The first version is `photo-reading/seg.mjs` in the project files. His photos and their numbers never go into the repository: the tests draw their own screens.
 - Still wanted from him: more photos with the right number, of net meters, water meters, and photos with sun or glare.
 - Bring `kit` in `module.json` up to 1.3.0 with this change.
+- His rule, "they don't use the number after the dot in electric meter reading. but they use it in water meter": electricity keeps the whole number only, cut off and never rounded up (from the photo, typed, and from lists). Water keeps the digits after the dot, the red digits too. The dot must still be found on an electricity screen, or the last digit is taken as part of the whole number.
+- Readings already saved with a part after the dot stay as they are.
