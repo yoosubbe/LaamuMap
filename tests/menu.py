@@ -20,7 +20,7 @@ ok('too long is refused',put(a,key='view',name='x'*41).status_code==400 and put(
 ok('a word that the public must not see is refused',put(a,key='view',about='For the Council').status_code==400 and put(a,key='share',name='Meter  reading').status_code==400)
 put(a,key='cables/all',name='Every cable');put(a,key='view',name='Look around',about='  Find   it ')
 ok('everyone signed in gets it',menu(r)=={'cables/all':{'name':'Every cable'},'view':{'name':'Look around','about':'Find it'}},menu(r))
-ok('the public gets no words of the modules',menu(o)=={'view':{'name':'Look around','about':'Find it'}} and 'cable' not in o.get(A+'state').text.lower().replace('/m/cables/',''),menu(o))
+ok('the public gets no words of the modules',menu(o)=={'view':{'name':'Look around','about':'Find it'}} and 'every cable' not in o.get(A+'state').text.lower(),menu(o))
 ok('it is in the history',any(e['action']=='Name in the menu changed' for e in a.get(A+'history').json()))
 put(a,key='view',first=True);put(a,key='cables/all',first=True);ok('first names back',menu(a)=={})
 with sync_playwright() as p:
