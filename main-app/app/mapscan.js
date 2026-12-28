@@ -81,7 +81,7 @@ const KINDS = [['electricity', /electric|power ?cable/], ['fiber', /fib(er|re)/]
 const idOf = a => { const m = /\b(?:data-name|inkscape:label)="([^"]*)"/.exec(a) ?? /\sid="([^"]*)"/.exec(a); return m ? decode(m[1].replace(/_x([\dA-Fa-f]{2,4})_/g, (_, h) => String.fromCharCode(parseInt(h, 16)))).replace(/_\d+_$|_0{4,}\d+_?$/g, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim() : ''; };
 const kindOf = n => KINDS.find(k => k[1].test(n.toLowerCase()))?.[0];
 // Layers that the app itself puts in the file you download. They are not part of the drawing. One name alone can be a layer of the owner, so three are needed.
-const EXTRA = ['sea and land', 'road names', 'addresses', 'businesses', 'meters'];
+const EXTRA = ['sea and land', 'house marks', 'road names', 'addresses', 'businesses', 'meters'];
 function dropExtra(svg) {
   const re = /<!--[\s\S]*?-->|<(\/?)g\b((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g, found = []; let m, depth = 0, cur = null;
   while ((m = re.exec(svg))) { if (m[2] === undefined || m[3]) continue; if (m[1]) { depth--; if (cur && depth === cur.depth) { found.push([cur.start, re.lastIndex]); cur = null; } continue; } if (!cur && depth < 2 && EXTRA.includes(idOf(m[2]).toLowerCase())) cur = { depth, start: m.index }; depth++; }

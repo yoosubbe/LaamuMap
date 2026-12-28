@@ -12,7 +12,8 @@ Made together with LaamuMaps 2.2.0. A module that uses `svg` writes `"kit": "1.2
 - **Names can be opened just to look**, by someone who may not edit but has a module with `rows` or `house`.
 - **`app.openHouse(u)`** goes from View to the full card, `app.open(business, false)` in Names opens the form of the business.
 - **Your layers in the map file:** server hook `svg`. Section 12.
-- The map has colours of its own now: sea, sand, land. Your `fill` lies on top, as before.
+- **House marks:** `u.st` in the browser, `addresses.mark` on the server: lived in, under construction, empty plot. Section 4.
+- The map has colours of its own now, changed in Settings, Map colours: sea, sand, land. Your `fill` lies on top, as before.
 
 ## 1.1.0
 Made together with LaamuMaps 2.1.0. Everything of 1.0.0 still works. A module that uses something from here writes `"kit": "1.1.0"` and `"needs": "2.1.0"`.

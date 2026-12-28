@@ -88,6 +88,8 @@ export async function open(opts) {
     await t('INSERT INTO roads(name_en,name_dv,spots) SELECT e,d,s::jsonb FROM unnest($1::text[],$2::text[],$3::text[]) AS x(e,d,s)', [R.map(x => x.en || null), R.map(x => x.dv || null), R.map(x => JSON.stringify(x.s))]);
     await t("INSERT INTO migrations(name) VALUES('010')"); if (before) nothingLost(before, await countAll(t));
   });
+  // 011: houses that are lived in, under construction or empty.
+  if (!had.has('011')) await tx(async t => { await t(fs.readFileSync(here('011.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('011')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

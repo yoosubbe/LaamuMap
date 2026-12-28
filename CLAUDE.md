@@ -12,8 +12,8 @@ Read `HANDOVER.md` first. It holds the decisions, the design, the data and what 
 
 ## Rules that never change
 - Everything on screen is English. Addresses have an English and a Dhivehi name; search finds both. Dhivehi uses the Faruma font.
-- The map looks like his SVG: its own lines, white background. No block numbers.
-- People who are not signed in never see: owners, details, contact numbers, meters, readings, bills, house photos, sample lines, the Google key, houses without a place, or that a door is marked. The server must not send it. Hiding it on the screen is not enough.
+- The map looks like his SVG: its own lines, every line in its place, no block numbers. Since 2.2.0 it has soft map colours (sea, beach, white roads, sand plots, thin grey lines), changed in Settings, Map colours. His drawing in the database keeps its own colours.
+- People who are not signed in never see: owners, details, contact numbers, meters, readings, bills, house photos, sample lines, the Google key, houses without a place, that a door is marked, or the house marks (lived in, under construction, empty) unless the switch in Public map is on. The server must not send it. Hiding it on the screen is not enough.
 - Never write "council" or "meter reading" (or meter readers) anywhere that people see without signing in.
 - No purple. The theme is Slate `#435d70` with a glass look.
 - Rights are given per person, never in groups. The server checks them on every request.
@@ -23,7 +23,7 @@ Read `HANDOVER.md` first. It holds the decisions, the design, the data and what 
 
 ## Commands
 - Run: `bash tools/dev.sh` (not as root), then http://localhost:8080
-- Tests on a new empty map: `python3 tests/make_test_list.py /tmp/slist.jpg`, `python3 tests/setup_fresh.py`, `python3 tests/t18.py`. New things of 2.1.0, on another new empty map: `setup_fresh.py`, `t21.py`. Screens: a new empty map again, `setup_fresh.py`, `mk_users.py`, `n_list.py`. `FM_URL` points them to another address
+- Tests on a new empty map: `python3 tests/make_test_list.py /tmp/slist.jpg`, `python3 tests/setup_fresh.py`, `python3 tests/t18.py`. New things of 2.1.0, on another new empty map: `setup_fresh.py`, `t21.py`. New things of 2.2.0: `setup_fresh.py`, `t18.py`, `fill.py`, `t22.py`. Screens: a new empty map again, `setup_fresh.py`, `mk_users.py`, `n_list.py`. `FM_URL` points them to another address
 - Nothing lost by an update: `tests/fill.py` and `tests/same.py save x.json` on the old version, `tests/same.py check x.json` on the new one
 - Does a module follow the kit: `node module-kit/check.mjs modules/<id>`
 - Release: raise the version in `main-app/app/package.json`, then `bash tools/make_release.sh 2.0.1`. One module: raise it in its `module.json`, then `bash tools/make_release.sh cables 1.0.1`. Then `node tools/publish.mjs`
@@ -31,5 +31,5 @@ Read `HANDOVER.md` first. It holds the decisions, the design, the data and what 
 ## Code habits
 - Plain JavaScript modules, no framework, no build step. Text goes in with `h()`, never as HTML.
 - `public/sw.js` gets its list of files from the server, so a new file in `public/` is saved on phones by itself.
-- Database changes are a new numbered file (next: `011.sql`) plus its line in `db.js`. Never change an old one.
+- Database changes are a new numbered file (next: `012.sql`) plus its line in `db.js`. Never change an old one.
 - One ZIP must work on Windows (Node 24) and on Debian 13 (Node 20).

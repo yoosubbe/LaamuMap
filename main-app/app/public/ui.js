@@ -91,8 +91,8 @@ export const seg = (opts, now, pick) => h('.seg', { role: 'tablist' }, opts.map(
 export const sees = (t, s = 340) => { const e = h('.big1', { role: 'dialog', 'aria-label': t, tabIndex: -1, onclick: () => e.remove(), onkeydown: k => { if (k.key === 'Escape') { k.stopPropagation(); k.preventDefault(); e.remove(); } } }, h('button.rb', { type: 'button', 'aria-label': 'Close' }, icon('x', 21)), h('img', { src: s, alt: t })); document.body.append(e); e.focus(); };
 
 // A colour as a code and as a picker, kept equal.
-export function colorField(t, name, v) {
-  const p = h('input', { type: 'color', value: v, 'aria-label': `${t}, choose a colour` }), l = input(t ? `${t}, colour code` : 'Colour code', name, v.toUpperCase(), { maxLength: 7, spellcheck: false }), c = l.querySelector('input'), note = h('.note.warn', { hidden: true }, icon('warn', 21), h('span', {}, 'Names will be hard to read on this colour'));
-  const look = () => { const m = /^#?([\da-f]{6})$/i.exec(c.value.trim()); if (!m) return; p.value = '#' + m[1].toLowerCase(); const L = [0, 2, 4].map(i => { const x = parseInt(m[1].slice(i, i + 2), 16) / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }), lum = .2126 * L[0] + .7152 * L[1] + .0722 * L[2]; note.hidden = (lum + .05) / .065 >= 4.5; };
+export function colorField(t, name, v, { short, names = true } = {}) {
+  const p = h('input', { type: 'color', value: v, 'aria-label': `${t}, choose a colour` }), l = input(short ? t : t ? `${t}, colour code` : 'Colour code', name, v.toUpperCase(), { maxLength: 7, spellcheck: false }), c = l.querySelector('input'), note = h('.note.warn', { hidden: true }, icon('warn', 21), h('span', {}, 'Names will be hard to read on this colour'));
+  const look = () => { const m = /^#?([\da-f]{6})$/i.exec(c.value.trim()); if (!m) return; p.value = '#' + m[1].toLowerCase(); const L = [0, 2, 4].map(i => { const x = parseInt(m[1].slice(i, i + 2), 16) / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }), lum = .2126 * L[0] + .7152 * L[1] + .0722 * L[2]; note.hidden = !names || (lum + .05) / .065 >= 4.5; };
   c.addEventListener('input', look); p.addEventListener('input', () => { c.value = p.value.toUpperCase(); look(); }); look(); return h('div', {}, h('.colr', {}, p, l), note);
 }

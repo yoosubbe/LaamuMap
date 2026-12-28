@@ -1,12 +1,14 @@
 // The small window beside a house in View, the same for everyone, and corrections people suggest.
 import { h, put, icon, api, toast, form, input, card, sw, btn, page, clean, safe, share, when } from './ui.js';
-import { find, title, toScreen, toMap, flyTo, view, pad } from './map.js';
+import { find, title, toScreen, toMap, flyTo, view, pad, MARK, LAND } from './map.js';
 import { G } from './layers.js';
 import { photoAdder, send, thanks, pinStart, shopBox } from './ask.js';
 import { bizList, bizCard } from './biz.js';
 let el = null, unit = null, A = null;
 export const popOff = () => { el?.remove(); el = unit = null; };
 const box = u => { const P = [[u.x0, u.y0], [u.x1, u.y0], [u.x1, u.y1], [u.x0, u.y1]].map(p => toScreen(...p)), Y = P.map(p => p[1]); return { x: toScreen(u.cx, u.cy)[0], top: Math.min(...Y), bot: Math.max(...Y) }; };
+// The mark of a house, with its colour.
+export const markLine = u => u.st && MARK[u.st] && h('.mkl', {}, h('i.mk', { style: `background:${LAND[u.st]}` }), MARK[u.st]);
 const roof = () => (document.getElementById('chips')?.getBoundingClientRect().bottom ?? 110) + 8;
 // Keeps the window beside its house while the map moves.
 export function popPlace() {
@@ -28,7 +30,7 @@ const head = (u, t, s, back) => h('.hd', {}, A.bubble(u, 46, 22), h('div', {}, h
 export function popUp(u, app, moving) {
   A = app; popOff(); unit = u; el = h('', { id: 'pop', role: 'dialog', 'aria-label': title(u) }); document.body.append(el); const mine = el;
   const fill = a => { if (el !== mine) return; if (u.biz) { put(el, bizCard(u, a)); const n = el.querySelector('.qs'); if (n) n.hidden = !n.childElementCount; short(); return popPlace(); } const c = A.cat(u), shop = a?.shop?.public ? a.shop : null;
-    put(el, head(u, title(u), [c?.name, u.n && title(u) !== `Plot ${u.n}` && `Plot ${u.n}`].filter(Boolean).join(', ')), shopBox(shop), h('.act', {}, G.ok('way') && btn('Show direction', 'nav', () => A.way(u)), h('button.sq', { type: 'button', 'aria-label': 'Share', title: 'Share', onclick: () => share(title(u), u.id) }, icon('share', 20), !G.ok('way') && 'Share')),
+    put(el, head(u, title(u), [c?.name, u.n && title(u) !== `Plot ${u.n}` && `Plot ${u.n}`].filter(Boolean).join(', ')), markLine(u), shopBox(shop), h('.act', {}, G.ok('way') && btn('Show direction', 'nav', () => A.way(u)), h('button.sq', { type: 'button', 'aria-label': 'Share', title: 'Share', onclick: () => share(title(u), u.id) }, icon('share', 20), !G.ok('way') && 'Share')),
       h('.qs', {}, shop?.phone && h('a.qa', { href: 'tel:' + shop.phone.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call')),
       h('.rsc', {}, bizList(u, a, true)),
       A.fix() && !A.offline() && h('button.cor', { type: 'button', onclick: () => u.en || u.dv ? choose(u) : suggest(u) }, icon('pen', 18), u.en || u.dv ? 'Suggest a correction' : 'Do you know this house?', icon('next', 17))); const n = el.querySelector('.qs'); n.hidden = !n.childElementCount; short(); popPlace(); };

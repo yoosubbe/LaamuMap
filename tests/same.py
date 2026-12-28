@@ -27,6 +27,10 @@ def less(x,y,at):
   if isinstance(x,dict) and isinstance(y,dict) and 'details' in x and 'details' in y and at.endswith('.body'):
     new={d['id']:d for d in y['details']};L=[]
     for d in x['details']:
+      # Since 2.2.0 the box "Status" is the mark of the house.
+      if d['label']=='Status' and d['id'] not in new:
+        if d['value'] and {'Occupied':'live','Empty':'empty','Under construction':'build'}.get(d['value'])!=y.get('st'):L.append(at+'.details Status lost')
+        continue
       if d['id'] in new:L+=less(d,new[d['id']],at+'.details')
       elif d['label']=='Contact number':
         if d['value'] and not(y.get('contact')==d['value'] or y.get('meters') and all(m.get('phone') for m in y['meters'])):L.append(at+' contact number lost')

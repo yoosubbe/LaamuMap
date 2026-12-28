@@ -160,6 +160,8 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 
 A house `u` can also have `b`: its businesses, `[{ id, en, dv, t, i, x, y, w }]`. `t` is the type, `i` its icon, `w` is true when the business is the whole place.
 
+A house `u` can also have `st` (1.2.0): `'live'` lived in, `'build'` under construction, `'empty'` an empty plot. Only the main app shows and changes it.
+
 A house `u` has `id`, `en`, `dv`, `n` (plot number), `c` (category), `cx`, `cy`, and `loose` when it has no place on the map.
 
 ## 5. How it looks
@@ -264,4 +266,4 @@ Someone with the right "Download the map file" can download the map as one SVG w
 ```
 - `marks` stand under the name of their house, a dot with the text. `lines` are in the numbers of the drawing. Use one or both.
 - Never in it: owners, contact numbers, readings, samples.
-- When a drawing is uploaded, the layers Sea and land, Road names, Addresses, Businesses and Meters are left out, and the lines are read by their layer names. A new layer with another name must be told to the main app chat, or its marks become plots.
+- When a drawing is uploaded, the layers Sea and land, House marks, Road names, Addresses, Businesses and Meters are left out, and the lines are read by their layer names. A new layer with another name must be told to the main app chat, or its marks become plots.

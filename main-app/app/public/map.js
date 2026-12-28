@@ -33,7 +33,10 @@ export const partsOf = u => u.parts ?? [u];
 // The drawing reaches a little further than its closed areas.
 const edges = L => { const e = box({}, L.flatMap(l => { if (l.m || !l.s) return []; const n = l.d.match(/-?[\d.]+/g)?.map(Number) ?? [], P = []; for (let i = 1; i < n.length; i += 2) P.push([n[i - 1], n[i]]); return P; })); return e.x1 > e.x0 ? [[e.x0, e.y0], [e.x1, e.y1]] : []; };
 // The colours of the map. The lines of the drawing stay where they are, only thinner to the eye.
-const LAND = { sea: '#a5d8e8', deep: '#b5e0ec', reef: '#c8eaf0', sand: '#f0e2bd', road: '#ffffff', plot: '#f4efe3', green: '#a8cf8f', line: '#8a8f8c' };
+// They come from the server, because they can be changed in Settings.
+export const LAND = {};
+// What a house can be marked as.
+export const MARK = { live: 'Lived in', build: 'Under construction', empty: 'Empty plot' };
 let coast = null; const tinted = () => !!coast && !over(), isGreen = f => { const m = /^#(..)(..)(..)$/.exec(f ?? ''); if (!m) return false; const [r, g, b] = m.slice(1).map(x => parseInt(x, 16)); return g > r * 1.15 && g > b * 1.15; };
 // Sea, sand, land and plots, under everything else. The canvas counts in the numbers of the drawing here.
 function shore(c, vis) {
@@ -45,7 +48,7 @@ export const KIND = { shop: ['Shop', 'shop', '#bfe0f0'], cafe: ['Café', 'cup', 
 // The point inside an area that is farthest from its edges.
 const heart = s => { let b = [s.cx, s.cy, -1]; for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const x = s.x0 + (s.x1 - s.x0) * i / 16, y = s.y0 + (s.y1 - s.y0) * j / 16; if (!within(s.p, x, y)) continue; const d = onEdge(s.p, x, y).d - Math.hypot(x - s.cx, y - s.cy) * .16; if (d > b[2]) b = [x, y, d]; } return b; };
 export function setMap(m, preview) {
-  const b = m.background; plain = Array.isArray(b); M.preview = !!preview; coast = !preview && m.coast ? new Path2D(m.coast) : null;
+  const b = m.background; plain = Array.isArray(b); M.preview = !!preview; if (m.colors) Object.assign(LAND, m.colors); coast = !preview && m.coast ? new Path2D(m.coast) : null;
   lines = plain ? b.map(l => ({ f: l.fill, path: new Path2D('M' + l.points.map(p => p.join(' ')).join('L') + 'Z') })) : b.lines.map(l => { let path = new Path2D(l.d); if (l.m) { const q = new Path2D(); q.addPath(path, new DOMMatrix(l.m)); path = q; } return { ...l, path }; });
   texts = new Map(); loose = []; for (const t of plain ? [] : b.texts) if (t.id) texts.set(t.id, [...texts.get(t.id) ?? [], t]); else loose.push(t);
   M.shapes = m.shapes.map(s => { box(s, s.p); s.path = new Path2D('M' + s.p.map(p => p.join(' ')).join('L') + 'Z'); s.area = areaOf(s.p); return s; }).sort((a, b) => b.area - a.area);

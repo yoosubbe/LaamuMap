@@ -33,7 +33,7 @@ export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
     const busy = await t(`SELECT a.id FROM addresses a WHERE a.id=ANY($1) AND (EXISTS(SELECT 1 FROM address_details WHERE address_id=a.id) OR EXISTS(SELECT 1 FROM shops WHERE address_id=a.id) OR ${host.holds('a')})`, [L]);
     const id = idOf(await lastNo(t) + 1);
     const cat = Number(body.category) || null; if (cat) need((await t('SELECT 1 FROM categories WHERE id=$1', [cat])).length, 'Not found.', 404);
-    await t('INSERT INTO addresses(id,name_en,name_dv,category_id,is_place,unverified,is_address) VALUES($1,$2,$3,$4,true,false,true)', [id, en, dv, cat]);
+    await t('INSERT INTO addresses(id,name_en,name_dv,category_id,is_place,unverified,is_address,mark) VALUES($1,$2,$3,$4,true,false,true,$5)', [id, en, dv, cat, A.sort((a, b) => L.indexOf(a.id) - L.indexOf(b.id)).find(a => a.mark)?.mark ?? null]);
     await t('UPDATE addresses SET place_id=$2 WHERE id=ANY($1)', [L, id]);
     // Details, and what the modules hold, of a single filled-in area move to the new place. With two or more, someone has to decide first.
     need(busy.length < 2, 'More than one of these areas already has details or meters. Empty all but one first.', 409);
@@ -46,7 +46,7 @@ export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
     const M = await t(`SELECT a.id FROM addresses a LEFT JOIN plot_shapes s ON s.address_id=a.id AND s.map_version_id=(SELECT id FROM map_versions WHERE is_current) WHERE a.place_id=$1 ORDER BY jsonb_array_length(s.points) DESC NULLS LAST,a.id`, [p.id]);
     // Nothing is lost: the first area takes over the name, the details and what the modules hold.
     if (M[0]) { await host.tell(t, 'house.moved', { from: p.id, to: M[0].id, why: 'split', user }); await t('DELETE FROM address_details WHERE address_id=$1', [M[0].id]); await t('UPDATE address_details SET address_id=$2 WHERE address_id=$1', [p.id, M[0].id]); await t('DELETE FROM shops WHERE address_id=$1', [M[0].id]); await t('UPDATE shops SET address_id=$2 WHERE address_id=$1', [p.id, M[0].id]);
-      await t('UPDATE addresses SET name_en=$2,name_dv=$3,plot_number=$4,category_id=$5 WHERE id=$1', [M[0].id, p.name_en, p.name_dv, p.plot_number, p.category_id]); }
+      await t('UPDATE addresses SET name_en=$2,name_dv=$3,plot_number=$4,category_id=$5,mark=coalesce($6,mark) WHERE id=$1', [M[0].id, p.name_en, p.name_dv, p.plot_number, p.category_id, p.mark]); }
         // A business stays on the area where its pin is.
     if (M[0]) { const L = await landOf(t, M.map(x => x.id)); for (const b of await t('UPDATE businesses SET address_id=$2 WHERE address_id=$1 RETURNING id,whole,x,y', [p.id, M[0].id])) await tellMoved(host, t, user, b, M[0].id, b.whole ? null : L.at(b.x, b.y)); }
     await t('UPDATE addresses SET place_id=NULL WHERE place_id=$1', [p.id]); if (M[0]) { await t('UPDATE house_names SET address_id=$2 WHERE address_id=$1', [p.id, M[0].id]); await t("UPDATE house_photos h SET status='old' WHERE address_id=$1 AND status='live' AND slot IN (SELECT slot FROM house_photos WHERE address_id=$2 AND status='live')", [p.id, M[0].id]); await t('UPDATE house_photos SET address_id=$2 WHERE address_id=$1', [p.id, M[0].id]); await t('UPDATE corrections SET address_id=$2 WHERE address_id=$1', [p.id, M[0].id]); } await t('DELETE FROM addresses WHERE id=$1', [p.id]);
