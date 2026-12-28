@@ -10,11 +10,11 @@ def ok(t,c,x=''):
   if not c:bad.append(t);print('WRONG',t,x)
 def layers(x):return {m[1]:x[m.start():m.start()+x[m.start():].index('\n</g>\n')] for m in re.finditer(r'<g id="[^"]+" data-name="([^"]+)" inkscape',x)}
 a=S('admin01','admin-pass-1');public=S()
-M=a.get(B+'map').json();ok('coast is sent',(M.get('coast') or '').startswith('M'));P=public.get(B+'map')
+M=a.get(B+'map').json();x=next(s for s in M['shapes'] if s['en'] and not s['g']);d=a.get(B+'address/'+x['id']).json();a.put(B+'address/'+x['id'],json=dict(en=x['en'],dv='ރީތިގެ',n=d['n'],h=True,c=d['c']));ok('coast is sent',(M.get('coast') or '').startswith('M'));P=public.get(B+'map')
 if P.ok:ok('the public gets the coast',P.json().get('coast')==M['coast'])
 r=a.get(B+'map.svg');ok('admin gets the file',r.status_code==200 and 'attachment' in r.headers['Content-Disposition']);L=layers(r.text)
 ok('layers in order',list(L)==['Sea and land','Map','Road names','Addresses','Businesses','Meters','Electricity','Fiber','Water','Sewerage'],list(L))
-ok('same size as the drawing','viewBox="0 0 10343.82 9466.92"' in r.text);ok('names in both languages','Coral Shade' in L['Addresses'] and re.search('[\u0780-\u07bf]',L['Addresses']))
+ok('same size as the drawing','viewBox="0 0 10343.82 9466.92"' in r.text);ok('names in both languages','Coral Shade' in L['Addresses'] and 'ރީތިގެ' in L['Addresses'])
 ok('meter numbers','88000001' in L['Meters'],L['Meters'][:300]);ok('cables',L['Electricity'].count('<path')==1 and L['Water'].count('<path')==1);ok('a removed line and samples stay out',L['Fiber'].count('<path')==0)
 ok('no owner or contact number',not any(x in r.text for x in('Invented Owner','7000009')))
 def user(name,rights):
