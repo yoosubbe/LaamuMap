@@ -547,3 +547,10 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 - Passwords, the Cloudflare token, or the move command
 - The electricity bill. Everything needed from it is in section 5.
 - A copy of the database, unless something is broken. It has personal details.
+
+## Ideas for the next module kit (nobody asked for them yet, not built)
+- An event when a house gets another name. Meter reading 1.7.0 looks at the history every 5 seconds instead (`printed.js`, `watch`).
+- From Cables 1.2.0, see `modules/cables/README.md`: the road finder in `kit.js`, more icons, mouse move and double click while `app.busy` is on, a thinner line in `lines()`.
+
+## Offered, waiting for his answer
+- He asked (28 December 2026): "can you remember when a device allowed location use and not prompt to allow again and again when they open it?" The app remembers it already; the question that comes back is from the iPhone. He got the steps (Website Settings, Location, Allow). Offered: the app shows these steps once by itself when the phone asks again. First a sample picture, then "build".
