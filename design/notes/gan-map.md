@@ -44,3 +44,12 @@ So, for every island and every drawing, all inside the app and without a chat:
 - Told him that points from Google Maps may not be allowed. The field takes coordinates from any source.
 - Sample: project files, `gan-map/4 Set the points in the app.jpg`. He has not written "build" yet.
 - Open: his Gan files were PDFs from CorelDRAW. The app reads only SVG. A PDF needs the work of `source/clean.py` and `names.py`.
+
+## The causeway (28 December 2026)
+"gan and fonadhoo are connected through a causeway, so i can drive in empty area (where there is no map drawing) you can do the drawing and connect them."
+
+- "Collect map data" also works where there is no drawing, and can draw one road, not only a block.
+- Both ends join the nearest road of each island. The line is made smooth, and he looks at it before saving.
+- Fonadhoo and Gan must then be seen together, on one shared world, not as two maps that never meet. The road belongs to no single island.
+- Directions go from a house on one island to a house on the other, over that road.
+- It needs both islands in their right place first. Sample: project files, `gan-map/5 Drive between the islands.jpg` (the place of Gan and the road are invented).
