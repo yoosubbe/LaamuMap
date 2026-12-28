@@ -7,7 +7,8 @@ export const GROUPS = [
     { key: 'import', name: 'Import houses', text: 'Many addresses at once, from Excel', needs: ['details'] },
     { key: 'photos', name: 'Edit house photos', text: 'Add, replace, remove and approve' },
     { key: 'addphotos', name: 'Add house photos', text: 'Each photo waits for approval' },
-    { key: 'map', name: 'Change the map', text: 'New SVG, match with Google Maps' }] },
+    { key: 'map', name: 'Change the map', text: 'New SVG, match with Google Maps' },
+    { key: 'mapsvg', name: 'Download the map file', text: 'One SVG with names, businesses, meter numbers and underground lines' }] },
   { id: 'app', name: 'Whole app', icon: 'set', rights: [
     { key: 'people', name: 'Manage people', text: 'Add accounts and change rights' },
     { key: 'fields', name: 'Details and categories', text: 'Boxes and colours' },

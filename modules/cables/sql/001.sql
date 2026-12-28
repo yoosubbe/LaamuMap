@@ -1,4 +1,4 @@
--- Cables 1.1.0: main cables and lines to houses, how far a line is from the plots, levels and slope of pipes, cabinets, DP, catch pits and other points, and files that were brought in.
+-- Cables 1.2.0: main cables and lines to houses, how far a line is from the plots, levels and slope of pipes, cabinets, DP, catch pits and other points, and files that were brought in.
 CREATE TABLE cables_files (
   id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name text NOT NULL,
@@ -27,4 +27,9 @@ CREATE TABLE cables_points (
   removed boolean NOT NULL DEFAULT false,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by bigint REFERENCES users
+);
+-- Which lines moved when two houses became one, so that undoing it gives back exactly those.
+CREATE TABLE cables_moves (
+  merge bigint NOT NULL, line_id int NOT NULL REFERENCES net_lines(id) ON DELETE CASCADE, house text NOT NULL,
+  PRIMARY KEY (merge, line_id, house)
 );

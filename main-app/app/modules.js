@@ -76,6 +76,8 @@ export function createHost({ mods, broken, base, trial }) {
     async ask(name, ...a) { const o = []; for (const m of mods) if (isOn(m) && m.hooks[name]) o.push(await m.hooks[name](...a)); return o.filter(x => x != null); },
     // Runs inside the same change of the database, also for modules that are off, so nothing is left behind.
     async tell(t, event, data) { for (const e of ears.get(event) ?? []) await e(t, data); },
+    // True while a module looks after this instead of the main app, such as contact numbers.
+    keeps: what => mods.some(m => isOn(m) && m.man.keeps?.includes(what)),
     holds: a => mods.filter(m => m.hooks.holds).map(m => `(${m.hooks.holds(a)})`).join(' OR ') || 'false',
     say: c => { for (const m of mods) { const s = m.hooks.clash?.(c); if (s) return s; } return null; },
   };
@@ -89,7 +91,7 @@ export function createHost({ mods, broken, base, trial }) {
       // New addresses are /api/x/<module>/<path>. The first two modules keep the addresses they had in 1.9.0.
       on: (method, p, right, fn, raw) => { const first = /^[\w-]+/.exec(p)?.[0]; add(method, own.has(first) || own.has(p) ? p : `x/${m.id}/${p}`, right, fn, raw); },
       log: (t, user, action, target, before, after) => log(t, user, action, target, before, after, m.id),
-      location: base.location, houses: base.houses, can, readSheet, workbook, bareJpeg, geo,
+      location: base.location, houses: base.houses, businesses: base.businesses, can, readSheet, workbook, bareJpeg, geo,
       hear: (event, fn) => { ears.set(event, [...ears.get(event) ?? [], fn]); }, tell: (t, event, data) => host.tell(t, `${m.id}.${event}`, data),
       answer: (question, fn) => { answers.set(`${m.id}.${question}`, fn); },
       // undefined: the other module is not here, is switched off, or does not know this question.

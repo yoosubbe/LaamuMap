@@ -1,7 +1,7 @@
 // Where the person stands, shown on the drawing. The position never leaves the phone,
 // except when someone with the right measures a point for the map itself.
 import { $, h, put, icon, toast, store, btn } from './ui.js';
-import { M, view, kick, flyTo, toScreen, setMe, leading } from './map.js';
+import { M, view, kick, flyTo, toScreen, setMe, leading, atStart, NEAR } from './map.js';
 import { okPlace, fromLl, llToWorld, toWorld, fit, metresPerUnit, distance } from './geo.js';
 import { G } from './layers.js';
 import { compass, course, askMotion, canFollow, follow, unfollow, along, isTurning } from './turn.js';
@@ -12,7 +12,7 @@ const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.max
 
 /* ---------- the GPS itself ---------- */
 // Exact while the person moves. After a minute in one place it only looks now and then, which saves the battery.
-let id = null, timer = null, fix = null, rest = null, checks = 0, want = false, precise = false, wantCentre = false, wantFol = false, said = false, tell = null, busy = false;
+let id = null, timer = null, fix = null, rest = null, checks = 0, want = false, precise = false, wantCentre = false, wantFol = false, first = true, said = false, tell = null, busy = false;
 const clear = () => { if (id !== null) navigator.geolocation.clearWatch(id); clearInterval(timer); id = timer = null; };
 const got = p => {
   const n = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }; if (!want) return; course(p.coords.heading, p.coords.speed ?? 0);
@@ -40,9 +40,10 @@ export const onMap = f => { const p = place(); return p && f ? fromLl(p, f.lat, 
 export function draw() {
   const p = place(); if (!p || !fix) return setMe(null); const [x, y] = fromLl(p, fix.lat, fix.lng), u = metresPerUnit(p), b = M.edge, e = 1500 / u, out = b && (x < b.x0 - e || x > b.x1 + e || y < b.y0 - e || y > b.y1 + e);
   G.away = !!out; setMe(out ? null : { x, y, r: Math.min(fix.acc, 400) / u }); step(); if (M.me && G.app.autoFollow()) along(); if (out && wantCentre) { wantCentre = false; toast(`You are not in ${G.app.location} now, so the map cannot show you.`); }
+  if (first && (M.me || out)) { first = false; if (M.me && !wantCentre && atStart()) centre(); }
   if (M.me && wantCentre) { wantCentre = false; wantFol ? along() : centre(); wantFol = false; } if (M.me && fix.acc > 300 && !said) { said = true; toast('Only a rough place. Turn on "Precise Location" for your browser.'); } kick();
 }
-const centre = () => flyTo({ x: M.me.x, y: M.me.y, k: view.k < .6 ? .9 : view.k });
+const centre = () => flyTo({ x: M.me.x, y: M.me.y, k: view.k < .6 ? NEAR : view.k });
 
 /* ---------- the button on the map ---------- */
 let off = 0, back = null; // off: until when a signed-in person switched it off. 1 means until the map is opened again.

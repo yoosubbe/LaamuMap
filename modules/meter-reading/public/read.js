@@ -8,7 +8,9 @@ export const thisMonth = () => new Date(Date.now() + 5 * 36e5).toISOString().sli
 // Two lists can exist side by side: the one that was given, and the reader's own.
 const setLists = j => { const g = j?.given ?? j?.mine; R.given = g?.ids?.length ? g : null; R.own = j?.own?.length ? { by: app.me()?.username, ids: j.own } : null; R.lists = (j?.lists ?? []).map(l => ({ ...l, key: `n:${l.own}|${l.name}` })); pickList(); };
 export function pickList(k) { if (k) R.view = k; const one = R.lists.find(l => l.key === R.view); if (!one && R.view !== 'all' && !R[R.view]) R.view = R.given ? 'given' : 'own'; R.mine = one ?? (R.view === 'all' ? null : R[R.view]); if (k) arrange(); }
-const mName = m => m.k === 'water' ? 'Water' : 'Electricity', full = m => { const k = mName(m); return !m.l || m.l.toLowerCase() === k.toLowerCase() ? k : `${k}, ${m.l}`; }, unit = m => m.k === 'water' ? 'm³' : 'kWh';
+// The business in the house that a meter is for. When it is the whole place, the name is there already.
+export const shopOf = (m, u = find(m.a)) => { const b = m.business && u?.b?.find(b => Number(b.id) === m.business); return b && !b.w ? b.en || b.dv || '' : ''; };
+const mName = m => m.k === 'water' ? 'Water' : 'Electricity', full = m => { const k = mName(m); return [shopOf(m), k, m.l && m.l.toLowerCase() !== k.toLowerCase() && m.l].filter(Boolean).join(', '); }, unit = m => m.k === 'water' ? 'm³' : 'kWh';
 
 function arrange() {
   R.by = new Map(); const wait = new Map(R.queue.filter(q => q.user === app.me()?.username && !q.error && q.month === R.month).map(q => [q.meter, q]));
@@ -128,15 +130,13 @@ export function listPage(open = u => app.openHouse(u), offline = app.offline(), 
 export function myLists(open, offline) {
   const L = R.lists, by = new Map(R.meters.map(m => [m.id, m])), back = () => { pickList(R.given ? 'given' : R.own ? 'own' : 'all'); listPage(open, offline); }; if (!L.length) return back(); const took = [...new Set(L.filter(l => l.from).map(l => l.from))];
   page(`My lists, ${monthName(R.month)}`, { back, sub: `${L.length} ${L.length === 1 ? 'list' : 'lists'}` }, card(L.map(l => { const M9 = l.ids.map(i => by.get(i)).filter(Boolean), d = M9.filter(isDone).length; return item('list', l.name, `${l.from ? `Taken over from ${l.from}` : l.own ? 'Your own list' : 'Given to you'}, ${M9.length} ${M9.length === 1 ? 'meter' : 'meters'}`, tag(`${d} of ${M9.length}`, M9.length && d === M9.length ? 'ok' : 'td'), () => { pickList(l.key); listPage(open, offline); }); })),
-    took.length > 0 && h('.note', {}, h('span', { dir: 'auto' }, `${took.join(' and ')} still ${took.length === 1 ? 'has this list' : 'have these lists'} too. A meter that you read shows as done on both.`)), !offline && btn('Upload a list', 'up', () => import('./houses.js').then(x => x.uploadPre(() => myLists(open, offline))), '.soft'));
+    took.length > 0 && h('.note', {}, h('span', { dir: 'auto' }, `${took.join(' and ')} still ${took.length === 1 ? 'has this list' : 'have these lists'} too. A meter that you read shows as done on both.`)), !offline && btn('Scan a reading list', 'cam', () => import('./scan.js').then(x => x.scanPage({ own: true, back: () => myLists(open, offline), done: async () => { await loadMonth(); pickList('own'); listPage(open, offline); } })), '.soft'));
 }
-// The reader's own list: from the map, from Excel, or from last month.
-export function ownPage(open) {
-  const back = () => listPage(open, false), d = new Date(R.month + '-15'); d.setUTCMonth(d.getUTCMonth() - 1); const prev = d.toISOString().slice(0, 7), done = async () => { await loadMonth(); pickList(R.own ? 'own' : 'given'); back(); };
-  page('My own list', { back, sub: `${monthName(R.month, true)}${R.own ? `, ${R.own.ids.length} ${R.own.ids.length === 1 ? 'meter' : 'meters'}` : ''}` }, card(
-    item('map', 'Choose on the map', 'Tap houses, take a whole block, or search', icon('next', 17), async () => { const have = new Map(); for (const m of R.meters) if (R.own?.ids.includes(m.id)) have.set(m.a, [...have.get(m.a) ?? [], m.id]); await chooseMeters({ title: 'My own list', have, back, save: async ids => { await api('PUT', 'lists/own', { month: R.month, meters: ids }); toast(ids.length ? 'Your list is saved' : 'Your list is empty now'); await done(); } }); }),
-    item('file', 'Upload Excel', 'One column with house names', icon('next', 17), () => import('./lists.js').then(p => p.uploadList({ own: true, month: R.month, back: () => ownPage(open), done }))),
-    item('up', 'Upload a pre-reading list', 'The printed list, as Excel or a photo', icon('next', 17), () => import('./houses.js').then(x => x.uploadPre(() => ownPage(open)))),
-    item('clock', `Copy ${monthName(prev)}`, 'Your own list from last month', icon('next', 17), async () => { try { const r = await api('POST', 'lists/own/copy', { month: R.month, from: prev }); toast(`${r.copied} meters copied`); await done(); } catch (e) { toast(e.message); } })),
+// The reader's own list: from the paper, from the map, or from last month.
+export async function ownPage(open) {
+  const { scene, scanCard, tiles } = await import('./scan.js'), back = () => listPage(open, false), d = new Date(R.month + '-15'); d.setUTCMonth(d.getUTCMonth() - 1); const prev = d.toISOString().slice(0, 7), again = () => ownPage(open), done = async () => { await loadMonth(); pickList(R.own ? 'own' : 'given'); back(); };
+  const map = async () => { const have = new Map(); for (const m of R.meters) if (R.own?.ids.includes(m.id)) have.set(m.a, [...have.get(m.a) ?? [], m.id]); await chooseMeters({ title: 'My reading list', have, back, save: async ids => { await api('PUT', 'lists/own', { month: R.month, meters: ids }); toast(ids.length ? 'Your list is saved' : 'Your list is empty now'); await done(); } }); };
+  const copy = async () => { try { const r = await api('POST', 'lists/own/copy', { month: R.month, from: prev }); toast(`${r.copied} meters copied`); await done(); } catch (e) { toast(e.message); } };
+  scene('My reading list', { back, sub: `${monthName(R.month, true)}${R.own ? `, ${R.own.ids.length} ${R.own.ids.length === 1 ? 'meter' : 'meters'} now` : ''}` }, scanCard({ own: true, month: R.month, back: again, done }, 'Scan the reading list', 'The app finds the houses and meters'), h('.lab9', {}, 'Without the paper'), tiles([['map', 'Choose on the map', map, 'grn'], ['clock', `Copy ${monthName(prev)}`, copy, 'org']]),
     R.own && btn('Remove my own list', 'trash', async () => { if (!await ask('Remove your own list?', 'Readings that were already taken stay. The list you were given does not change.', 'Remove', 'Keep it', true)) return; try { await api('PUT', 'lists/own', { month: R.month, meters: [] }); await done(); } catch (e) { toast(e.message); } }, '.soft.redt'));
 }

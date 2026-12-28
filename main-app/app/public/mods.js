@@ -3,7 +3,7 @@
 import { h, toast, BUILD } from './ui.js';
 export const app = {}; // what the map offers to modules. app.js fills it.
 export const mods = []; // { id, name, icon, version, hooks }
-const HOOKS = ['modes', 'pages', 'settings', 'quick', 'house', 'map', 'lines', 'layers', 'layersName', 'tap', 'mapItems', 'mapInfo', 'publicItems', 'details', 'boot', 'leave', 'answers', 'hears'];
+const HOOKS = ['modes', 'pages', 'settings', 'quick', 'rows', 'house', 'map', 'lines', 'layers', 'layersName', 'tap', 'mapItems', 'mapInfo', 'publicItems', 'details', 'boot', 'leave', 'answers', 'hears'];
 const oops = (m, e) => { console.error(`Module ${m.name ?? m.id}:`, e); };
 // Calls one hook of every module. A module that fails never stops the map or the others.
 export const call = (hook, ...a) => mods.flatMap(m => { const f = m.hooks[hook]; if (f == null) return []; try { const r = typeof f === 'function' ? f(...a) : f; return r == null || r === false ? [] : (Array.isArray(r) ? r : [r]).filter(x => x != null && x !== false); } catch (e) { oops(m, e); return []; } });

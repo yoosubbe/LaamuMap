@@ -1,12 +1,23 @@
 // Cables: the underground lines on the map and their details.
 import { workRoutes, pointsFor } from './work.js';
-import { KINDS, lineRoutes, linesFor, previewLines, saveLines, restoreLines, keepSnapshot } from './lines.js';
+import { KINDS, lineRoutes, linesFor, svgLayers, previewLines, saveLines, restoreLines, keepSnapshot } from './lines.js';
 
 export default function start(app) {
   const { q, setting, saveSetting, log, can } = app;
   workRoutes({ ...app, on: app.on, read: lineRoutes(app) });
+  // The house at the end of a line to a house. When two houses change places the cable stays in the ground, so it stays with its plot.
+  app.hear('house.moved', async (t, { from, to, merge }) => {
+    if (merge) await t('INSERT INTO cables_moves(merge,line_id,house) SELECT $1,id,$2 FROM net_lines WHERE house_id=$2 ON CONFLICT DO NOTHING', [merge, from]);
+    await t('UPDATE net_lines SET house_id=$2 WHERE house_id=$1', [from, to]);
+  });
+  app.hear('house.unmerged', async (t, { merge, from, to }) => {
+    await t('UPDATE net_lines l SET house_id=$2 FROM cables_moves x WHERE x.merge=$1 AND x.house=$2 AND l.id=x.line_id AND l.house_id=$3', [merge, from, to]);
+    await t('DELETE FROM cables_moves WHERE merge=$1 AND house=$2', [merge, from]);
+  });
   return {
     map: async ({ user }) => ({ ...await linesFor(q, setting, user), ...can(user, 'seelines') && { spots: await pointsFor(q) } }),
+    // The downloaded map file: a layer of its own for each kind of line. Never the samples.
+    svg: ({ user }) => can(user, 'seelines') ? svgLayers(q) : null,
     // Something to show to people who are not signed in: a kind of line that is switched on and has lines.
     visitors: async () => { const S = await setting('public_lines') ?? {}, on = KINDS.filter(k => S[k] === true); return on.length > 0 && (await q('SELECT 1 FROM net_lines WHERE NOT removed AND part=\'main\' AND kind=ANY($1) LIMIT 1', [on])).length > 0; },
     options: async () => ({ lines: await setting('public_lines'), samples: (await setting('samples')) === true }),

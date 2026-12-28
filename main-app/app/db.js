@@ -21,7 +21,7 @@ export async function open(opts) {
   const had = new Set((await q('SELECT name FROM migrations')).map(x => x.name));
   // 2.0.0 was tested coming from 1.9.0. An older map has to go to 1.9.0 first.
   if (had.has('001') && !had.has('008')) { await pool.end(); throw Error('This map is older than 1.9.0. Install update 1.9.0 first, then this one. Nothing was changed.'); }
-  const before = had.has('001') && !had.has('009') ? await countAll(q) : null;
+  const before = had.has('001') && !had.has('010') ? await countAll(q) : null;
   if (!had.has('001')) {
     await tx(async t => {
       await t(fs.readFileSync(here('001.sql'), 'utf8'));
@@ -82,6 +82,14 @@ export async function open(opts) {
     const now = new Map((await t('SELECT id,rights FROM users')).map(u => [u.id, u.rights])); for (const u of was) if (!u.rights.every(r => now.get(u.id)?.includes(r))) throw Error('The update would take away rights, so it was stopped.');
     if (before) nothingLost(before, await countAll(t));
   });
+  // 010: businesses, road names, divided blocks, two houses that are one. The road names come from the owner's own drawing.
+  if (!had.has('010')) await tx(async t => {
+    await t(fs.readFileSync(here('010.sql'), 'utf8')); const R = JSON.parse(fs.readFileSync(here('roads.json'), 'utf8'));
+    await t('INSERT INTO roads(name_en,name_dv,spots) SELECT e,d,s::jsonb FROM unnest($1::text[],$2::text[],$3::text[]) AS x(e,d,s)', [R.map(x => x.en || null), R.map(x => x.dv || null), R.map(x => JSON.stringify(x.s))]);
+    await t("INSERT INTO migrations(name) VALUES('010')"); if (before) nothingLost(before, await countAll(t));
+  });
+  // 011: houses that are lived in, under construction or empty.
+  if (!had.has('011')) await tx(async t => { await t(fs.readFileSync(here('011.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('011')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

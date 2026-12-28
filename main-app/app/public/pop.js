@@ -1,34 +1,41 @@
-// The small window beside a house in Explore, and corrections people suggest.
+// The small window beside a house in View, the same for everyone, and corrections people suggest.
 import { h, put, icon, api, toast, form, input, card, sw, btn, page, clean, safe, share, when } from './ui.js';
-import { find, title, toScreen, toMap, flyTo, view, pad } from './map.js';
+import { find, title, toScreen, toMap, flyTo, view, pad, MARK, LAND } from './map.js';
 import { G } from './layers.js';
-import { mods } from './mods.js';
 import { photoAdder, send, thanks, pinStart, shopBox } from './ask.js';
+import { bizList, bizCard } from './biz.js';
 let el = null, unit = null, A = null;
 export const popOff = () => { el?.remove(); el = unit = null; };
 const box = u => { const P = [[u.x0, u.y0], [u.x1, u.y0], [u.x1, u.y1], [u.x0, u.y1]].map(p => toScreen(...p)), Y = P.map(p => p[1]); return { x: toScreen(u.cx, u.cy)[0], top: Math.min(...Y), bot: Math.max(...Y) }; };
+// The mark of a house, with its colour.
+export const markLine = u => u.st && MARK[u.st] && h('.mkl', {}, h('i.mk', { style: `background:${LAND[u.st]}` }), MARK[u.st]);
 const roof = () => (document.getElementById('chips')?.getBoundingClientRect().bottom ?? 110) + 8;
 // Keeps the window beside its house while the map moves.
 export function popPlace() {
   if (!el) return; const b = box(unit), w = el.offsetWidth, H = el.offsetHeight, l = pad.l + 10, r = innerWidth - pad.r - 10, x = Math.max(l, Math.min(r - w, b.x - w / 2)), up = b.top - H - 14 >= roof() || b.bot + H + 14 > innerHeight - pad.b, y = up ? b.top - H - 13 : b.bot + 13;
   el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; el.classList.toggle('dn', !up); el.style.setProperty('--ax', Math.max(24, Math.min(w - 24, b.x - x)) + 'px'); el.style.visibility = b.x < l - 60 || b.x > r + 60 || b.bot < 0 || b.top > innerHeight ? 'hidden' : '';
 }
+// A long list in the window becomes shorter, so that the window and its house fit on the screen together.
+function short() {
+  const r = el?.querySelector('.rsc'); if (!r?.childElementCount) return; r.style.maxHeight = ''; const over = el.offsetHeight - (innerHeight - pad.b - roof() - 70); if (over <= 0) return;
+  r.style.maxHeight = Math.max(84, parseFloat(getComputedStyle(r).height) - over / (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1)) + 'px';
+}
 // Moves the map just enough to fit the window. The zoom stays as it is.
 function fitIn(always) {
   if (!el) return; const b = box(unit), w = el.offsetWidth, H = el.offsetHeight, t = roof(), up = b.top - H - 14 >= t && b.top < innerHeight - pad.b - 30, dn = b.bot + H + 24 <= innerHeight - pad.b && b.bot > t; let dx = 0, dy = 0;
-  if (b.x < pad.l + 30) dx = pad.l + 60 - b.x; else if (b.x > innerWidth - pad.r - 30) dx = innerWidth - pad.r - 60 - b.x; if (always ? !up : !up && !dn) dy = t + H + 16 - b.top; if (!dx && !dy) return;
+  if (b.x < pad.l + 30) dx = pad.l + 60 - b.x; else if (b.x > innerWidth - pad.r - 30) dx = innerWidth - pad.r - 60 - b.x; if (always ? !up : !up && !dn) dy = Math.min(t + H + 16, innerHeight - pad.b - 34) - b.top; if (!dx && !dy) return;
   const [x, y] = toMap(innerWidth / 2 - dx, innerHeight / 2 - dy); flyTo({ x, y, k: view.k });
 }
 const head = (u, t, s, back) => h('.hd', {}, A.bubble(u, 46, 22), h('div', {}, h('h2', { dir: 'auto' }, t), !back && u.en && u.dv && h('.dv', {}, u.dv), s && h('p.sub', {}, s)), h('button.rb.grey', { type: 'button', 'aria-label': back ? 'Back' : 'Close', onclick: back ?? (() => A.shut()) }, icon(back ? 'left' : 'x', 17)));
 export function popUp(u, app, moving) {
   A = app; popOff(); unit = u; el = h('', { id: 'pop', role: 'dialog', 'aria-label': title(u) }); document.body.append(el); const mine = el;
-  const fill = a => { if (el !== mine) return; const c = A.cat(u), tel = a?.details?.find(d => d.kind === 'phone' && d.value), q = (ic, t, on, main) => h('button.qa' + (main ? '.on' : ''), { type: 'button', onclick: on }, h('i', {}, icon(ic, 21)), t);
-    const Q = A.quick(u, a);
-    put(el, head(u, title(u), [c?.name, u.n && title(u) !== `Plot ${u.n}` && `Plot ${u.n}`].filter(Boolean).join(', ')), shopBox(a?.shop), h('.act', {}, G.ok('way') && btn('Show direction', 'nav', () => A.way(u)), h('button.sq', { type: 'button', 'aria-label': 'Share', title: 'Share', onclick: () => share(title(u), u.id) }, icon('share', 20), !G.ok('way') && 'Share')),
-      h('.qs', {}, A.me() && q('list', 'Details', () => A.open(u)), a?.shop?.phone ? h('a.qa', { href: 'tel:' + a.shop.phone.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call') : tel && h('a.qa', { href: 'tel:' + tel.value.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call'), Q.map(x => q(x.icon, x.name, x.go, x.main)), A.can('edit') && !A.offline() && q('pen', 'Edit', () => A.go('edit', u))),
-      A.fix() && !A.offline() && h('button.cor', { type: 'button', onclick: () => u.en || u.dv ? choose(u) : suggest(u) }, icon('pen', 18), u.en || u.dv ? 'Suggest a correction' : 'Do you know this house?', icon('next', 17))); const n = el.querySelector('.qs'); n.hidden = !n.childElementCount; n.classList.toggle('many', n.childElementCount > 5); popPlace(); };
-  fill(null); if (moving) setTimeout(() => el === mine && fitIn(), 1000); else fitIn();
-  if (!A.offline() && (A.me() && (A.can('details') || mods.some(m => m.name)) || A.shop(u))) api('GET', 'address/' + u.id, null, { silent: true }).then(a => { if (el === mine && !el.querySelector('form')) { fill(a); } }).catch(() => {});
+  const fill = a => { if (el !== mine) return; if (u.biz) { put(el, bizCard(u, a)); const n = el.querySelector('.qs'); if (n) n.hidden = !n.childElementCount; short(); return popPlace(); } const c = A.cat(u), shop = a?.shop?.public ? a.shop : null;
+    put(el, head(u, title(u), [c?.name, u.n && title(u) !== `Plot ${u.n}` && `Plot ${u.n}`].filter(Boolean).join(', ')), markLine(u), shopBox(shop), h('.act', {}, G.ok('way') && btn('Show direction', 'nav', () => A.way(u)), h('button.sq', { type: 'button', 'aria-label': 'Share', title: 'Share', onclick: () => share(title(u), u.id) }, icon('share', 20), !G.ok('way') && 'Share')),
+      h('.qs', {}, shop?.phone && h('a.qa', { href: 'tel:' + shop.phone.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call')),
+      h('.rsc', {}, bizList(u, a, true)),
+      A.fix() && !A.offline() && h('button.cor', { type: 'button', onclick: () => u.en || u.dv ? choose(u) : suggest(u) }, icon('pen', 18), u.en || u.dv ? 'Suggest a correction' : 'Do you know this house?', icon('next', 17))); const n = el.querySelector('.qs'); n.hidden = !n.childElementCount; short(); popPlace(); };
+  let still = !moving; fill(null); if (moving) setTimeout(() => { still = true; if (el === mine) fitIn(); }, 1000); else fitIn();
+  if (!A.offline() && (A.shop(u) || u.biz || u.b?.length)) api('GET', 'address/' + (u.house?.id ?? u.id), null, { silent: true }).then(a => { if (el === mine && !el.querySelector('form')) { fill(a); if (still) fitIn(); } }).catch(() => {});
 }
 // What is wrong: the name, the place, or the door is not known yet.
 function choose(u) {

@@ -6,5 +6,23 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.2.0
+Made together with LaamuMaps 2.2.0. A module that uses `svg` writes `"kit": "1.2.0"` and `"needs": "2.2.0"`.
+- **"Explore" is now "View", the same for everyone.** `quick`, `rows` and `house` are no longer drawn there, but on the full card in Names. Its id is still `view`. Section 8.
+- **Names can be opened just to look**, by someone who may not edit but has a module with `rows` or `house`.
+- **`app.openHouse(u)`** goes from View to the full card, `app.open(business, false)` in Names opens the form of the business.
+- **Your layers in the map file:** server hook `svg`. Section 12.
+- **House marks:** `u.st` in the browser, `addresses.mark` on the server: lived in, under construction, empty plot. Section 4.
+- The map has colours of its own now, changed in Settings, Map colours: sea, sand, land. Your `fill` lies on top, as before.
+
+## 1.1.0
+Made together with LaamuMaps 2.1.0. Everything of 1.0.0 still works. A module that uses something from here writes `"kit": "1.1.0"` and `"needs": "2.1.0"`.
+- **Lines in the window of a house:** browser hook `rows(u, a, b)`. Section 8.
+- **Contact numbers move to the module:** `"keeps": ["contact"]`, `houses.contacts`, `houses.contactOf`. Section 8.
+- **Two houses that are one:** `app.alike`, `app.merge`, `app.undoMerge`, the same on the server, `merge` in `house.moved`, and the new event `house.unmerged`. Section 9. A module that has things on houses must listen to `house.unmerged`.
+- **Businesses:** `businesses.list`, `businesses.get`, the events `business.moved` and `business.removed`, and `u.b` in the browser. Section 10.
+- **A list beside the map:** `panel()` in a mode, `app.panel`, `app.front`. Section 11.
+- New icon: `cup`.
+
 ## 1.0.0
 The first version, made together with LaamuMaps 2.0.0. Meter reading 1.0.0 and Cables 1.0.0 follow it.

@@ -20,7 +20,7 @@ export function listRoutes({ on, need, str, q, tx, log }) {
     const by = new Map(), add = (k, v) => { if (k) { const L = by.get(k) ?? []; if (!L.includes(v)) L.push(v); by.set(k, L); } }, of = new Map(), P = await readers();
     for (const m of Mt) of.set(m.a, [...of.get(m.a) ?? [], m.id]); for (const a of A) { a.k = [norm(a.en), norm(a.dv)]; a.k.forEach(k => add(k, a.id)); }
     const plots = new Map(); for (const a of A) if (a.n) plots.set(norm(a.n), [...plots.get(norm(a.n)) ?? [], a.id]); const nums = new Map(Mt.map(m => [norm(m.no), m])), name = new Map(A.map(a => [a.id, a]));
-    const only = Number(url.searchParams.get('u')) || null, me = P.find(p => p.id === Number(user.id)), rows = [];
+    const only = url.searchParams.get('u') === 'me' ? Number(user.id) : Number(url.searchParams.get('u')) || null, me = P.find(p => p.id === Number(user.id)), rows = [];
     G.slice(first).forEach((r, i) => {
       const words = H.map(c => text(r[c])).filter(Boolean); if (!words.length) return; const o = { row: i + first + 1, text: words[0] };
       // The first column that leads to a house counts. A second one can decide between houses with the same name.
@@ -56,14 +56,14 @@ export function listRoutes({ on, need, str, q, tx, log }) {
     const N = await q("SELECT l.user_id::int u,l.own,l.name,l.taken_from from_,count(*)::int n,count(c.meter_id)::int done FROM reading_lists l LEFT JOIN (SELECT DISTINCT meter_id FROM counted WHERE month=$1) c ON c.meter_id=l.meter_id WHERE l.month=$1 AND l.name<>'' GROUP BY 1,2,3,4 ORDER BY 3", [M]); for (const p of merged) p.lists = N.filter(x => x.u === p.id).map(({ u, from_, ...x }) => ({ ...x, from: from_ }));
     return { month: M.slice(0, 7), people: merged, free };
   });
-  on('GET', 'lists/(\\d+)', 'assign', async ({ url, m }) => q(`SELECT m.id::int,m.kind,m.label,m.meter_number no,a.id a,a.name_en en,a.name_dv dv,a.plot_number n,EXISTS(SELECT 1 FROM counted c WHERE c.meter_id=m.id AND c.month=$2) done FROM reading_lists l JOIN meters m ON m.id=l.meter_id JOIN addresses a ON a.id=m.address_id WHERE l.user_id=$1 AND l.month=$2 AND NOT l.own ORDER BY a.name_en NULLS LAST,a.id,m.kind,m.id`, [m[1], month(url.searchParams.get('m'))]));
+  on('GET', 'lists/(\\d+)', 'assign', async ({ url, m }) => q(`SELECT m.id::int,m.kind,m.label,m.meter_number no,a.id a,a.name_en en,a.name_dv dv,a.plot_number n,EXISTS(SELECT 1 FROM counted c WHERE c.meter_id=m.id AND c.month=$2) done,(SELECT value::float FROM counted c WHERE c.meter_id=m.id AND c.month<$2 ORDER BY c.month DESC,(c.status='accepted') DESC,c.taken_at DESC LIMIT 1) last FROM reading_lists l JOIN meters m ON m.id=l.meter_id JOIN addresses a ON a.id=m.address_id WHERE l.user_id=$1 AND l.month=$2 AND NOT l.own ORDER BY a.name_en NULLS LAST,a.id,m.kind,m.id`, [m[1], month(url.searchParams.get('m'))]));
   on('PUT', 'lists/(\\d+)', 'assign', ({ user, m, body }) => tx(async t => {
     const M = month(body.month), [u] = await t('SELECT username FROM users WHERE id=$1', [m[1]]); need(u, 'Not found.', 404); const a = body.address ? String(body.address) : null;
     const r = await t(`DELETE FROM reading_lists l USING meters m WHERE m.id=l.meter_id AND l.user_id=$1 AND l.month=$2 AND NOT l.own AND ($3::text IS NULL OR m.address_id=$3) RETURNING 1`, [m[1], M, a]); await log(t, user, a ? 'House taken off a reading list' : 'Reading list removed', `${u.username}, ${M.slice(0, 7)}`); return { removed: r.length };
   }));
   on('POST', 'lists/copy', 'assign', ({ user, body }) => tx(async t => {
     const to = month(body.month), from = month(body.from); need(to !== from, 'Choose another month.');
-    const r = await t(`INSERT INTO reading_lists(month,user_id,meter_id,given_by,name,pos) SELECT $1,l.user_id,l.meter_id,$3,l.name,l.pos FROM reading_lists l JOIN meters m ON m.id=l.meter_id AND m.active JOIN users u ON u.id=l.user_id AND may(u.id,'read') WHERE l.month=$2 AND NOT l.own AND NOT EXISTS(SELECT 1 FROM reading_lists x WHERE x.month=$1 AND x.meter_id=l.meter_id AND NOT x.own) ON CONFLICT DO NOTHING RETURNING 1`, [to, from, user.id]);
+    const r = await t(`INSERT INTO reading_lists(month,user_id,meter_id,given_by,name,pos) SELECT $1,l.user_id,l.meter_id,$3,l.name,l.pos FROM reading_lists l JOIN meters m ON m.id=l.meter_id AND m.active JOIN users u ON u.id=l.user_id AND may(u.id,'read') WHERE l.month=$2 AND NOT l.own AND NOT EXISTS(SELECT 1 FROM reading_lists x WHERE x.month=$1 AND x.meter_id=l.meter_id AND NOT x.own) AND ($4::bigint IS NULL OR l.user_id=$4) ON CONFLICT DO NOTHING RETURNING 1`, [to, from, user.id, Number(body.user) || null]);
     need(r.length, `There is nothing to copy from ${from.slice(0, 7)}.`); await log(t, user, 'Reading lists copied', `${from.slice(0, 7)} to ${to.slice(0, 7)}`); return { copied: r.length };
   }));
   // The reader's own list, chosen on the map.

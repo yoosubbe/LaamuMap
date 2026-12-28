@@ -1,6 +1,7 @@
 // The map: the drawing's own lines, smooth movement, and finding what was tapped.
-import { $ } from './ui.js';
-export const M = { shapes: [], byId: new Map(), places: new Map(), loose: new Map(), units: [], cats: [], sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, dots: false, preview: false, layer: 'my', place: null, maxZoom: 20, nets: [], line: null, z: 1 };
+import { $, drawing } from './ui.js';
+import { within, onEdge } from './cut.js';
+export const M = { shapes: [], byId: new Map(), places: new Map(), loose: new Map(), biz: new Map(), roads: [], units: [], cats: [], sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, guest: () => false, dots: false, preview: false, layer: 'my', place: null, maxZoom: 20, nets: [], line: null, z: 1 };
 const cv = $('map'), g = cv.getContext('2d'), off = document.createElement('canvas'), o = off.getContext('2d');
 let W = 0, H = 0, D = 1, lines = [], texts = new Map(), loose = [], plain = false, lim = { x0: 0, x1: 1e4, y0: 0, y1: 9e3 };
 export const view = { x: 5000, y: 5400, k: .3 };
@@ -24,15 +25,30 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)');
 export const areaOf = P => Math.abs(P.reduce((s, p, i) => { const n = P[(i + 1) % P.length]; return s + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
 const box = (s, P) => { s.x0 = s.y0 = 1e9; s.x1 = s.y1 = -1e9; for (const [x, y] of P) { if (x < s.x0) s.x0 = x; if (x > s.x1) s.x1 = x; if (y < s.y0) s.y0 = y; if (y > s.y1) s.y1 = y; } s.cx = (s.x0 + s.x1) / 2; s.cy = (s.y0 + s.y1) / 2; return s; };
 export const nodv = s => s.replace(/[\u07a6-\u07b0]/g, ''), norm = s => (s ?? '').normalize('NFC').toLowerCase().replace(/[\s'’"().,_/-]+/g, '');
-export const title = u => u.en || u.dv || (u.n ? `Plot ${u.n}` : 'No name yet');
+export const title = u => u.en || u.dv || !(u.hush && M.guest()) && u.as || (u.n ? `Plot ${u.n}` : 'No name yet');
 // A tapped area stands for the joined place it belongs to.
 export const unitOf = s => s && (s.g && M.places.get(s.g) || s);
 export const partsOf = u => u.parts ?? [u];
 
 // The drawing reaches a little further than its closed areas.
 const edges = L => { const e = box({}, L.flatMap(l => { if (l.m || !l.s) return []; const n = l.d.match(/-?[\d.]+/g)?.map(Number) ?? [], P = []; for (let i = 1; i < n.length; i += 2) P.push([n[i - 1], n[i]]); return P; })); return e.x1 > e.x0 ? [[e.x0, e.y0], [e.x1, e.y1]] : []; };
+// The colours of the map. The lines of the drawing stay where they are, only thinner to the eye.
+// They come from the server, because they can be changed in Settings.
+export const LAND = {};
+// What a house can be marked as.
+export const MARK = { live: 'Lived in', build: 'Under construction', empty: 'Empty plot' };
+let coast = null; const tinted = () => !!coast && !over(), isGreen = f => { const m = /^#(..)(..)(..)$/.exec(f ?? ''); if (!m) return false; const [r, g, b] = m.slice(1).map(x => parseInt(x, 16)); return g > r * 1.15 && g > b * 1.15; };
+// Sea, sand, land and plots, under everything else. The canvas counts in the numbers of the drawing here.
+function shore(c, vis) {
+  c.lineJoin = 'round'; for (const [col, w] of [[LAND.deep, 520], [LAND.reef, 220], [LAND.sand, 32]]) { c.strokeStyle = col; c.lineWidth = w; c.stroke(coast); } c.fillStyle = LAND.road; c.fill(coast, 'evenodd');
+  c.fillStyle = LAND.plot; for (const s of M.shapes) if (!vis || vis(s)) c.fill(s.path);
+}
+// What a business is: its name, icon and colour.
+export const KIND = { shop: ['Shop', 'shop', '#bfe0f0'], cafe: ['Café', 'cup', '#ffd59b'], restaurant: ['Restaurant', 'food', '#ffc9a3'], other: ['Other', 'star', '#dbe4ea'] };
+// The point inside an area that is farthest from its edges.
+const heart = s => { let b = [s.cx, s.cy, -1]; for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const x = s.x0 + (s.x1 - s.x0) * i / 16, y = s.y0 + (s.y1 - s.y0) * j / 16; if (!within(s.p, x, y)) continue; const d = onEdge(s.p, x, y).d - Math.hypot(x - s.cx, y - s.cy) * .16; if (d > b[2]) b = [x, y, d]; } return b; };
 export function setMap(m, preview) {
-  const b = m.background; plain = Array.isArray(b); M.preview = !!preview;
+  const b = m.background; plain = Array.isArray(b); M.preview = !!preview; if (m.colors) Object.assign(LAND, m.colors); coast = !preview && m.coast ? new Path2D(m.coast) : null;
   lines = plain ? b.map(l => ({ f: l.fill, path: new Path2D('M' + l.points.map(p => p.join(' ')).join('L') + 'Z') })) : b.lines.map(l => { let path = new Path2D(l.d); if (l.m) { const q = new Path2D(); q.addPath(path, new DOMMatrix(l.m)); path = q; } return { ...l, path }; });
   texts = new Map(); loose = []; for (const t of plain ? [] : b.texts) if (t.id) texts.set(t.id, [...texts.get(t.id) ?? [], t]); else loose.push(t);
   M.shapes = m.shapes.map(s => { box(s, s.p); s.path = new Path2D('M' + s.p.map(p => p.join(' ')).join('L') + 'Z'); s.area = areaOf(s.p); return s; }).sort((a, b) => b.area - a.area);
@@ -40,13 +56,19 @@ export function setMap(m, preview) {
   for (const s of M.shapes) M.places.get(s.g)?.parts.push(s); for (const p of M.places.values()) if (p.parts.length) box(p, p.parts.flatMap(s => s.p)); else M.places.delete(p.id);
   M.units = [...M.places.values(), ...M.shapes.filter(s => !M.places.has(s.g))]; for (const u of M.units) { u.kE = norm(u.en); u.kD = norm(u.dv); u.kN = nodv(u.kD); }
   if (!preview) M.loose = new Map((m.loose ?? []).map(u => [u.id, { ...u, h: true, loose: true, parts: [] }]));
-  M.cats = m.categories ?? M.cats;
-  const first = lim.first !== false; lim = { ...box({}, [...M.shapes.flatMap(s => [[s.x0, s.y0], [s.x1, s.y1]]), ...edges(plain ? [] : b.lines)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) home(true); if (!preview && 'place' in m) setLayer(M.layer, m.place); redraw();
+  M.cats = m.categories ?? M.cats; for (const u of M.units) u.kO = (u.o ?? []).map(norm);
+  // Businesses stand in a house, but they are found, tapped and shared like a house. A divided block has its lines, so its names go to the middle of each part.
+  M.roads = (m.roads ?? []).map(r => ({ ...r, kE: norm(r.en), kD: norm(r.dv), kN: nodv(norm(r.dv)) })); if (!preview) M.biz = new Map(); for (const b of m.biz ?? []) {
+    const u = M.places.get(b.a) ?? M.byId.get(b.a); if (!u) continue; const e = { id: 'b' + b.id, biz: b, house: u, en: b.en, dv: b.dv, h: true, parts: partsOf(u), kE: norm(b.en), kD: norm(b.dv), kN: nodv(norm(b.dv)), kO: (b.o ?? []).map(norm) }; Object.assign(e, b.x == null ? { x0: u.x0, x1: u.x1, y0: u.y0, y1: u.y1, cx: u.cx, cy: u.cy } : { x0: b.x, x1: b.x, y0: b.y, y1: b.y, cx: b.x, cy: b.y });
+    M.biz.set(e.id, e); (u.b ??= []).push({ ...b, i: KIND[b.t][1] }); if (b.w) { u.whole = b.t; if (b.p) u.hush = true; if (!u.en && !u.dv) u.as ??= b.en || b.dv; }
+  }
+  for (const l of lines) if (l.cut) { const [a, b, c, d] = l.d.match(/-?[\d.]+/g).map(Number); for (const s of M.shapes) if (onEdge(s.p, (a + c) / 2, (b + d) / 2).d < 1) s.cut = heart(s); }
+  const first = lim.first !== false; lim = { ...box({}, [...M.shapes.flatMap(s => [[s.x0, s.y0], [s.x1, s.y1]]), ...edges(plain ? [] : b.lines)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) start(); if (!preview && 'place' in m) setLayer(M.layer, m.place); redraw();
 }
 // Everything that is not a road, for finding the way.
 export const ground = c => { for (const l of lines) if (l.f && !/^#(f{3}|f{6})$/i.test(l.f)) c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); for (const s of M.shapes) c.fill(s.path); };
 // Houses from a list that have no plot yet. Only staff receive them.
-export const find = id => M.places.get(id) ?? M.byId.get(id) ?? M.loose.get(id);
+export const find = id => M.biz.get(id) ?? M.places.get(id) ?? M.byId.get(id) ?? M.loose.get(id);
 
 /* ---------- drawing ---------- */
 let stale = true, queued = false, layer = { x: 0, y: 0, k: 1, w: 0, h: 0, a: 0 }, selA = 0, last = 0;
@@ -63,16 +85,34 @@ function names(c, d, P, k, V, col, only) {
   c.textAlign = 'center'; c.textBaseline = 'middle';
   if (!only) for (const t of loose) say(c, d, t.t, ...P(t.x, t.y), t.a, t.s * k, 0, col);
   for (const u of V) {
-    const t = u.en || u.dv; if (!t) continue;
-    if (u.place) { say(c, d, t, ...P(u.cx, u.cy), -Math.atan2(S, C), placeSize(u) * k, (u.x1 - u.x0) * .8 * k, col, true); continue; }
-    const q = texts.get(u.id), same = q && q.map(z => z.t).join(' ') === t;
-    if (same) for (const z of q) say(c, d, z.t, ...P(z.x, z.y), z.a, z.s * k, 0, col); else say(c, d, t, ...P(q ? q[0].x : u.cx, q ? q[0].y : u.cy), q ? q[0].a : 0, 5.08 * k, (u.x1 - u.x0) * .82 * k, col);
+    const t = u.en || u.dv || !(u.hush && M.guest()) && u.as; if (!t) continue; const up = u.b ? stepAside(u) : 0;
+    if (u.place) { say(c, d, t, ...P(u.cx, u.cy + up), -Math.atan2(S, C), placeSize(u) * k, (u.x1 - u.x0) * .8 * k, col, true); continue; }
+    const q = u.cut ? null : texts.get(u.id), same = q && q.map(z => z.t).join(' ') === t;
+    if (same) for (const z of q) say(c, d, z.t, ...P(z.x, z.y + up), z.a, z.s * k, 0, col); else say(c, d, t, ...P(q ? q[0].x : u.cut?.[0] ?? u.cx, (q ? q[0].y : u.cut?.[1] ?? u.cy) + up), q ? q[0].a : 0, 5.08 * k, (u.x1 - u.x0) * .82 * k, col);
   }
 }
+// The name of a house makes room for the sign of a business.
+const stepAside = u => { const t = !u.place && !u.cut && texts.get(u.id)?.[0], y = t?.y ?? u.cut?.[1] ?? u.cy, x = t?.x ?? u.cut?.[0] ?? u.cx, w = (u.x1 - u.x0) * .3, L = u.b.filter(b => b.x != null && Math.abs(b.x - x) < w + 14 && Math.abs(b.y - y) < 12); if (!L.length) return 0; const m = L.reduce((a, b) => a + b.y, 0) / L.length, up = Math.min(0, m - y - 8), down = Math.max(0, m + 14 - y), ok = v => y + v > u.y0 + 4 && y + v < u.y1 - 4; return m >= y - 2 ? ok(up) || !ok(down) ? up : down : ok(down) || !ok(up) ? down : up; };
+// Names of roads stand along the road.
+function roadNames(c, d, P, k, vis) { c.textAlign = 'center'; c.textBaseline = 'middle'; for (const r of M.roads) for (const [x, y, a] of r.s) if (vis({ x0: x - 40, x1: x + 40, y0: y - 40, y1: y + 40 })) say(c, d, r.en || r.dv, ...P(x, y), a * Math.PI / 180, Math.min(15, 6.2 * k), 0, '#4a6377', true); }
+// The small signs of businesses. The name stands beside the sign, on the inner side of the house.
+const sized = k => Math.min(12, Math.max(7, 4.6 * k)) * Math.sqrt(M.z), signed = b => b.x != null || !b.w;
+function shopSigns(c, d, P, k, vis, dark) {
+  for (const e of M.biz.values()) { const b = e.biz, u = e.house; if (b.p && M.guest() || !signed(b) || !vis({ x0: b.x - 30, x1: b.x + 30, y0: b.y - 9, y1: b.y + 9 })) continue; const [x, y] = P(b.x, b.y), r = sized(k), [, ic, col] = KIND[b.t]; c.save(); c.setTransform(d, 0, 0, d, x * d, y * d);
+    c.beginPath(); c.arc(0, 0, r + 1.6, 0, 7); c.fillStyle = '#fff'; c.shadowColor = '#1726325a'; c.shadowBlur = 4 * d; c.fill(); c.shadowColor = 'transparent'; c.shadowBlur = 0; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fillStyle = col; c.fill(); const q = r * 1.25 / 24; c.save(); c.scale(q, q); c.translate(-12, -12); c.strokeStyle = '#26343f'; c.lineWidth = 2.2; c.lineCap = c.lineJoin = 'round'; c.stroke(drawing(ic)); c.restore();
+    const own = b.w && !u.en && !u.dv; e.w = 0; if (k > 1.5 && !own) { const t = b.en || b.dv, th = /[\u0780-\u07bf]/.test(t); let f = Math.min(12.5, 4.5 * k) * M.z * (th ? 1.15 : 1); const F = () => c.font = `${th ? 400 : 650} ${f}px ${th ? 'Faruma,Thaana' : 'Figtree'},sans-serif`; F(); const left = P(u.cx, u.cy)[0] < x - 3, room = Math.max(40, (left ? b.x - u.x0 : u.x1 - b.x) * k - r - 8); let w = c.measureText(t).width; const wide = 2 * Math.min(b.x - u.x0, u.x1 - b.x) * k - 6, low = w > room && wide > room * 1.15, most = low ? wide : room; if (w > most) { f = Math.max(f * .62, f * most / w); F(); w = c.measureText(t).width; }
+      // No room beside the sign: the name goes under it.
+      c.textAlign = low ? 'center' : left ? 'right' : 'left'; c.direction = 'ltr'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = dark ? '#435d70' : '#ffffffe6'; c.lineJoin = 'round'; const X = low ? 0 : (left ? -1 : 1) * (r + 4), Y = low ? r + f * .72 : .5; c.strokeText(t, X, Y); c.fillStyle = dark ? '#fff' : '#17212a'; c.fillText(t, X, Y); e.w = low ? 0 : (left ? -1 : 1) * (r + 4 + w); }
+    c.restore(); }
+}
+// The business whose sign or name is under the finger.
+export const bizAt = (x, y) => { if (view.k < .8 || M.layer === 'google') return null; let best = null; for (const e of M.biz.values()) { if (!signed(e.biz) || e.biz.p && M.guest()) continue; const [a, b] = toScreen(e.biz.x, e.biz.y), r = sized(view.k) + 7, d = Math.hypot(x - a, y - b), on = d < r || e.w && Math.abs(y - b) < 11 && (e.w > 0 ? x > a && x < a + e.w : x < a && x > a + e.w); if (on && (!best || d < best.d)) best = { e, d }; } return best?.e ?? null; };
+// The road whose name is under the finger.
+export const roadNameAt = (x, y) => { if (view.k < .7) return null; let best = null; for (const r of M.roads) for (const [X, Y, a] of r.s) { const [p, q] = toScreen(X, Y), t = a * Math.PI / 180 + Math.atan2(S, C), u = (x - p) * Math.cos(t) + (y - q) * Math.sin(t), v = Math.abs((y - q) * Math.cos(t) - (x - p) * Math.sin(t)), w = Math.min(15, 6.2 * view.k) * .3 * (r.en || r.dv).length + 6; if (Math.abs(u) < w && v < 14 && (!best || v < best.v)) best = { r, v }; } return best?.r ?? null; };
 const strokes = (c, k) => {
   const hair = .75 / k, on = over(); if (on && M.layer === 'google') return; c.lineJoin = 'miter';
   if (on) { c.globalAlpha = .6; c.strokeStyle = '#fff'; for (const l of lines) if (l.s) { c.lineWidth = Math.max(l.w, hair) + 2 / k; c.stroke(l.path); } c.globalAlpha = 1; }
-  for (const l of lines) { if (l.f && !(on && /^#f{6}/i.test(l.f))) { c.fillStyle = l.f; if (on) c.globalAlpha = .4; c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); c.globalAlpha = 1; } if (l.s) { c.strokeStyle = l.s; c.lineWidth = Math.max(l.w, hair); c.stroke(l.path); } }
+  const own = tinted(); for (const l of lines) { if (l.f && !((on || own) && /^#f{6}/i.test(l.f))) { c.fillStyle = own && isGreen(l.f) ? LAND.green : l.f; if (on) c.globalAlpha = .4; c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); c.globalAlpha = 1; } if (l.s) { c.strokeStyle = own ? LAND.line : l.s; c.lineWidth = Math.max(l.w, own && k > .7 ? hair * 1.25 : hair); if (own) c.globalAlpha = Math.max(.3, Math.min(.8, .25 + k * .55)); c.stroke(l.path); c.globalAlpha = 1; } }
   if (plain) { c.strokeStyle = '#231f20'; c.lineWidth = hair; for (const s of M.shapes) c.stroke(s.path); }
 };
 // Underground lines keep the same width on the screen at every zoom.
@@ -91,22 +131,24 @@ function render() {
   const sq = !over() && (rot || spin || lead) ? Math.hypot(W, H) * 1.12 : 0, w = sq || W * 1.5, h = sq || H * 1.5, d = Math.min(D, Math.sqrt(9e6 / (w * h)) || 1), k = view.k, hw = (Math.abs(C) * w + Math.abs(S) * h) / 2 / k, hh = (Math.abs(S) * w + Math.abs(C) * h) / 2 / k, L = view.x - hw, T = view.y - hh, R = view.x + hw, B = view.y + hh, on = over(), { x: vx0, y: vy0 } = view;
   const P = (x, y) => { const [a, b] = turn((x - vx0) * k, (y - vy0) * k); return [a + w / 2, b + h / 2]; };
   if (off.width !== Math.ceil(w * d) || off.height !== Math.ceil(h * d)) { off.width = Math.ceil(w * d); off.height = Math.ceil(h * d); }
-  layer = { x: view.x, y: view.y, k, w, h, d, a: angle() }; o.setTransform(1, 0, 0, 1, 0, 0); if (on) o.clearRect(0, 0, off.width, off.height); else { o.fillStyle = '#fff'; o.fillRect(0, 0, off.width, off.height); }
+  layer = { x: view.x, y: view.y, k, w, h, d, a: angle() }; o.setTransform(1, 0, 0, 1, 0, 0); if (on) o.clearRect(0, 0, off.width, off.height); else { o.fillStyle = tinted() ? LAND.sea : '#fff'; o.fillRect(0, 0, off.width, off.height); }
   world(o, d, w, h, view.x, view.y, k); const vis = s => s.x1 > L && s.x0 < R && s.y1 > T && s.y0 < B;
-  o.lineJoin = 'round'; for (const s of M.shapes) if (vis(s)) { const c = M.fill(s, unitOf(s)); if (c) { o.fillStyle = o.strokeStyle = c; o.lineWidth = 1.1; if (on) o.globalAlpha = .5; o.fill(s.path); if (!on) o.stroke(s.path); o.globalAlpha = 1; } }
+  if (tinted()) shore(o, vis); o.lineJoin = 'round'; for (const s of M.shapes) if (vis(s)) { const c = M.fill(s, unitOf(s)); if (c) { o.fillStyle = o.strokeStyle = c; o.lineWidth = 1.1; if (on) o.globalAlpha = .5; o.fill(s.path); if (!on) o.stroke(s.path); o.globalAlpha = 1; } }
   strokes(o, k); const V = M.units.filter(vis), a = Math.min(1, Math.max(0, (k - .85) / .5)), nm = !on || M.layer === 'both';
   if (a > 0 && nm) { o.globalAlpha = a; names(o, d, P, k, V.filter(u => !u.place), '#231f20'); o.globalAlpha = 1; }
   if (k > .3 && nm) names(o, d, P, k, V.filter(u => u.place && placeSize(u) * k > 8.5), '#231f20', true);
+  if (k > .62 && nm) { o.globalAlpha = Math.min(1, (k - .62) / .25); roadNames(o, d, P, k, vis); o.globalAlpha = 1; }
   if (M.fade && !on) { world(o, d, w, h, view.x, view.y, k); o.fillStyle = '#ffffff9c'; for (const s of M.shapes) if (vis(s) && M.fade(s, unitOf(s))) o.fill(s.path); }
   if (M.nets.length) { world(o, d, w, h, view.x, view.y, k); net(o, k, M.nets); if (k > .45) sampleMarks(o, d, P, k, M.nets); }
-  if (M.dots && k > .5) { o.setTransform(d, 0, 0, d, 0, 0); o.fillStyle = '#d98a00'; for (const u of V) if (u.h && !u.en && !u.dv) { o.beginPath(); o.arc(...P(u.cx, u.cy), Math.min(3.2, 1.5 * k + 1), 0, 7); o.fill(); } }
+  if (M.dots && k > .5) { o.setTransform(d, 0, 0, d, 0, 0); o.fillStyle = '#d98a00'; for (const u of V) if (u.h && !u.en && !u.dv && !u.as) { o.beginPath(); o.arc(...P(u.cx, u.cy), Math.min(3.2, 1.5 * k + 1), 0, 7); o.fill(); } }
+  if (k > .8 && nm && M.biz.size && !M.preview) { o.globalAlpha = Math.min(1, (k - .8) / .2); shopSigns(o, d, P, k, vis); o.globalAlpha = 1; }
   o.setTransform(1, 0, 0, 1, 0, 0); if (stale) back = null; stale = false; drawn = performance.now();
 }
 // A small picture of the whole island lies behind it, so fast moves never show an empty edge.
 let back = null, drawn = 0;
 function behind() {
-  const m = 40, x = lim.x0 - m, y = lim.y0 - m, w = lim.x1 - lim.x0 + 2 * m, h = lim.y1 - lim.y0 + 2 * m, k = Math.min(2600 / w, 2600 / h), c = document.createElement('canvas'), b = c.getContext('2d'); c.width = w * k; c.height = h * k;
-  const on = over(); if (!on) { b.fillStyle = '#fff'; b.fillRect(0, 0, c.width, c.height); } b.setTransform(k, 0, 0, k, -x * k, -y * k); if (on) b.globalAlpha = .5; for (const s of M.shapes) { const f = M.fill(s, unitOf(s)); if (f) { b.fillStyle = f; b.fill(s.path); } } b.globalAlpha = 1; strokes(b, k); if (M.nets.length) net(b, k, M.nets); back = { c, x, y, w, h };
+  const m = tinted() ? 420 : 40, x = lim.x0 - m, y = lim.y0 - m, w = lim.x1 - lim.x0 + 2 * m, h = lim.y1 - lim.y0 + 2 * m, k = Math.min(2600 / w, 2600 / h), c = document.createElement('canvas'), b = c.getContext('2d'); c.width = w * k; c.height = h * k;
+  const on = over(); if (!on) { b.fillStyle = tinted() ? LAND.sea : '#fff'; b.fillRect(0, 0, c.width, c.height); } b.setTransform(k, 0, 0, k, -x * k, -y * k); if (tinted()) shore(b); if (on) b.globalAlpha = .5; for (const s of M.shapes) { const f = M.fill(s, unitOf(s)); if (f) { b.fillStyle = f; b.fill(s.path); } } b.globalAlpha = 1; strokes(b, k); if (M.nets.length) net(b, k, M.nets); back = { c, x, y, w, h };
 }
 const moving = () => pts.size > 0 || fly || zoom || Math.hypot(vx, vy) > .004;
 function paint(busy) {
@@ -115,15 +157,15 @@ function paint(busy) {
   paint2(r, ox, oy, cover, on, da);
 }
 function paint2(q, ox, oy, cover, on, da) {
-  if (!back) behind(); const w = layer.w * q, h = layer.h * q, x = W / 2 - w / 2 + ox, y = H / 2 - h / 2 + oy, at0 = () => world(g, D, W, H, view.x, view.y, view.k); g.setTransform(1, 0, 0, 1, 0, 0); if (on) g.clearRect(0, 0, cv.width, cv.height); else { g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); }
+  if (!back) behind(); const w = layer.w * q, h = layer.h * q, x = W / 2 - w / 2 + ox, y = H / 2 - h / 2 + oy, at0 = () => world(g, D, W, H, view.x, view.y, view.k); g.setTransform(1, 0, 0, 1, 0, 0); if (on) g.clearRect(0, 0, cv.width, cv.height); else { g.fillStyle = tinted() ? LAND.sea : '#fff'; g.fillRect(0, 0, cv.width, cv.height); }
   if (!cover) { g.save(); if (on) { g.beginPath(); g.rect(0, 0, cv.width, cv.height); g.rect(x * D, y * D, w * D, h * D); g.clip('evenodd'); } at0(); g.drawImage(back.c, back.x, back.y, back.w, back.h); g.restore(); g.setTransform(1, 0, 0, 1, 0, 0); }
   if (da) { const c = Math.cos(da), s = Math.sin(da); g.setTransform(c, s, -s, c, (W / 2 + ox) * D, (H / 2 + oy) * D); g.drawImage(off, -w * D / 2, -h * D / 2, w * D, h * D); g.setTransform(1, 0, 0, 1, 0, 0); } else g.drawImage(off, x * D, y * D, w * D, h * D);
-  const Z0 = M.sel && find(M.sel), Z = Z0?.loose ? null : Z0, mark = (list, col, a, line) => {
+  const at = M.sel ?? M.front, Z0 = at && find(at), Z = Z0?.loose ? null : Z0, mark = (list, col, a, line) => {
     at0(); g.save(); const P = new Path2D(); for (const s of list) P.addPath(s.path); g.lineJoin = 'round';
     if (on) { g.globalAlpha = a * .45; g.fillStyle = col; g.fill(P); g.globalAlpha = a; g.strokeStyle = '#fff'; g.lineWidth = 7 / view.k; g.stroke(P); g.strokeStyle = line ?? col; g.lineWidth = 3.4 / view.k; g.stroke(P); }
     else { g.globalAlpha = a; g.fillStyle = g.strokeStyle = col; g.lineWidth = 1.1; g.fill(P); g.stroke(P); g.globalAlpha = 1; const E = new Path2D(); for (const s of list) E.rect(s.x0 - 1.5, s.y0 - 1.5, s.x1 - s.x0 + 3, s.y1 - s.y0 + 3); g.clip(E); strokes(g, view.k); } g.restore();
   };
-  if (Z) { mark(partsOf(Z), '#435d70', selA); if (view.k > .85) { g.globalAlpha = selA; names(g, D, toScreen, view.k, [Z], '#fff', true); g.globalAlpha = 1; } }
+  if (Z) { mark(partsOf(Z), '#435d70', M.sel ? selA : 1); if (view.k > .85) { g.globalAlpha = M.sel ? selA : 1; names(g, D, toScreen, view.k, [Z.house ?? Z], '#fff', true); g.globalAlpha = 1; } if (M.biz.size && view.k > .8 && partsOf(Z)[0]) { const h = Z.house ?? Z, was = M.biz; if (h.b) { M.biz = new Map([...was].filter(([, e]) => e.house === h)); g.globalAlpha = M.sel ? selA : 1; shopSigns(g, D, toScreen, view.k, () => true, true); g.globalAlpha = 1; M.biz = was; } } }
   if (M.picks?.size) { const L = [...M.picks].map(i => M.byId.get(i)).filter(Boolean); mark(L, '#a9c3d4', 1, '#435d70'); if (view.k > .85) names(g, D, toScreen, view.k, [...new Set(L.map(unitOf))], '#17212a', true); }
   if (M.nets.length && (Z || M.picks?.size)) { at0(); net(g, view.k, M.nets); }
   if (M.line) { at0(); net(g, view.k, [M.line], true); if (M.line.sample) sampleMarks(g, D, toScreen, view.k, [M.line]); }
@@ -194,11 +236,17 @@ export function show(u, { min = 1.7, max = 3 } = {}) {
 }
 export const atFit = () => !M.free && !rot && !lead && view.k < fitK() * 1.02;
 export const boxOf = P => box({}, P);
-export function home(now) {
+// The map opens close enough to read the names, in the middle of the houses that have a name.
+export const NEAR = 1.7; let opened = null;
+export const atStart = () => !!opened && !rot && !lead && !M.sel && ['k', 'x', 'y'].every(i => view[i] === opened[i]);
+export function start() {
+  const N = M.units.filter(u => u.h && (u.en || u.dv)), L = N.length > 30 ? N : M.shapes, mid = i => L.map(u => u[i]).sort((a, b) => a - b)[L.length >> 1]; if (!L.length) return;
+  Object.assign(view, { k: NEAR, x: mid('cx') - (pad.l - pad.r) / 2 / NEAR, y: mid('cy') - (pad.t - pad.b) / 2 / NEAR }); opened = { ...view }; kick();
+}
+export function home() {
   // The whole island always shows straight, so its size is taken without the turn.
   if (rot || spin || lead) { endLead(); const c = [C, S]; [C, S] = [1, 0]; const k = fitK(), [x, y] = centreAt(k); [C, S] = c; stop(); const a = { ...view }; fly = { a, b: { k, x, y }, t: 0, d: 700, dip: 0 }; return turnTo(0); }
-  const fit = fitK(), [x, y] = centreAt(fit); if (!now) return flyTo({ k: fit, x, y });
-  const k = W < 700 ? Math.max(.32, fit) : fit; Object.assign(view, W < 700 ? { k, x: lim.x0 + (lim.x1 - lim.x0) * .36, y: lim.y0 + (lim.y1 - lim.y0) * .66 } : { k, x, y }); kick();
+  const [x, y] = centreAt(fitK()); flyTo({ k: fitK(), x, y });
 }
 
 /* ---------- touch and mouse ---------- */
