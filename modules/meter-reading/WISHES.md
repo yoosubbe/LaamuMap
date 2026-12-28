@@ -149,3 +149,13 @@ His words, with a picture of the reading page: "there should be an upload button
 - The date and time come from the photo when it holds them, otherwise it is the moment of choosing. The place of the phone is not the place of an older photo, so it is not saved as such. The photo keeps the mark "From gallery", so the one who checks sees it.
 - A photo from another month: say it, and do not put it in this month without asking.
 - Sample: `photo-from-gallery/Photo from gallery.png` in the project files.
+
+## 15. "Reading" and "Upload my list" in the menu (28 December 2026): waits for "build"
+His words, with a picture of the menu: "change the read to reading, and create another tab to upload their reading list. for the people who do the reading sheet, photo, excel, pdf should support".
+
+- The menu says "Reading" in place of "Read". The mode keeps its id `read`.
+- A new line under it, "Upload my list", for everyone with the right to read. It opens the page that is now hidden behind "Get my list", with Open the camera, Photos, Excel and PDF.
+- Camera, photos and Excel already make a person's own list. A PDF does not yet: today it only adds to the list of all meters. Here it has to become the person's own list, found by meter number and Sub.
+- A PDF without text (a scan of the paper) goes the same way as a photo.
+- Before saving, the person sees how many meters were found, and which were not. A reader without the right to add meters makes no new meters with it.
+- Sample: `upload-my-list/Upload my list.png` in the project files.
