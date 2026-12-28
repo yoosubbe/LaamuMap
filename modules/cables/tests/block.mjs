@@ -7,7 +7,7 @@ async function run(event) {
   // The first island ends at x 700, the second starts there.
   await moveAlong({ islandAt: async (t, x) => ({ id: x < 700 ? 1 : 2, open: true }) }, t, { turn: 0, size: 1, ...event }); return out;
 }
-const onBlock = x => x < 50, B = await run({ island: 1, on: onBlock, move: (x, y) => onBlock(x) ? [x + 1.1, y] : [x, y] });
+const onBlock = x => x > 0 && x < 50, B = await run({ island: 1, on: onBlock, move: (x, y) => onBlock(x) ? [x + 1.1, y] : [x, y] });
 ok('block: only the spot on it moves', JSON.stringify(B.lines) === '{"1":[[11.1,10],[200,10],[400,10]]}', B.lines); ok('block: the pit on it moves, the other stays', JSON.stringify(B.points) === '{"1":[13.1,10]}', B.points);
 ok('block: the copy with the older map too', B.maps[9]?.[0].p[0][0] === 11.1 && B.maps[9][0].n === 'x' && !('moved' in B.maps[9][0]) && B.maps[9][1].p[0][0] === 1000, B.maps);
 const S = await run({ island: 2, on: x => x > 900, move: (x, y) => [x + 5, y] });
