@@ -542,3 +542,6 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 - Passwords, the Cloudflare token, or the move command
 - The electricity bill. Everything needed from it is in section 5.
 - A copy of the database, unless something is broken. It has personal details.
+
+## Wishes for the next version (not built yet)
+1. **The map turns while it follows.** His words, with a picture of the first tap on the location button: "when it follows rotate the map towards the pointing area". Today the first tap follows with the map straight, the second tap also turns (`where.js`, `locButton`; `turn.js`, `follow`), and the third stops. Wish: the first tap follows and turns, the next tap stops and makes the map straight. A phone or computer that does not say which way it points only follows, as now. Sample: `design/samples/map-turns-with-you.jpg`. Offered, not asked for: keep the house names upright while the map is turned.
