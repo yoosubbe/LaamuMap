@@ -57,6 +57,7 @@ with sync_playwright() as p:
   d,_=person(name=None);ok('not signed in: refused',d.request.get(U+'api/blocks').status==401 and post(good,d)==401 and 'drawn_blocks' not in d.request.get(U+'api/map').text());d.close()
   if c.request.post(U+'api/users',data=dict(username='coll01',full_name='Invented Person',password='own-pass-99',rights=['view','edit']),headers=H).status in(200,400,409):
     d,_=person(name=None);r=d.request.post(U+'api/login',data=dict(username='coll01',password='own-pass-99'),headers=H)
+    if not r.ok: r=d.request.post(U+'api/login',data=dict(username='coll01',password='own-pass-98'),headers=H) # a second run
     if r.ok:
       d.request.post(U+'api/password',data=dict(old='own-pass-99',password='own-pass-98'),headers=H);s=d.request.get(U+'api/blocks').status;ok('without the right: refused',s==403,s);ok('without the right: cannot change',d.request.put(U+f'api/blocks/{I}',data=dict(remove=True),headers=H).status==403)
     else: ok('second person signs in',False,r.text())
