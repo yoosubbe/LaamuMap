@@ -101,6 +101,8 @@ His words: "i have the pdf list of all the meters now, there is one difference i
 - A house with another name keeps its name. A house from the list without a place stays "Not on the map" until someone chooses the block, so readers can read it already.
 - Sample in the project files, `pdf-meter-list`.
 - Asked: what the meter numbers with "DM-" are (19 of them).
+- **The water list** (a second PDF, the same day): 14 pages, 557 rows, the same columns, no phase, readings with 4 decimals, meter numbers with letters. Every AC No. on it is on the electricity list too, with the same name. So a water meter goes to the house of its AC No., and nobody has to choose twice. One water meter number is there two times, so the app must ask which one is right instead of failing.
+- Both PDFs can be uploaded, in any order. A house chosen for an AC No. counts for its other meter too.
 
 ## 10. Net meters (28 December 2026): waits for his photo
 His words: "there are net meters in included in the list", then "i will show you how to identify net meters later with a photo". Still to ask: one number or two (used, and sent back). Idea: a switch "Net meter" on the meter, a tag and a filter in All meters.
