@@ -1,4 +1,4 @@
-# LaamuMaps module kit 1.0.0
+# LaamuMaps module kit 1.1.0
 
 Read this before every change of a module. Then read `CHANGES.md` from the version in your `module.json` up to now, and bring the module up to date.
 
@@ -44,6 +44,7 @@ modules/<id>/
 | `see` | The right that opens the module |
 | `also` | Rights of the main app that also bring the module to the screen, such as `settings` |
 | `offline` | Rights whose people need the module without internet |
+| `keeps` | What the module now looks after instead of the main app. Only `["contact"]`: contact numbers. See section 8 |
 | `open` | Files of `public/` that people who are not signed in may get. The first one starts |
 
 Meter reading and Cables are older than the kit, so they keep their old names of rights, tables and addresses (`addresses` in their `module.json`). A new module does not do that.
@@ -65,7 +66,8 @@ Meter reading and Cables are older than the kit, so they keep their old names of
 | `setting(key)`, `saveSetting(t, key, value)` | Settings. Start your keys with `<id>.` |
 | `can(user, right)` | True or false. `user` may be null |
 | `changed()` | The public map has changed, send it again |
-| `houses` | `create(t, name)`, `contact(t, id, phone)`, `alias(t, id, name)`, `remove(t, user, id)`, `assign(t, user, id, to, how)`, `PLACED`, `norm`, `far` |
+| `houses` | `create(t, name)`, `contact(t, id, phone)`, `alias(t, id, name)`, `remove(t, user, id)`, `assign(t, user, id, to, how)`, `PLACED`, `norm`, `far`. New in 1.1.0: `contacts(t)`, `contactOf(t, id)`, and the same-name calls of section 9 |
+| `businesses` | The shops, cafés and restaurants in the houses. See section 10 |
 | `location` | `{ id, name }` of the island. There is one now. Never write the name in the code |
 | `files` | A folder only for the files of this module. It moves along to another server |
 | `readSheet(buffer)`, `workbook(name, head, rows, widths)` | Read and write Excel |
@@ -80,9 +82,14 @@ Meter reading and Cables are older than the kit, so they keep their old names of
 ### What the main app tells
 | Event | Data | What to do |
 |---|---|---|
-| `house.moved` | `{ from, to, why, user }` | Your things of `from` go to `to` |
+| `house.moved` | `{ from, to, why, user, merge }` | Your things of `from` go to `to`. `why` is `'assigned'`, `'joined'`, `'split'` or `'merged'`. Only with `'merged'` there is a `merge`: write down with this number what you moved, and what you changed on it |
+| `house.unmerged` | `{ merge, from, to, user }` | Undo. What you wrote down for `merge` and `from` goes back from `to` to `from`, as it was. What was added to `to` afterwards stays there |
 | `house.swapped` | `{ a, b, user }` | Your things of the two houses change places |
 | `house.removing` | `{ id, user }` | Say no with `need`, or let your things go |
+| `business.moved` | `{ id, from, to, user }` | Business `id` now belongs to house `to`. Its things go along |
+| `business.removed` | `{ id, house, user }` | The business is about to go. Its things go back to `house` |
+
+When a whole house moves, its businesses move along and keep their `id`. Then you hear only `house.moved`.
 
 ### Hooks that `start` can return
 | Hook | |
@@ -110,6 +117,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | `pages` | `{ icon, name, can(), open(), badge() }`: a page in the menu |
 | `settings` | `{ icon, name, text, can(), open(back) }`: a line in Settings |
 | `quick(u, a)` | Buttons in the window of a house: `{ name, icon, main, mode }` or `{ name, icon, go() }` |
+| `rows(u, a, b)` | Lines in the window and the card of a house, such as its meters. See section 8 |
 | `house(u, a)` | Something in the details of a house. `a` holds what the server hook `house` added |
 | `map(m)` | The map was loaded. `m` holds what the server hook `map` added |
 | `lines()` | Lines to draw: `{ id, p: [[x, y], ...], color, dash }` |
@@ -118,12 +126,13 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | `boot(mode)` | The app has opened. May be `async` |
 | `leave()` | Before sign-out. Return false to stay, for example when work was not sent |
 | `answers` | `{ question(data) }` for other modules |
-| `hears` | `{ 'cables.saved'(data) }`: something happened somewhere else |
+| `hears` | `{ 'cables.saved'(data) }`: something happened somewhere else. The main app says `'app.houses'` after two houses became one, or after Undo: load your list again |
 | `mapItems(back)`, `mapInfo(net, m)`, `publicItems(options)`, `details()` | Extra lines on the pages Map file, Public map and Address details |
 
 **A mode:** its `id` starts with the id of the module. `{ id, name, chip, icon, can(), offline, follow, fill(u, s), fade(u, s), chips(), summary(), card(u), enter() }`. Only `id`, `name`, `icon` and `can` are needed.
 - `fill` gives the colour of a house, `fade` is true for a house that steps back. Colours of a module show only in its own mode.
 - `chips` is the row at the top, `summary` the card with no house chosen (call `app.sheet(..., 'sum')`), `card` the card of a house.
+- `panel()` is new in 1.1.0: a list beside the map on a computer, and cards to swipe on a phone. See section 11.
 - `chip` is a shorter or clearer name for the button that leaves the mode. `follow` lets the map follow the person.
 
 ### What `app` gives
@@ -132,6 +141,8 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | `can(right)`, `me()`, `offline()`, `location` | Who is here, and is there internet |
 | `mode(id)`, `now()` | Go to a mode, and which one is on |
 | `open(u, far, full)`, `openHouse(u)`, `showAt(u)` | Open a house, also from a page, or only show where it is |
+| `panel()`, `front(id)` | Draw the panel again; bring a house to the front of the cards, or without `id` ask which one is in front |
+| `alike()`, `merge(pair)`, `undoMerge(merge)` | Houses with almost the same name. See section 9 |
 | `sheet(parts, kind)`, `shut(force)`, `base()`, `head(u, extra)`, `more()` | The card on the map. `kind` is `'sum'` or `'mini'`. `more()`: the summary is open |
 | `reload()`, `chips()`, `badges()`, `lines()`, `room()` | Load the map again, or draw a part again |
 | `choose({ title, ids, can(id), count(ids), note, no, none, save(ids), back })` | Choose several houses on the map |
@@ -146,6 +157,8 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 - **Without internet:** `run('queue', 'readwrite', s => s.put({ id, ... }))` keeps work until it is sent, `keep.get`, `keep.set`. Put `module: '<id>'` in everything that you queue
 - **Map:** `M`, `find(id)`, `title(u)`, `partsOf`, `show`, `flyTo`, `boxOf`, `toMap`, `toScreen`, `kick`, `redraw`, `lengthOf`, `metres`, `pinStart`
 
+A house `u` can also have `b`: its businesses, `[{ id, en, dv, t, i, x, y, w }]`. `t` is the type, `i` its icon, `w` is true when the business is the whole place.
+
 A house `u` has `id`, `en`, `dv`, `n` (plot number), `c` (category), `cx`, `cy`, and `loose` when it has no place on the map.
 
 ## 5. How it looks
@@ -156,7 +169,7 @@ A house `u` has `id`, `en`, `dv`, `n` (plot number), `c` (category), `cx`, `cy`,
 - Tags: `tag(text)` grey, `'ok'` green, `'wn'` yellow.
 
 ## 6. Icons
-`ahead`, `around`, `arrow`, `ball`, `boat`, `bolt`, `cable`, `cam`, `check`, `chev`, `clock`, `colors`, `door`, `drop`, `empty`, `eye`, `eyeoff`, `fiber`, `file`, `fit`, `food`, `gauge`, `globe`, `gov`, `health`, `higher`, `home`, `image`, `join`, `key`, `layers`, `leaf`, `left`, `list`, `lock`, `map`, `menu`, `minus`, `money`, `mosque`, `nav`, `next`, `note`, `off`, `out`, `pen`, `people`, `phone`, `pin`, `pinoff`, `plus`, `puzzle`, `road`, `ruler`, `school`, `search`, `send`, `set`, `sewer`, `share`, `shop`, `spin`, `star`, `target`, `text`, `trash`, `turnl`, `turnr`, `undo`, `up`, `user`, `warn`, `way`, `wayl`, `x`
+`ahead`, `around`, `arrow`, `ball`, `boat`, `bolt`, `cable`, `cam`, `check`, `chev`, `clock`, `colors`, `cup`, `door`, `drop`, `empty`, `eye`, `eyeoff`, `fiber`, `file`, `fit`, `food`, `gauge`, `globe`, `gov`, `health`, `higher`, `home`, `image`, `join`, `key`, `layers`, `leaf`, `left`, `list`, `lock`, `map`, `menu`, `minus`, `money`, `mosque`, `nav`, `next`, `note`, `off`, `out`, `pen`, `people`, `phone`, `pin`, `pinoff`, `plus`, `puzzle`, `road`, `ruler`, `school`, `search`, `send`, `set`, `sewer`, `share`, `shop`, `spin`, `star`, `target`, `text`, `trash`, `turnl`, `turnr`, `undo`, `up`, `user`, `warn`, `way`, `wayl`, `x`
 
 An icon that is missing is asked from the main app chat.
 
@@ -165,3 +178,75 @@ An icon that is missing is asked from the main app chat.
 - The version goes up in `module.json`. `bash tools/make_release.sh <id> <version>` checks the module and makes the file.
 - The app saves the database first, tries the new version, and goes back to the old one by itself when it does not start.
 - The owner switches a module off in Settings, Modules. Its data and its rights stay.
+
+## 8. Lines in the window of a house, and contact numbers (1.1.0)
+
+The browser hook `rows(u, a, b)` returns `null` or:
+```
+{ title: 'Meters',
+  rows: [{ icon: 'bolt', tone: 'bolt', name: 'Electricity', text: '95670001', phone: '7770001', end, go() }],
+  add: { name: 'Add a meter', go() } }
+```
+- Only `name` of a row is needed. `phone` becomes a call button. `tone` is the colour of the icon: `'bolt'`, `'drop'` or nothing. `end` is something at the end of the line, such as `tag('To read')`.
+- `a` is the answer about the house, with what your server hook `house` added. The main app draws the lines. They are never asked for people who are not signed in.
+- `b` is a business `{ id, en, dv }`: then return only the lines of that business. Without `b` return only the lines of the house itself.
+- The lines stand in the small window and in the full card. A row can have `phone` and `end` together.
+- After you change something, call `app.reload()` or open the house again.
+
+Contact numbers belong to a meter, not to an address. A module that keeps them says `"keeps": ["contact"]` in its `module.json`. While that version runs:
+- the address form has no box for the contact number, and nothing is deleted,
+- the main app shows the old number only for a house with no `rows` in the hook of that module, and only with the right `details`.
+
+`houses.contacts(t)` gives `[{ id, phone }]` for all houses, `houses.contactOf(t, id)` one number or `null`. Use them once, to copy the numbers to your own table.
+
+## 9. Two houses that are one (1.1.0)
+
+The main app finds the pairs, joins them and can undo it. A module only shows a list. It never joins by itself.
+
+In the browser, only with the right `edit` (otherwise `alike` gives an empty list):
+- `await app.alike()` gives `[{ a, b, why }]`, the surest pair first. `a` and `b` are `{ id, en, dv, n, placed }`. `why` is `'space'`, `'letters'` or `'same'`: the same without spaces, some other letters, or exactly the same name.
+- `await app.merge(pair)` opens the card where the person chooses the right name, or says "Not the same". It gives `{ id, merge }`, `{ different: true }` or `null` when it was closed. `id` is the house that is left.
+- `await app.undoMerge(merge)` puts it back. The main app also offers Undo by itself after joining, and later on the page of the house.
+
+On the server the same work without a screen:
+| | |
+|---|---|
+| `houses.alike(t)` | The same list |
+| `houses.merge(t, user, { a, b, en, dv })` | Gives `{ id, merge }`. `en` and `dv` are the names that stay |
+| `houses.different(t, user, a, b)` | This pair is never shown again |
+| `houses.unmerge(t, user, merge)` | Undo |
+
+What happens: a house without a place goes into the one that has a place. When both have a place, both areas stay on the map and become one address with a new `id`; then you hear `house.moved` two times, with the same `merge`. The other name still finds the house. The old `id` is never given to another house.
+
+## 10. Businesses (1.1.0)
+
+A house can have several businesses. Each has a number `id` that never changes and is never used again. Your table may point to it with `REFERENCES businesses(id)`; let your things go when you hear `business.removed`.
+
+| | |
+|---|---|
+| `businesses.list(t, house)` | `[{ id, house, en, dv, type, public, whole }]`. Without `house` all of them. `type`: `'shop'`, `'cafe'`, `'restaurant'`, `'other'` |
+| `businesses.get(t, id)` | One of them, or `null` |
+
+`t` may also be `app.q`. A thing of a business counts once: for the business, not for its house too. A business can be the whole place, and then the house often has no name of its own. Use the business name then.
+
+## 11. A list beside the map (1.1.0)
+
+A mode can have `panel()`. It returns `null` (then `summary` is used as before) or:
+```
+{ title: 'December', sub: '48 of 428 meters read',
+  short: '48 of 428',             // for the small bar on a phone; without it "sub" is used
+  bar: .11,                       // how far, 0 to 1
+  tool: { icon: 'up', name: 'Send', go() },
+  top: [ ... ],                   // your own parts above the list: seg(), a search box, a button
+  ids: ['p0001', ...],            // the houses, in the order you want
+  row(u) { return { icon, tone, name, text, end } },
+  card(u) { return [ ... ] },     // the card to swipe on a phone; without it the row is used
+  front(u) { ... },               // this house came to the front
+  open(u) { ... },                // tapped; without it the house opens in the usual way
+  empty: 'All meters are read' }
+```
+- **Computer:** a panel on the left, 300 wide. The map, the search and the chips make room. The card of the house stays on the right.
+- **Phone:** the bar, and under it cards that you swipe. The house in front is dark on the map, and the map goes there. Pull up for the list, with the map still in view.
+- `row` and `card` are only called for houses that are in view, so `ids` may be long.
+- Call `app.panel()` when something changed. The place in the list stays as it is. Give the same parts in `top` again when they did not change (make a search box only once), so the person can go on typing.
+- While the panel shows, `summary` is not used and the search bar of the map makes room: on a computer give your own search in `top`, on a phone the search is at the top of the screen.

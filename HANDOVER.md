@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 27 December 2026. Newest version: **2.0.1**. The owner's Windows computer runs 2.0.0 and holds the data; he is moving it to the container.
+Written 27 December 2026. Newest version: **2.1.0**, with Meter reading 1.2.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -447,7 +447,8 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- Whether an update from GitHub also needs the signature is one line in `updates.js`: `GITHUB_NEEDS_KEY`. See the pull request of 2.0.0 for what the owner chose.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.1.0 is in it.
+- The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
 ---
@@ -469,6 +470,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 1.9.0 | Pre-reading list, Houses, not your list, named lists, 4 decimals |
 | 2.0.0 | LaamuMaps: main app, Meter reading and Cables apart, module kit, updates from GitHub, new glass look with one menu |
 | 2.0.1 | Moving to a server that still holds an older copy of the map works. That copy is put aside in `before-move-...`, and comes back if the move fails |
+| 2.1.0 | Businesses in a house. Road names. Names from his PDF, which only fill what is empty. Split a block. Same name: merge and undo. Contact numbers on the meters (Meter reading 1.2.0). Module kit 1.1.0: a list beside the map for a mode |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -478,7 +480,6 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 - A crooked or blurry photo of a list can give a wrong number without a warning. In one test with a crooked photo it was one reading of 41. Straight photos of his real list had none.
 - Not tried on a real iPhone: the compass, the pin, uploading a list photo.
 - Not tried: the Cloudflare part of `laamumap switch`, and real Google Maps.
-- The Windows computer is the real one until `laamumap switch` has run in the container.
 - Water has no price, so it has no amount. Above 600 units of electricity there is no amount.
 - The old tests in `tests/older` need a map that went through all versions and have fixed paths. Use them as examples.
 
@@ -493,7 +494,17 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 1. More locations, such as Gan. The database has a table `locations` with Fonadhoo in it; adding one is not built yet.
 2. **Read the number from the meter photo.** The person always confirms or edits. An unsure number leaves the box empty. Sample: `design/approved-samples/photo-reading-sample.jpg`. Plan in the notes, item 11 after 1.7.1.
 3. The monthly fee for each Sub, if he says yes.
-4. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
+4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
+5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
+
+
+## Built in 2.1.0, as he asked for it
+The wishes and his own words, kept as the reason why it works like this. Where the program differs, the program is right: there is no choice "No meter of its own" (he said a business without a meter simply has none).
+1. **Businesses in a house.** A house keeps its own name and can hold several businesses, each with a name in English and Dhivehi, a type (shop, café, restaurant, other), hours, phone, its own meter if it has one, and "Show to the public". He wants a business to be **public as soon as it is added** (name, type, hours, phone); the switch is on from the start and can hide one. The form says that everyone can see the phone number. Shops that are already in the app keep their setting. Adding one starts with **where it is**, like Set map position: the pin stays in the middle and the map moves under it, for a corner, one side or anywhere in the house. Or "The whole place": the area, or several areas together, gets the colour of the business. Directions to a business lead to its pin; the door of the house stays private. The name stands beside the sign, on the inner side of the house. **Entrance** (his wish, for people who use directions): after choosing the whole place for a business, and after making or joining a whole-block address, the app asks "Where is the entrance?" with the same pin. It can be skipped and added later. Directions end there. The door pin that already exists is used for this. Small signs on the map, a list "In this house" on the house card, found by name and by type, also under the filter "Shop or business". **Common name** (his wish: "there are businesses that have common names people use rather than actual business name"): one box, one or more names, English or Dhivehi. Never drawn on the map; search finds it ("Also called ...") and directions, call and share work from there. Public when the business is public. **Meters of a business:** "businesses have meters too. but not every business": none, one or several, chosen from the meters of the house or added new; no "No meter" choice on the screen, he just does not add one; a business without a house keeps its meters on its own place. A meter counts once, never for the house and the business both. The public never sees the house's owner, details or meters, or a business that is not public. Sample, shown but not yet approved: `design/samples/businesses-*.jpg`.
+2. **Split a block.** Some blocks were divided by the owner and are registered under different names. In Names: tap the block, Edit, "Split this block". Each line is drawn with the pin, one end and then the other; ends stick to the edge, a corner or an earlier line, so a T shape works. Then one row for each part: English and Dhivehi name. Part 1 keeps the id, meters, readings and details of the block; meters can be moved to another part afterwards. It can be joined again. The parts are new areas with their own shape, so a new drawing (SVG) must not lose them. Sample: `design/samples/split-a-block.jpg`.
+3. **Two forms: address and meter.** His words: "address doesn't have a contact number, but meter can have a contact number". The address form has names, category, plot and owner. Each meter has its own form with its own contact number, only for people with the right to see details, and the house card shows a call button for each meter. Contact numbers already saved on a house are copied to its meters and never deleted; a house without meters keeps showing its number until the first meter is added. The meter half is built in the Meter reading module. Agreed with its chat, for **kit 1.1.0** (main app 2.1.0, installed first): `app.houses.contacts(t)` and `contactOf(t, id)`; a screen hook `rows` for the house window in Explore, drawn by the main app and also used for the businesses; and `"keeps": ["contact"]` in module.json, which closes the contact number on the address while that module version runs. Sample: `design/samples/address-and-meter.jpg`.
+4. **Names and roads from his PDF** (LUP chart, December 2026). His words: "can you get the names from this map and add to the map that i have?", "there is road names too". Sample: `design/samples/names-and-roads.jpg`. The names were read from the PDF and put on the right area; the Excel file is in the project files, `names-from-pdf/`, not here. To build: "Import houses" also takes a column "Area" (`p0001`), and has "Only fill in what is empty" switched on, so a name he typed is never replaced. His rule: "i don't want to replace my chart. and i don't want to replace any names that already exist". So the lines, plots and colours stay untouched, no existing English or Dhivehi name is ever overwritten (also where the PDF disagrees), and a preview lists what will be added before it is saved. Road names are new: English and Dhivehi, drawn along the road, found by search, public, changed in Names. The PDF also has people's names on newer plots. Those are personal: never a public name, never in this repository. They only go in the private Owner detail, and only if he asks.
+5. **Same name, spelled differently.** His words: "when you think there are same names with some spelling mistake. make show it in address list as a filter so i can merge it into one". Sample: `design/samples/same-names.jpg`. A filter "Same name" in the Houses list shows pairs that look alike (English or Dhivehi, a letter, a space, aa or a). Merge: he picks the right spelling, everything of both moves to one house with its place, the other spelling stays findable, and Undo. "Not the same" is remembered. Two names that each have a place: both places stay and become one address (joined). The app never merges by itself. The matching, merging and undo belong to the main app (`houses.js` has `far`, `alias`, `assign`), offered to modules through the kit; the Houses list is in the Meter reading module. Needs the right to edit names.
 
 ---
 

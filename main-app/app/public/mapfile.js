@@ -1,5 +1,5 @@
 // The drawing of the island: a new file, its versions, and the import of many houses from Excel.
-import { h, icon, toast, api, safe, ask, form, card, row, item, tag, sw, btn, when, num, page, closePage, clean } from './ui.js';
+import { h, put, icon, toast, api, safe, ask, form, card, row, item, tag, sw, btn, when, num, page, closePage, clean } from './ui.js';
 import { M, setMap, show, redraw, toScreen, boxOf } from './map.js';
 import { G, matchPage, scalePage } from './layers.js';
 import { pointsPage } from './place.js';
@@ -7,11 +7,24 @@ import { app, call } from './mods.js';
 
 /* ---------- import ---------- */
 let from = null; // the page to go back to
-export function importPage(back = from) { from = back; page('Import houses', { back, sub: 'Fill in many houses at once, from Excel' }, h('.note', {}, h('span', {}, 'The first row needs column names: English name, Dhivehi name, Plot number, Category. You can also use the names of your details, such as Owner.')), form('Check the file', async f => { const file = f.get('file'); if (!file?.size) throw Error('Choose an Excel file first.'); const r = await api('POST', 'import/preview', file, { raw: true }); clean(); review(r); }, h('label', {}, 'Excel file (.xlsx)', h('input.in', { type: 'file', name: 'file', accept: '.xlsx' })))); }
+export function importPage(back = from) {
+  from = back; const own = h('div'); page('Import houses', { back, sub: 'Fill in many houses at once, from Excel' }, own, h('.note', {}, h('span', {}, 'The first row needs column names: English name, Dhivehi name, Plot number, Category, or Area with the number of the plot, such as p0123. You can also use the names of your details, such as Owner.')),
+    form('Check the file', async f => { const file = f.get('file'), fill = !!f.get('fill'); if (!file?.size) throw Error('Choose an Excel file first.'); const r = await api('POST', 'import/preview' + (fill ? '?fill=1' : ''), file, { raw: true }); clean(); fill ? filling(r) : review(r); }, h('label', {}, 'Excel file (.xlsx)', h('input.in', { type: 'file', name: 'file', accept: '.xlsx' })), card(sw('Only fill in what is empty', 'Names that are on the map stay as they are', true, null, { name: 'fill' }))));
+  // The names that were read from the owner's own drawing.
+  api('GET', 'import/names').then(r => { if (own.isConnected && r.rows.length) put(own, h('.gh', {}, 'Ready for you'), card(item('text', `${num(r.rows.length)} names from your PDF map`, 'Only where a name is missing. Look first, then add.', icon('next', 18), () => filling(r, true))), h('.gap')); }).catch(() => {});
+}
+const both = x => [x.en, x.dv].filter(Boolean).join(', ');
+// Shows what will be added. Nothing that is on the map now is changed.
+function filling(r, mine) {
+  const { rows, differ, same, gone, ignored, unknown } = r, more = (L, n = 60) => L.length > n && h('p.none', {}, `and ${num(L.length - n)} more`);
+  page(mine ? 'Names from your PDF map' : 'Check the import', { back: () => importPage(), sub: 'Nothing is saved yet' }, card(row('Will be filled in', num(rows.length)), row('Already on the map', num(same)), differ.length > 0 && row('Another name is there, it stays', num(differ.length)), gone > 0 && row('Not matched to a plot', num(gone))), ignored.length > 0 && h('.note', {}, h('span', {}, `These columns are not used: ${ignored.join(', ')}`)), unknown.length > 0 && h('.note.warn', {}, h('span', {}, `These categories do not exist, so they are left out: ${unknown.slice(0, 12).join(', ')}`)),
+    rows.length > 0 && btn(`Add to ${num(rows.length)} ${rows.length === 1 ? 'house' : 'houses'}`, 'check', safe(async e => { const b = e.currentTarget; b.disabled = true; try { const s = await api('POST', 'import/save', { rows, fill: true }); await app.reload(); await closePage(true); toast(`Added to ${num(s.saved)} houses`); } finally { b.disabled = false; } })), h('.note.good', {}, icon('lock', 20), h('span', {}, 'Your map, its lines and every name that is there now stay as they are.')),
+    differ.length > 0 && [h('h3', {}, 'Your name stays'), card(differ.slice(0, 60).map(d => item('home', d.now, `In the file: ${d.file}`))), more(differ)], rows.length > 0 && [h('h3', {}, 'What will be added'), card([...rows].sort((a, b) => (b.ask ?? 0) - (a.ask ?? 0)).slice(0, 60).map(x => item('plus', both(x) || 'Details', x.now ? `For ${x.now}` : null, x.ask ? tag('Please check', 'wn') : null))), more(rows)]);
+}
 function review(r) {
   const { rows, ignored, unknown } = r, open = rows.filter(x => !x.id), ok = rows.length - open.length;
-  page('Check the import', { back: () => importPage() }, card(row('Rows', num(rows.length)), row('Matched to a plot', num(ok)), row('Need a plot', num(open.length))), ignored.length > 0 && h('.note.warn', {}, h('span', {}, `These columns are not used: ${ignored.join(', ')}`)), unknown?.length > 0 && h('.note.warn', {}, h('span', {}, `These categories do not exist, so they are left out: ${unknown.slice(0, 12).join(', ')}`)),
-    ok > 0 && btn(`Import ${ok} ${ok === 1 ? 'address' : 'addresses'}`, 'up', safe(async e => { const b = e.currentTarget; b.disabled = true; try { const s = await api('POST', 'import/save', { rows: rows.filter(x => x.id) }); await app.reload(); await closePage(true); toast(`${s.saved} addresses imported`); } finally { b.disabled = false; } })),
+  page('Check the import', { back: () => importPage() }, card(row('Rows', num(rows.length)), row('Matched to a plot', num(ok)), row('Need a plot', num(open.length))), h('.note.warn', {}, icon('warn', 21), h('span', {}, 'Names that are on the map now are replaced by the names in the file.')), ignored.length > 0 && h('.note.warn', {}, h('span', {}, `These columns are not used: ${ignored.join(', ')}`)), unknown?.length > 0 && h('.note.warn', {}, h('span', {}, `These categories do not exist, so they are left out: ${unknown.slice(0, 12).join(', ')}`)),
+    ok > 0 && btn(`Import ${ok} ${ok === 1 ? 'address' : 'addresses'}`, 'up', safe(async e => { const b = e.currentTarget; b.disabled = true; try { const s = await api('POST', 'import/save', { fill: false, rows: rows.filter(x => x.id) }); await app.reload(); await closePage(true); toast(`${s.saved} addresses imported`); } finally { b.disabled = false; } })),
     open.length > 0 && [h('h3', {}, 'Tap a row to pick its plot, or leave it out'), card(open.slice(0, 200).map(x => item('pin', x.en || x.dv, x.n ? `Plot ${x.n}` : `Row ${x.row}`, tag('Pick'), () => pickFor(x, r))))]);
 }
 const pickFor = (x, r) => app.pickOne(`Tap the plot for ${x.en || x.dv}`, u => u.place ? 'This is a joined place. Pick a single plot.' : r.rows.some(q => q.id === u.id) ? 'Another row already uses that plot.' : null, u => { x.id = u.id; review(r); }, () => review(r));

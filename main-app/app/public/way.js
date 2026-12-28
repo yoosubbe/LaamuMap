@@ -20,7 +20,7 @@ const x = () => h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onc
 export async function wayTo(u) {
   wayEnd(); const me = W = { u, stage: 'load' }; document.body.classList.add('way'); card('load', 'Looking for the way', h('span', {}, 'To ', name(u)), x()); await new Promise(r => setTimeout(r, 60));
   // The server only says on which side of the house to stop.
-  const s = G.app.offline() ? null : await api('GET', 'way/' + u.id, null, { silent: true }).catch(() => null); if (W !== me) return; me.stop = s?.stop ?? null;
+  const s = u.biz?.x != null ? { stop: [u.biz.x, u.biz.y] } : G.app.offline() ? null : await api('GET', 'way/' + (u.house?.id ?? u.id), null, { silent: true }).catch(() => null); if (W !== me) return; me.stop = s?.stop ?? null;
   let q; try { q = await roads(closed()); if (W !== me) return; if (!q.size || !goal(q, me)) throw 0; } catch { if (W === me) { stop(); toast('No way was found on this map.'); } return; } me.q = q;
   if (M.me) return look(); if (!able() || !okPlace(G.place) || !G.ok('me')) return pick(); if (!running()) locate(); wait();
 }

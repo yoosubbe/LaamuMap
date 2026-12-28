@@ -5,6 +5,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { readSize, match } from './mapscan.js';
 import { saveMap } from './db.js';
+import { lastNo, idOf } from './houses.js';
+import { wholeAgain, partsAgain } from './lands.js';
 const title = a => a.name_en || a.name_dv || (a.plot_number ? `Plot ${a.plot_number}` : 'Unnamed plot');
 
 export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host }) {
@@ -33,8 +35,8 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
         const net = r.net?.kinds.length ? await lines('preview', { q, net: r.net }) : null, only = r.plots.length < 20 && net?.info.kinds.some(k => k.total); me.netInfo = net?.info; me.netView = net?.view; if (r.net && !net) me.groups = r.net.groups;
         if (only) { Object.assign(me, { r, only: true, state: 'ready', summary: { only: true, net: me.netInfo } }); fs.rmSync(file, { force: true }); fs.rmSync(out, { force: true }); return; }
         if (r.plots.length < 20) throw Error('Only a few closed plots were found, and no underground lines. Check that the plot lines are visible, or that the layers are named Electricity, Fiber, Water and Sewerage.');
-        const O = await old(), m = match(O, r.plots), by = new Map(O.map(o => [o.id, o]));
-        Object.assign(me, { r, m, state: 'ready', summary: { net: me.netInfo, groups: me.groups,
+        const { old: O, kept } = await wholeAgain(q, await old(), r.plots), m = match(O, r.plots), by = new Map(O.map(o => [o.id, o]));
+        Object.assign(me, { r, m, kept, state: 'ready', summary: { net: me.netInfo, groups: me.groups,
           matched: m.byNew.size, fresh: r.plots.length - m.byNew.size, unsure: [...m.unsure].map(i => title(by.get(m.byNew.get(i)))),
           gone: m.gone.map(id => by.get(id)).filter(a => a.name_en || a.name_dv).map(title), goneCount: m.gone.length, lost: r.lost,
           names: [...m.byNew].map(([i, id]) => ({ now: by.get(id), svg: r.plots[i] })).filter(({ now, svg }) => (svg.en && now.name_en && svg.en !== now.name_en) || (svg.dv && now.name_dv && svg.dv !== now.name_dv)).map(({ now, svg }) => ({ now: title(now), drawing: svg.en || svg.dv })) } });
@@ -49,7 +51,7 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
     return { ...net, background: { ...job.r.background, texts: job.r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: 'n' + p }) })) }, shapes: job.r.plots.map((o, i) => ({ id: 'n' + i, p: o.points, f: o.fill, en: o.en, dv: o.dv, h: true, mark: !job.m.byNew.has(i) ? 'new' : job.m.unsure.has(i) ? 'unsure' : '' })) }; });
   on('POST', 'mapfile/discard', 'map', async () => { need(job?.state !== 'working', 'Wait until the map is read.', 409); job = null; return {}; });
   on('POST', 'mapfile/publish', 'map', async ({ user, body }) => {
-    need(job?.state === 'ready' && job.id === body.id, 'Upload the map again.', 409); const { r, m, name } = job; job.state = 'saving';
+    need(job?.state === 'ready' && job.id === body.id, 'Upload the map again.', 409); const { r, m, name, kept } = job; job.state = 'saving';
     try {
       await tx(async t => {
         await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); await lines('keep', { t });
@@ -59,11 +61,12 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
           await t('INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT $1,address_id,points,fill FROM plot_shapes WHERE map_version_id=(SELECT id FROM map_versions WHERE is_current)', [v.id]);
           await t('UPDATE map_versions SET is_current=false WHERE is_current'); await t('UPDATE map_versions SET is_current=true WHERE id=$1', [v.id]); await lines('save', { t, net: r.net, user }); await log(t, user, 'New underground lines published', name); return;
         }
-        const [{ n }] = await t("SELECT coalesce(max(substr(id,2)::int),0) n FROM addresses"); let next = Number(n);
-        const S = r.plots.map((o, i) => ({ ...o, id: m.byNew.get(i) ?? 'p' + String(++next).padStart(4, '0'), fresh: !m.byNew.has(i) })), N = S.filter(s => s.fresh), K = S.filter(s => !s.fresh && (s.en || s.dv));
+        let next = await lastNo(t);
+        const S = r.plots.map((o, i) => ({ ...o, id: m.byNew.get(i) ?? idOf(++next), fresh: !m.byNew.has(i) })), N = S.filter(s => s.fresh), K = S.filter(s => !s.fresh && (s.en || s.dv));
         await t('INSERT INTO addresses(id,name_en,name_dv,is_address) SELECT * FROM unnest($1::text[],$2::text[],$3::text[],$4::bool[])', [N.map(s => s.id), N.map(s => s.en), N.map(s => s.dv), N.map(s => !!(s.en || s.dv) || (!s.ring && s.area < 4500))]);
         await t(`UPDATE addresses a SET name_en=${body.names ? 'coalesce(x.en,a.name_en)' : 'coalesce(a.name_en,x.en)'},name_dv=${body.names ? 'coalesce(x.dv,a.name_dv)' : 'coalesce(a.name_dv,x.dv)'} FROM unnest($1::text[],$2::text[],$3::text[]) AS x(id,en,dv) WHERE a.id=x.id`, [K.map(s => s.id), K.map(s => s.en), K.map(s => s.dv)]);
-        await saveMap(t, name, r.size, { ...r.background, texts: r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: S[p].id }) })) }, S, user.id);
+        const again = partsAgain(S, kept ?? []); S.push(...again.add);
+        const version = await saveMap(t, name, r.size, { ...r.background, texts: r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: S[p].id }) })) }, S, user.id); await again.save(t, version);
         if (r.net?.kinds.length) await lines('save', { t, net: r.net, user });
         await log(t, user, 'New map published', name);
       });
