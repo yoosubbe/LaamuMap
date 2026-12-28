@@ -75,10 +75,11 @@ A web map of the island Fonadhoo in Laamu Atoll, Maldives. It finds any house by
 
 ## Rights
 - Set per person with switches. Nobody can give a right he does not have. One account always keeps all rights.
-- Main app: `details`, `edit`, `import`, `photos`, `addphotos`, `map`, `people`, `fields`, `history`, `settings`. Meter reading: `meters`, `addmeters`, `read`, `check`, `assign`, `prelist`. Cables: `seelines`, `lines`. A new module brings its own in `module.json`.
+- Main app: `details`, `edit`, `import`, `photos`, `addphotos`, `map`, `people`, `fields`, `history`, `settings`. Meter reading: `meters`, `addmeters`, `meter-reading.edit`, `meter-reading.move`, `meter-reading.delete`, `read`, `check`, `assign`, `meter-reading.all`, `prelist`. Cables: `seelines`, `lines`. A new module brings its own in `module.json`.
 - With 2.0.0 `import` was split: `prelist` is the list from paper. Everyone who had `import` got both, and everyone got `seelines`, so nobody lost anything.
+- With Meter reading 1.6.0 `addmeters` was split: it is now only "Add meters", and edit, move and delete are rights of their own. Everyone who had `addmeters` got all of them.
 - Names (`edit`) and meters (`addmeters`) are separate modes and separate rights.
-- Some rights need another one: `addmeters`, `read`, `check` and `assign` need `meters`; `import` and `prelist` need `details`; `lines` needs `seelines`.
+- Some rights need another one: `addmeters`, `read`, `check`, `assign` and the four `meter-reading.` rights need `meters`; `import` and `prelist` need `details`; `lines` needs `seelines`.
 
 ## Location
 - Everyone who uses the map must allow location. There is a switch in Settings, Public map, to turn this rule off.
@@ -447,7 +448,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.2.1 is in it, also Meter reading 1.5.0 and Cables 1.2.0 as updates of their own.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.2.1 is in it, also Meter reading 1.6.0 and Cables 1.2.0 as updates of their own.
 - The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 

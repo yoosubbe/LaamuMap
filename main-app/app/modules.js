@@ -55,9 +55,10 @@ async function migrate(db, c) {
 }
 
 // Accounts that had every right also get the rights of a new module. Nobody else gets anything.
+// A module's own database file can have given some of them already, so each one that is missing is added.
 export async function newRights({ q, tx }, RIGHTS) {
   const known = (await q("SELECT value FROM settings WHERE key='rights_known'"))[0]?.value ?? [], fresh = RIGHTS.filter(r => !known.includes(r)); if (!fresh.length) return;
-  await tx(async t => { const base = known.filter(r => RIGHTS.includes(r)); await t('UPDATE users SET rights=rights||$1::text[] WHERE rights @> $2::text[] AND NOT rights && $1::text[]', [fresh, base]); await t("INSERT INTO settings VALUES('rights_known',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [JSON.stringify([...known, ...fresh])]); });
+  await tx(async t => { const base = known.filter(r => RIGHTS.includes(r)); if (base.length) await t('UPDATE users SET rights=rights||ARRAY(SELECT x FROM unnest($1::text[]) x WHERE NOT x=ANY(rights)) WHERE rights @> $2::text[]', [fresh, base]); await t("INSERT INTO settings VALUES('rights_known',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [JSON.stringify([...known, ...fresh])]); });
 }
 
 // Connects the modules that started with the rest of the app.
