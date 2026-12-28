@@ -2,30 +2,23 @@
 
 The underground lines on the map (electricity, fiber, water and sewerage) and their details. Version and rights are in `module.json`. Its chat starts with `CLAUDE.md`.
 
-`server.js` and `lines.js` hold the addresses. `public/main.js` is for people who are signed in, `public/view.js` is the small part for everyone.
+`server.js` starts it. `lines.js` holds the lines, `work.js` the drawing tools, points and files, `ai.js` reads an Illustrator or PDF file. `public/view.js` is the small part for everyone. The rest of `public/` is only for people who are signed in: `main.js` starts it, `show.js` paints, `road.js` finds the way along a road, `draw.js` draws a line, `tools.js` works on a line that is there, `file.js` brings in a file.
 
-## Wish: tools for drawing (28 December 2026). Not built, waits for "build"
-Sample pictures: project files, `cables-drawing-tools/`.
+Test, on a new test map after `setup_fresh.py`: `python3 modules/cables/tests/pipes.py`.
 
-Now: every point is tapped by hand, lines cut across plots, and the finger hides the point.
+## Since 1.2.0 (28 December 2026)
+The owner asked for tools to draw, then sent his own drawing and wrote "start this module only". Sample pictures: project files, `cables-drawing-tools/`.
+- **Drawing:** follow the road, left, middle or right of it, feet from the plots, depth in feet, stick, zoom circle, straight corners, exact length.
+- **On a line that is there:** go on, lines to houses, a second line beside it, cut, join.
+- **Points:** cabinet, DP (there or planned), junction. Water: valve. Sewerage: catch pit, manhole, pump, with cover and bottom level.
+- **Pipes:** size, slope and the level at both ends. With one level and the slope, the other level is worked out.
+- **Bring in a file:** the owner's Illustrator file, with the layers Main Cables, Customer Cable, Cable Junction, Existing CAB & DP and Planned DP. It is placed by its house names. "Take back" hides everything of a file again. The file and its positions never go into this repository.
+- **Lines without depth:** one depth for all of them, because his file has none.
 
-1. **Road:** tap the start and the end, the line follows the road.
-2. **Side of the road:** left, middle or right, and how many metres from the plots.
-3. **Stick:** a point jumps to a line, the end of a line or a plot corner that is close. A zoom circle shows what is under the finger.
-4. **Straight and Length:** 90° corners, and the length of a piece typed in metres.
-5. **Beside:** a new line next to one that is there, at a set distance.
-6. **Houses:** tap houses, each gets a short line from the main cable.
-7. **Continue, Cut, Join:** go on with a line, make two of one, or one of two.
-8. On a computer: the next piece and its length follow the mouse. Double-click finishes, Esc stops.
+Depth and distance are kept in metres and shown in feet. Levels are in metres. Lines to houses, points, levels and distances never go to people who are not signed in.
 
-Added after the owner's own drawing (28 December 2026):
-- Distance from the plots and depth in feet, set while drawing and written on the line. Depth is needed; the owner's file has none.
-- Two sizes of line: main cable, and the thin lines to houses that end just inside the plot.
-- Points on the lines: cabinet (CAB), distribution point (DP, existing or planned) and junction, with their number.
-- Bring in the owner's Illustrator file (layers Main Cables, Customer Cable, Cable Junction, Existing CAB & DP, Planned DP). It has another scale. Fitted by house names it lay within about one drawing unit of the plots for most edges. The file and its positions never go into this repository.
-- To ask: which kind of cable the file shows.
-
-Needed from the main app chat, only after "build":
-- The road finder (`main-app/app/public/road.js`: `roads`, `reach`, `roadNear`, `wayFrom`) in `kit.js`, for 1 and 2.
+## Wanted from the main app
+- The road finder of the main app in `kit.js`. The module has its own now (`road.js`).
 - Icons: magnet, right angle, beside, cut, continue.
-- A way to hear the mouse move and a double click while `app.busy` is on, for 8.
+- Mouse move and double click while `app.busy` is on.
+- A thinner line in `lines()`, for lines to houses.
