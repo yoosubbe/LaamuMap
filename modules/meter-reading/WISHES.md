@@ -167,3 +167,25 @@ His words: "menu names should be self explanatory, or keep a small description u
 - New names: Reading, Upload my list, Progress of everyone, Add meters, All meters, Houses, Give out lists, Monthly report, Waiting to send. Each has a short line (`about`) and a fixed `id`. Never change an id: his own words are saved under it.
 - The line under the name, and the page where he changes both, are in the main app (2.3.0, module kit 1.3.0).
 - Sample: `menu-names/Menu names.png` in the project files.
+
+## 17. Read digital screens from the photo (28 December 2026): waiting for "build"
+His words: "how do i train it to what to look for from a photo?", then photos of two electricity meters with the reading circled.
+
+- The old wheel meter is read right already. The red wheel after the comma is left out.
+- The digital screen (seven bars per digit) is read wrong: a 1 becomes a 7 and the dot is lost. A second reader looks at the bars themselves, straightens the slant, and finds the dot. Tried on his photo and on 7 harder copies of it: the whole number was right every time, the part after the dot was missing once.
+- It is only tried on one kind of screen. It may only offer a number, the person still checks it before saving. When the two readers do not agree and it is not sure, offer nothing.
+- The first version is `photo-reading/seg.mjs` in the project files. His photos and their numbers never go into the repository: the tests draw their own screens.
+- Still wanted from him: more photos with the right number, of net meters, water meters, and photos with sun or glare.
+- Bring `kit` in `module.json` up to 1.3.0 with this change.
+- His rule, "they don't use the number after the dot in electric meter reading. but they use it in water meter": electricity keeps the whole number only, cut off and never rounded up (from the photo, typed, and from lists). Water keeps the digits after the dot, the red digits too. The dot must still be found on an electricity screen, or the last digit is taken as part of the whole number.
+- Readings already saved with a part after the dot stay as they are.
+- Five more photos (17:07): digital screens in glare, shade and at a slant, and an old wheel meter behind dull glass. Both readers failed on them. A small reader trained only on drawn pictures of meters (`photo-reading/reader/` in the project files, 1.2 MB) reads the digital screens right. Number wheels still need work. His photos are only for testing, never for training.
+- He sends more photos first: do not build before he writes "build".
+
+## 18. Names only count on their own island (28 December 2026): built in 1.8.1
+Asked by the main app chat, for the four islands of 2.5.0.
+
+- Names, plots and businesses on a list only mean houses on the island of that list. That is the island with most of the meters, or the first one. New houses from a list go there too. Meter numbers and Subs still count everywhere.
+- Names that wait for their place are only offered houses on their own island.
+- An older main app has no islands: then nothing changes.
+- Not made yet: the question "Which island?" at an upload. It is needed before the first list of a second island is uploaded, or that list is taken for the first island.

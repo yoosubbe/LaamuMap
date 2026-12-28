@@ -11,7 +11,7 @@ const can = r => app.can(r), full = () => can('prelist') && can('addmeters'), ma
 const what = (e, w) => [e && `${e} electricity`, w && `${w} water`].filter(Boolean).join(', ') || 'No meters';
 const far = (a, b) => { if (Math.abs(a.length - b.length) > 2) return 9; let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; };
 // A named house on the map that is written almost the same.
-const like = x => { const k = norm(x.en); if (k.length < 4) return null; let best = null, d = Math.min(2, Math.floor(k.length / 3)) + 1; for (const u of M.units) if (u.kE?.length > 3) { const n = far(k, u.kE); if (n < d) { d = n; best = u; } } return best; };
+const like = x => { const k = norm(x.en); if (k.length < 4) return null; let best = null, d = Math.min(2, Math.floor(k.length / 3)) + 1; for (const u of M.units) if (u.kE?.length > 3 && (u.i ?? 1) === (x.i ?? 1)) { const n = far(k, u.kE); if (n < d) { d = n; best = u; } } return best; };
 
 // The names on the printed list, when the house is called something else.
 const other = x => (x.ln ?? []).filter(t => ![x.en, x.dv].some(n => n && norm(n) === norm(t))).join(', ');

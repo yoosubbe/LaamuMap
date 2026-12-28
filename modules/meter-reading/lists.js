@@ -1,6 +1,7 @@
 // Which reader takes which meters in a month, from an Excel sheet.
 import { readSheet, can, workbook, norm, far } from './kit.js';
 import { monthOf } from './readings.js';
+import { column, listIsland } from './island.js';
 export function listRoutes({ on, need, str, q, tx, log }) {
   const month = v => { v = String(v || monthOf()); need(/^20\d\d-(0[1-9]|1[0-2])$/.test(v), 'Choose a month.'); return v + '-01'; };
   const readers = () => q("SELECT id::int,username FROM users WHERE may(id,'read') ORDER BY lower(username)");
@@ -16,16 +17,16 @@ export function listRoutes({ on, need, str, q, tx, log }) {
     let head = G[0].map(key), H = head.map((h, i) => HOUSE.includes(h) ? i : -1).filter(i => i >= 0), W = head.findIndex(h => WHO.includes(h)), first = 1;
     if (!H.length) { H = [0]; first = 0; W = -1; } // A sheet with only names and no first row
     H.sort((a, b) => HOUSE.indexOf(head[a]) - HOUSE.indexOf(head[b]));
-    const A = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n FROM addresses a WHERE a.place_id IS NULL`), Mt = await q('SELECT id::int,address_id a,meter_number no FROM meters WHERE active AND address_id IS NOT NULL ORDER BY id');
+    const A = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${await column(q)} i FROM addresses a WHERE a.place_id IS NULL`), island = await listIsland(q), Near = A.filter(a => a.i === island), Mt = await q('SELECT id::int,address_id a,meter_number no FROM meters WHERE active AND address_id IS NOT NULL ORDER BY id');
     const by = new Map(), add = (k, v) => { if (k) { const L = by.get(k) ?? []; if (!L.includes(v)) L.push(v); by.set(k, L); } }, of = new Map(), P = await readers();
-    for (const m of Mt) of.set(m.a, [...of.get(m.a) ?? [], m.id]); for (const a of A) { a.k = [norm(a.en), norm(a.dv)]; a.k.forEach(k => add(k, a.id)); }
-    const plots = new Map(); for (const a of A) if (a.n) plots.set(norm(a.n), [...plots.get(norm(a.n)) ?? [], a.id]); const nums = new Map(Mt.map(m => [norm(m.no), m])), name = new Map(A.map(a => [a.id, a]));
+    for (const m of Mt) of.set(m.a, [...of.get(m.a) ?? [], m.id]); for (const a of A) { a.k = [norm(a.en), norm(a.dv)]; if (a.i === island) a.k.forEach(k => add(k, a.id)); }
+    const plots = new Map(); for (const a of Near) if (a.n) plots.set(norm(a.n), [...plots.get(norm(a.n)) ?? [], a.id]); const nums = new Map(Mt.map(m => [norm(m.no), m])), name = new Map(A.map(a => [a.id, a]));
     const only = url.searchParams.get('u') === 'me' ? Number(user.id) : Number(url.searchParams.get('u')) || null, me = P.find(p => p.id === Number(user.id)), rows = [];
     G.slice(first).forEach((r, i) => {
       const words = H.map(c => text(r[c])).filter(Boolean); if (!words.length) return; const o = { row: i + first + 1, text: words[0] };
       // The first column that leads to a house counts. A second one can decide between houses with the same name.
       let ids = null, meters = null; for (const w of words) { const k = norm(w), m = nums.get(k); if (m) { ids = [m.a]; meters = [m.id]; break; } const L = by.get(k) ?? plots.get(k); if (L) { const both = ids && L.filter(x => ids.includes(x)); ids = both?.length ? both : ids ?? L; if (ids.length === 1) break; } }
-      if (!ids) { o.problem = 'notfound'; const k = norm(words[0]); o.maybe = k.length > 2 ? A.map(a => [Math.min(...a.k.filter(Boolean).map(x => far(k, x)), 9), a]).filter(x => x[0] <= Math.min(2, Math.floor(k.length / 3))).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, a]) => ({ id: a.id, title: title(a) })) : []; }
+      if (!ids) { o.problem = 'notfound'; const k = norm(words[0]); o.maybe = k.length > 2 ? Near.map(a => [Math.min(...a.k.filter(Boolean).map(x => far(k, x)), 9), a]).filter(x => x[0] <= Math.min(2, Math.floor(k.length / 3))).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, a]) => ({ id: a.id, title: title(a) })) : []; }
       else if (ids.length > 1) { o.problem = 'many'; o.maybe = ids.slice(0, 12).map(id => ({ id, title: `${title(name.get(id))}${name.get(id).n ? `, plot ${name.get(id).n}` : ''}`, meters: of.get(id)?.length ?? 0 })); }
       else { o.a = ids[0]; o.title = title(name.get(ids[0])); o.meters = meters ?? of.get(ids[0]) ?? []; if (!o.meters.length) o.problem = 'nometer'; }
       if (!boss) o.user = me?.id; else if (only) o.user = P.find(p => p.id === only)?.id; else { o.who = W >= 0 ? text(r[W]) : ''; o.user = P.find(p => p.username.toLowerCase() === o.who.toLowerCase())?.id; }
