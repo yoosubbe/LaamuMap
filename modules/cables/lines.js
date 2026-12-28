@@ -24,6 +24,8 @@ export function pair(old, fresh) {
   return { lines: N.map(n => got.get(n.i)), gone: O.filter(o => !used.has(o.id) && !o.removed && o.source === 'svg').map(o => o.id) };
 }
 const COLS = `id,kind k,name n,points p,depth::float d,size s,material m,year y,condition c,note t,source`;
+const COLORS = { electricity: '#d92d20', fiber: '#e07b00', water: '#1f7ae0', sewerage: '#7a5230' };
+export const svgLayers = async q => { const L = await q('SELECT kind,name,points FROM net_lines WHERE NOT removed ORDER BY id'); return KINDS.map(k => ({ name: NAMES[k], lines: L.filter(l => l.kind === k).map(l => ({ name: l.name, p: l.points, color: COLORS[k] })) })); };
 export const allLines = q => q(`SELECT ${COLS},removed FROM net_lines ORDER BY id`);
 export async function previewLines(q, net) {
   const kinds = net.kinds, old = (await allLines(q)).filter(o => kinds.includes(o.k)), m = pair(old, net.lines), by = new Map(old.map(o => [o.id, o])), has = o => o && ['d', 's', 'm', 'y', 'c', 't'].some(k => o[k] != null && o[k] !== '');

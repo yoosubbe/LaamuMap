@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 export const KIT = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'kit.json'), 'utf8')).version;
-export const HOOKS = ['house', 'map', 'loose', 'counts', 'options', 'saveOptions', 'drawing', 'visitors', 'clash', 'holds'];
+export const HOOKS = ['house', 'map', 'loose', 'counts', 'options', 'saveOptions', 'drawing', 'visitors', 'clash', 'holds', 'svg'];
 export const V = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/, ID = /^[a-z][a-z0-9-]{1,30}$/, FILE = /^[\w@.+-]+(\/[\w@.+-]+)*$/;
 export const newer = (a, b) => { const [x, y] = [a, b].map(v => String(v).split('.').map(Number)); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
 // Says what is wrong with a module.json, or null.

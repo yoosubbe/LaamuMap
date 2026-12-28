@@ -80,6 +80,13 @@ const round = P => P.map(p => p.map(v => Math.round(v * 10) / 10));
 const KINDS = [['electricity', /electric|power ?cable/], ['fiber', /fib(er|re)/], ['water', /water/], ['sewerage', /sew(er|age)/]];
 const idOf = a => { const m = /\b(?:data-name|inkscape:label)="([^"]*)"/.exec(a) ?? /\sid="([^"]*)"/.exec(a); return m ? decode(m[1].replace(/_x([\dA-Fa-f]{2,4})_/g, (_, h) => String.fromCharCode(parseInt(h, 16)))).replace(/_\d+_$|_0{4,}\d+_?$/g, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim() : ''; };
 const kindOf = n => KINDS.find(k => k[1].test(n.toLowerCase()))?.[0];
+// Layers that the app itself puts in the file you download. They are not part of the drawing. One name alone can be a layer of the owner, so three are needed.
+const EXTRA = ['sea and land', 'road names', 'addresses', 'businesses', 'meters'];
+function dropExtra(svg) {
+  const re = /<!--[\s\S]*?-->|<(\/?)g\b((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g, found = []; let m, depth = 0, cur = null;
+  while ((m = re.exec(svg))) { if (m[2] === undefined || m[3]) continue; if (m[1]) { depth--; if (cur && depth === cur.depth) { found.push([cur.start, re.lastIndex]); cur = null; } continue; } if (!cur && depth < 2 && EXTRA.includes(idOf(m[2]).toLowerCase())) cur = { depth, start: m.index }; depth++; }
+  if (found.length < 3) return svg; let out = '', at = 0; for (const [a, b] of found) { out += svg.slice(at, a); at = b; } return out + svg.slice(at);
+}
 export function takeLayers(svg) {
   const re = /<!--[\s\S]*?-->|<(\/?)([\w:]+)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g, found = [], groups = []; let m, depth = 0, cur = null;
   while ((m = re.exec(svg))) {
@@ -132,7 +139,7 @@ function thin(P, eps) {
 }
 
 export function scan(full, progress = () => {}) {
-  const { rest: svg, ...net } = takeLayers(full);
+  const { rest: svg, ...net } = takeLayers(dropExtra(full));
   const box = readSize(svg); if (!box) throw Error('This SVG has no size (viewBox).');
   const [ox, oy, W, H] = box, text = names(svg, ox, oy);
   const base = svg.replace(/<!DOCTYPE[\s\S]*?(?:\]\s*)?>/, '').replace(/<(image|script|foreignObject)\b[^>]*\/>/g, '').replace(/<(image|script|foreignObject|text)\b[\s\S]*?<\/\1>/g, '');

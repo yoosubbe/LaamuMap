@@ -20,9 +20,10 @@ export function rowsBox(u, a, b) {
 
 /* ---------- on the house ---------- */
 const state = b => { const o = openNow(b); return o ? o.on ? [', ', h('span.on9', {}, 'open'), ` until ${o.till}`] : ', closed now' : ''; };
-export function bizList(u, a) {
-  const L = a?.biz ?? (u.b ?? []).map(b => ({ id: b.id, en: b.en, dv: b.dv, type: b.t, public: !b.p })), add = A().can('edit') && !A().offline() && !u.loose && !u.biz; if (!L.length && !add) return null;
-  return h('.rws', {}, L.length > 0 && h('.gh', {}, u.place ? 'In this place' : 'In this house'), h('.card', {}, L.map(b => h('button.it', { type: 'button', onclick: () => { const e = find('b' + b.id); if (e) A().open(e, false); } }, badge(b.type, 36), h('div', {}, h('b', { dir: 'auto' }, b.en || b.dv), h('small', {}, KIND[b.type][0], state(b), b.public === false && [', ', 'not public'])), icon('next', 17))), add && h('button.it.add9', { type: 'button', onclick: () => A().leaving(() => placeBiz(u)) }, h('i.gi', {}, icon('plus', 19)), h('div', {}, h('b', {}, 'Add a business')))));
+// "plain" is the list as everyone sees it.
+export function bizList(u, a, plain) {
+  const L0 = a?.biz ?? (u.b ?? []).map(b => ({ id: b.id, en: b.en, dv: b.dv, type: b.t, public: !b.p })), ed = !plain && A().can('edit') && !A().offline(), L = plain ? L0.filter(b => b.public !== false) : L0, add = ed && !u.loose && !u.biz; if (!L.length && !add) return null;
+  return h('.rws', {}, L.length > 0 && h('.gh', {}, u.place ? 'In this place' : 'In this house'), h('.card', {}, L.map(b => h('button.it', { type: 'button', onclick: () => { const e = find('b' + b.id); if (ed) A().leaving(() => bizForm(u, b, a)); else if (plain) A().open(e, false); } }, badge(b.type, 36), h('div', {}, h('b', { dir: 'auto' }, b.en || b.dv), h('small', {}, KIND[b.type][0], state(b), b.public === false && [', ', 'not public'])), icon('next', 17))), add && h('button.it.add9', { type: 'button', onclick: () => A().leaving(() => placeBiz(u)) }, h('i.gi', {}, icon('plus', 19)), h('div', {}, h('b', {}, 'Add a business')))));
 }
 
 /* ---------- the window of one business ---------- */
@@ -30,7 +31,7 @@ export function bizCard(e, a) {
   const b = a?.biz?.find(x => x.id === e.biz.id), t = b?.type ?? e.biz.t, q = (ic, n, on) => h('button.qa', { type: 'button', onclick: on }, h('i', {}, icon(ic, 21)), n), also = b?.also ?? e.biz.o ?? [], home = e.house;
   return [h('.hd', {}, badge(t, 46), h('div', {}, h('h2', { dir: 'auto' }, title(e)), e.en && e.dv && h('.dv', {}, e.dv), h('p.sub', {}, `${KIND[t][0]}`, placeName(home) && placeName(home) !== title(e) && [' in ', bdi(placeName(home))]), also.length > 0 && h('p.sub', {}, 'Also called ', bdi(also.join(', ')))), h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onclick: () => A().shut() }, icon('x', 17))),
     b && shopBox(b), h('.act', {}, G.ok('way') && btn('Show direction', 'nav', () => A().way(e)), h('button.sq', { type: 'button', 'aria-label': 'Share', title: 'Share', onclick: () => share(title(e), e.id) }, icon('share', 20), !G.ok('way') && 'Share')),
-    h('.qs', {}, b?.phone && h('a.qa', { href: 'tel:' + b.phone.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call'), (home.en || home.dv) && q('home', home.place ? 'The place' : 'The house', () => A().open(home, false)), b && A().can('edit') && !A().offline() && q('pen', 'Edit', () => A().leaving(() => bizForm(home, b, a)))), b && rowsBox(home, a, { id: b.id, en: b.en, dv: b.dv })];
+    h('.qs', {}, b?.phone && h('a.qa', { href: 'tel:' + b.phone.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call'), (home.en || home.dv) && q('home', home.place ? 'The place' : 'The house', () => A().open(home, false)))];
 }
 
 /* ---------- the pin ---------- */

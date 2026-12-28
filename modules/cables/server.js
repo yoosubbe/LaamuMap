@@ -1,11 +1,13 @@
 // Cables: the underground lines on the map and their details.
-import { KINDS, lineRoutes, linesFor, previewLines, saveLines, restoreLines, keepSnapshot } from './lines.js';
+import { KINDS, lineRoutes, linesFor, svgLayers, previewLines, saveLines, restoreLines, keepSnapshot } from './lines.js';
 
 export default function start(app) {
   const { q, setting, saveSetting, log, can } = app;
   lineRoutes(app);
   return {
     map: ({ user }) => linesFor(q, setting, user),
+    // The downloaded map file: a layer of its own for each kind of line. Never the samples.
+    svg: ({ user }) => can(user, 'seelines') ? svgLayers(q) : null,
     // Something to show to people who are not signed in: a kind of line that is switched on and has lines.
     visitors: async () => { const S = await setting('public_lines') ?? {}, on = KINDS.filter(k => S[k] === true); return on.length > 0 && (await q('SELECT 1 FROM net_lines WHERE NOT removed AND kind=ANY($1) LIMIT 1', [on])).length > 0; },
     options: async () => ({ lines: await setting('public_lines'), samples: (await setting('samples')) === true }),

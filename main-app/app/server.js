@@ -18,6 +18,8 @@ import { updateRoutes } from './updates.js';
 import { photoRoutes, photosOf } from './photos.js';
 import { fixRoutes, fixFor, closedNow, shopOf, hoursOf } from './fixes.js';
 import { shareRoutes, esc } from './share.js';
+import { coastOf } from './coast.js';
+import { svgRoutes } from './svg.js';
 import { okPlace, metresPerUnit } from './public/geo.js';
 import { createMove } from './move.js';
 
@@ -130,13 +132,15 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
 
   // 'open' = signed-in people, and everyone while the public map is on.
   let ready = null;
+  // The land of the map in use. It is found once for every drawing and then kept.
+  const coastNow = async (id, shapes, background) => { const c = await setting('coast'); if (c?.v === id) return c.d; let d = null; try { d = coastOf(shapes.map(s => s.p), background.lines); } catch (e) { console.error('  Coast: ' + e.message); } await q("INSERT INTO settings VALUES('coast',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [JSON.stringify({ v: id, d })]); return d; };
   on('GET', 'map', 'open', async ({ req, user, send }) => {
     const pub = !user, ed = can(user, 'edit'); if (pub) { calm(req, 300); if (ready?.rev === rev) return send(200, null, ready.gz); }
     const at = rev, [m] = await q('SELECT id,background FROM map_versions WHERE is_current');
     const shapes = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,a.is_address h,a.category_id c,a.place_id g,CASE WHEN a.also<>'{}' THEN a.also END o${ed ? ',a.unverified u,CASE WHEN a.door_x IS NOT NULL THEN json_build_array(a.door_x,a.door_y) END d' : ''},s.points p
       FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=$1 ORDER BY a.id`, [m.id]);
     const places = await q(`SELECT id,name_en en,name_dv dv,plot_number n,category_id c,CASE WHEN also<>'{}' THEN also END o${ed ? ',CASE WHEN door_x IS NOT NULL THEN json_build_array(door_x,door_y) END d' : ''} FROM addresses a WHERE is_place AND EXISTS(SELECT 1 FROM addresses b JOIN plot_shapes s ON s.address_id=b.id AND s.map_version_id=$1 WHERE b.place_id=a.id)`, [m.id]);
-    const o = { background: m.background, shapes, places, categories: await q('SELECT id,name,color,icon FROM categories ORDER BY position,id'), biz: await onMap(q, user), roads: await q('SELECT id,name_en en,name_dv dv,spots s FROM roads ORDER BY id'), ...Object.assign({}, ...await host.ask('map', { user })) }; if (o.lines?.length || user) o.unit = await scale(); o.place = await setting('place') ?? null; o.closed = await closedNow(q);
+    const o = { background: m.background, coast: await coastNow(m.id, shapes, m.background), shapes, places, categories: await q('SELECT id,name,color,icon FROM categories ORDER BY position,id'), biz: await onMap(q, user), roads: await q('SELECT id,name_en en,name_dv dv,spots s FROM roads ORDER BY id'), ...Object.assign({}, ...await host.ask('map', { user })) }; if (o.lines?.length || user) o.unit = await scale(); o.place = await setting('place') ?? null; o.closed = await closedNow(q);
     if (user) { const g = await setting('google'); Object.assign(o, { google: !!g?.key, strength: (await setting('layer'))?.strength ?? 35 }); if (await seesLoose(user)) { o.loose = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,a.category_id c FROM addresses a WHERE a.place_id IS NULL AND (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL OR ${host.holds('a')}) AND NOT ${PLACED}`); } }
     if (pub) { ready = { rev: at, gz: await gzip(JSON.stringify(o)) }; return send(200, null, ready.gz); }
     return o;
@@ -354,6 +358,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   // The files that a phone keeps for work without internet.
   on('GET', 'shell', null, async ({ user }) => ({ build: BUILD, files: user && !user.must_change_password ? mine(user).flatMap(m => m.files) : [], ...(user && !user.must_change_password && { modules: mine(user), location: location.name }) }));
   const updates = updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveConfig, onStop, host, version: VERSION, isLocal, check: (u, p) => verify(p, u.password_hash) });
+  svgRoutes({ on, need, q, tx, log, host, location: async () => (await q('SELECT name FROM locations ORDER BY position LIMIT 1'))[0]?.name ?? 'Island', coastNow });
   const share = shareRoutes({ q, setting, revision: Object.assign(() => rev, { start: Date.now() }) });
 
   // Sign-in page: title, note and logo. Everybody sees these before signing in.
