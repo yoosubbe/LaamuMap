@@ -23,6 +23,9 @@ Not a wish of the owner for Cables, only keeping up with the kit.
 - The map file and the older maps are of Fonadhoo, so they leave out the lines of other islands.
 - A cabling file is compared with one island at a time, and the card names the island.
 
+## Next change
+- Since kit 1.4.1 `map.moved` also comes when one block moves a little (up to half a metre a time). `move` then changes only the spots on that block. `moveAlong` moves a line only when its middle point is on it, so a line that only ends there stays behind. When `turn` is 0 and `size` is 1, call `move` for every spot of every line and point. Raise `kit` to 1.4.1.
+
 ## Wanted from the main app
 - `islandAt` for many spots at once. It reads all plots for every spot, so `lines.js` asks once for every 20 units.
 - The road finder of the main app in `kit.js`. The module has its own now (`road.js`).
