@@ -2,6 +2,7 @@
 import { divide, snap, size, within } from './public/cut.js';
 import { lastNo, idOf } from './houses.js';
 import { tellMoved } from './businesses.js';
+import { spotOf } from './islands.js';
 const box = P => { const X = P.map(p => p[0]), Y = P.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }, r2 = v => Math.round(v * 100) / 100;
 const CURRENT = '(SELECT id FROM map_versions WHERE is_current)', INK = { s: '#231f20', w: .25 };
 // The new lines belong to the drawing, so everyone sees them, also in the link pictures. "cut" says which split made them.
@@ -27,7 +28,7 @@ export function landRoutes({ on, need, str, q, tx, log, changed, host }) {
 
   /* ---------- roads ---------- */
   const road = b => { const en = str(b.en, 120) || null, dv = str(b.dv, 120) || null; need(en || dv, 'Write the name of the road.'); const S = Array.isArray(b.spots) ? b.spots : []; need(S.length && S.length <= 60 && S.every(p => Array.isArray(p) && p.length === 3 && p.every(v => Number.isFinite(v) && Math.abs(v) < 1e5)), 'Put the name on the map first.'); return [en, dv, JSON.stringify(S.map(p => p.map(v => Math.round(v * 10) / 10)))]; };
-  on('POST', 'roadnames', 'edit', ({ user, body }) => done(tx(async t => { const v = road(body), [r] = await t('INSERT INTO roads(name_en,name_dv,spots) VALUES($1,$2,$3) RETURNING id', v); await log(t, user, 'Road name added', v[0] ?? v[1]); return r; })));
+  on('POST', 'roadnames', 'edit', ({ user, body }) => done(tx(async t => { const v = road(body), at = await spotOf(t, body.spots[0][0], body.spots[0][1]), [r] = await t('INSERT INTO roads(name_en,name_dv,spots,location_id,drawing_id) VALUES($1,$2,$3,$4,$5) RETURNING id', [...v, at.location, at.drawing]); await log(t, user, 'Road name added', v[0] ?? v[1]); return r; })));
   on('PUT', 'roadnames/(\\d+)', 'edit', ({ user, m, body }) => done(tx(async t => {
     const [o] = await t('SELECT * FROM roads WHERE id=$1 FOR UPDATE', [m[1]]); need(o, 'This road was not found.', 404); if (body.remove) { await t('DELETE FROM roads WHERE id=$1', [o.id]); await log(t, user, 'Road name removed', o.name_en ?? o.name_dv, { name_en: o.name_en, name_dv: o.name_dv }); return {}; }
     const v = road({ spots: o.spots, ...body }); await t('UPDATE roads SET name_en=$2,name_dv=$3,spots=$4,updated_at=now() WHERE id=$1', [o.id, ...v]); await log(t, user, 'Road name changed', v[0] ?? v[1], { name_en: o.name_en, name_dv: o.name_dv }, { name_en: v[0], name_dv: v[1] }); return {};
@@ -42,8 +43,9 @@ export function landRoutes({ on, need, str, q, tx, log, changed, host }) {
     let no = await lastNo(t); const ids = P.map((_, i) => i ? idOf(++no) : a.id), [sp] = await t('INSERT INTO block_splits(address_id,parts,lines,whole,made_by) VALUES($1,$2,$3,$4,$5) RETURNING id', [a.id, JSON.stringify(P.map((points, i) => ({ id: ids[i], points }))), JSON.stringify(lines), JSON.stringify(s.points), user.id]);
     await t(`UPDATE plot_shapes SET points=$2 WHERE address_id=$1 AND map_version_id=${CURRENT}`, [a.id, JSON.stringify(P[0])]);
     if (v[0].en || v[0].dv) await t('UPDATE addresses SET name_en=$2,name_dv=$3,is_address=true,unverified=false,updated_at=now() WHERE id=$1', [a.id, v[0].en, v[0].dv]);
-    for (let i = 1; i < P.length; i++) { await t('INSERT INTO addresses(id,name_en,name_dv,category_id,is_address,unverified) VALUES($1,$2,$3,$4,true,false)', [ids[i], v[i].en, v[i].dv, a.category_id]); await t(`INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT ${CURRENT},$1,$2,$3`, [ids[i], JSON.stringify(P[i]), s.fill]); }
-    await draw(t, sp.id, lines);
+    for (let i = 1; i < P.length; i++) { await t('INSERT INTO addresses(id,name_en,name_dv,category_id,is_address,unverified,location_id,drawing_id) VALUES($1,$2,$3,$4,true,false,$5,$6)', [ids[i], v[i].en, v[i].dv, a.category_id, a.location_id, a.drawing_id]); await t(`INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT ${CURRENT},$1,$2,$3`, [ids[i], JSON.stringify(P[i]), s.fill]); }
+    // On the drawing of another island the lines come from the split itself, see islands.js.
+    if (!a.drawing_id) await draw(t, sp.id, lines);
     // A business goes with the part its pin is on. A door too far away is forgotten.
     for (const b of await t('SELECT id,whole,x,y FROM businesses WHERE address_id=$1', [a.id])) if (b.x !== null) await tellMoved(host, t, user, b, a.id, ids[P.findIndex(p => within(p, b.x, b.y))]);
     if (a.door_x !== null) { const i = P.findIndex(p => within(p, a.door_x, a.door_y)); if (i > 0) { await t('UPDATE addresses SET door_x=NULL,door_y=NULL WHERE id=$1', [a.id]); await t('UPDATE addresses SET door_x=$2,door_y=$3 WHERE id=$1', [ids[i], a.door_x, a.door_y]); } }

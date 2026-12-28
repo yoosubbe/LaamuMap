@@ -10,7 +10,7 @@ const A = () => G.app, head = (t, s, back, ic = 'x') => h('.hd', {}, h('i.bub', 
 const nameOf = r => r.en || r.dv;
 // The road runs beside the closest plot, so its name takes the direction of that side.
 function along(x, y) { let b = null; for (const s of M.shapes) { if (x < s.x0 - 60 || x > s.x1 + 60 || y < s.y0 - 60 || y > s.y1 + 60) continue; const e = onEdge(s.p, x, y); if (b && e.d >= b.d) continue; let l = 0, a = 0; s.p.forEach((p, i) => { const n = s.p[(i + 1) % s.p.length], u = n[0] - p[0], v = n[1] - p[1], q = Math.hypot(u, v), m = onEdge([p, n, n], x, y).d; if (m < e.d + 6 && q > l) { l = q; a = Math.atan2(v, u); } }); b = { d: e.d, a }; } let d = (b?.a ?? 0) * 180 / Math.PI; if (d > 90) d -= 180; if (d <= -90) d += 180; return Math.round(d); }
-export const roadShow = r => { const P = r.s.map(p => [p[0], p[1]]), b = boxOf(P); Object.assign(b, { x0: b.x0 - 60, x1: b.x1 + 60, y0: b.y0 - 60, y1: b.y1 + 60, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2 }); show(b, { min: 1.1, max: 1.6 }); lit(r); };
+export const roadShow = r => { const P = r.s.map(p => [p[0], p[1]]), b = boxOf(P); Object.assign(b, { i: r.i, x0: b.x0 - 60, x1: b.x1 + 60, y0: b.y0 - 60, y1: b.y1 + 60, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2 }); show(b, { min: 1.1, max: 1.6 }); lit(r); };
 // Rings the names of one road for a moment, so it is easy to see where it runs.
 const lit = r => { const f = g => { if (view.k < .1) return; g.strokeStyle = '#0b6fd6'; g.lineWidth = 2.5; for (const [x, y] of r.s) { const [a, b] = toScreen(x, y); g.beginPath(); g.arc(a, b, 11 + 12 * Math.min(1.5, view.k), 0, 7); g.stroke(); } }; M.paintOver = f; kick(); setTimeout(() => { if (M.paintOver === f) { M.paintOver = null; kick(); } }, 4000); };
 export async function roadEdit(r) {

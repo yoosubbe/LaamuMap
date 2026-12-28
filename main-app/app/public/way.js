@@ -21,13 +21,14 @@ export async function wayTo(u) {
   wayEnd(); const me = W = { u, stage: 'load' }; document.body.classList.add('way'); card('load', 'Looking for the way', h('span', {}, 'To ', name(u)), x()); await new Promise(r => setTimeout(r, 60));
   // The server only says on which side of the house to stop.
   const s = u.biz?.x != null ? { stop: [u.biz.x, u.biz.y] } : G.app.offline() ? null : await api('GET', 'way/' + (u.house?.id ?? u.id), null, { silent: true }).catch(() => null); if (W !== me) return; me.stop = s?.stop ?? null;
-  let q; try { q = await roads(closed()); if (W !== me) return; if (!q.size || !goal(q, me)) throw 0; } catch { if (W === me) { stop(); toast('No way was found on this map.'); } return; } me.q = q;
-  if (M.me) return look(); if (!able() || !okPlace(G.place) || !G.ok('me')) return pick(); if (!running()) locate(); wait();
+  let q; try { q = await roads(closed(), u.w); if (W !== me) return; if (!q.size || !goal(q, me)) throw 0; } catch { if (W === me) { stop(); toast('No way was found on this map.'); } return; } me.q = q;
+  if (near()) return look(); if (M.me) return pick(apart()); if (!able() || !okPlace(G.place) || !G.ok('me')) return pick(); if (!running()) locate(); wait();
 }
 // The place of the phone can take a moment. Meanwhile a house can be the start.
+const near = () => { const e = W.q.e, o = M.me?.to ?? M.me; return !!o && o.x > e.x0 - 400 && o.x < e.x1 + 400 && o.y > e.y0 - 400 && o.y < e.y1 + 400; }, apart = () => `No road to ${G.app.islandName(W.u.i)} is drawn from your place yet.`;
 function wait() {
   const me = W; me.stage = 'wait'; me.n = 0; card('wait', 'Looking for your place', 'Go outside if it takes long', btn('Choose the start', null, () => pick(), '.soft'), x());
-  me.t = setInterval(() => { if (W !== me || me.stage !== 'wait') return clearInterval(me.t); if (M.me) { clearInterval(me.t); look(); } else if (G.away) { clearInterval(me.t); pick(`You are not in ${G.app.location} now.`); } else if (++me.n % 20 === 0) again(); }, 400);
+  me.t = setInterval(() => { if (W !== me || me.stage !== 'wait') return clearInterval(me.t); if (M.me) { clearInterval(me.t); near() ? look() : pick(apart()); } else if (G.away) { clearInterval(me.t); pick('You are not on the map now.'); } else if (++me.n % 20 === 0) again(); }, 400);
 }
 function pick(why) { clearInterval(W.t); W.stage = 'pick'; W.from = null; M.way = null; kick(); card('pick' + why, 'Where do you start?', [why, 'Tap a house, or search for it.'].filter(Boolean).join(' '), x()); }
 // A tap on the map while a way is shown. True when it was used here.
@@ -36,7 +37,7 @@ export function wayPicked(u) { if (W?.stage !== 'pick') return false; if (u.id =
 
 function look(from) {
   const me = W, p = find9(me, () => from ? wayFromHouse(me.q, from, partsOf(from)) : wayFrom(me.q, roadNear(me.q, (M.me.to ?? M.me).x, (M.me.to ?? M.me).y))); if (!p) { stop(); return toast('No way was found on this map.'); }
-  me.stage = 'look'; me.from = from ?? null; me.p = p; M.way = { p, from: !!from }; select(me.u.id); const k = unit(), m = k && long(p) * k, to = h('span', {}, m ? `${near10(m)} to ` : 'The way to ', name(me.u), from && [' from ', name(from)]);
+  if (from && (from.w ?? 0) !== (me.u.w ?? 0)) return toast(`No road is drawn between these two places yet.`); me.stage = 'look'; me.from = from ?? null; me.p = p; M.way = { p, from: !!from }; select(me.u.id); const k = unit(), m = k && long(p) * k, to = h('span', {}, m ? `${near10(m)} to ` : 'The way to ', name(me.u), from && [' from ', name(from)]);
   card(`look${from?.id ?? ''}${Math.round(m)}`, m ? `${mins(m, WALK)} min walk` : 'This way', [to, m > 150 && [h('br'), `About ${mins(m, BIKE)} min by motorbike`], me.around && [h('br'), 'Goes around a closed road'], me.shut && [h('br'), h('b.shut9', {}, 'This way passes a closed road')]], !from && btn('Start', 'nav', go), x());
   const b = boxOf([...p, ...from ? [] : [[M.me.x, M.me.y]]]), g = 30; Object.assign(b, { x0: b.x0 - g, x1: b.x1 + g, y0: b.y0 - g, y1: b.y1 + g }); show(b, { min: 2.2, max: 2.2 });
 }

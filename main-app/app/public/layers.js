@@ -1,6 +1,6 @@
 // What lies behind and on the drawing: Google Maps behind it, lines of modules on it.
 import { $, h, put, icon, toast, store, form, input, btn, ask, clean, safe, closePage, mayLeave, num, api } from './ui.js';
-import { M, setLayer, view, pad, kick, redraw, toScreen, toMap, stop, zoomBy, endLead, turnTo } from './map.js';
+import { M, setLayer, view, pad, kick, redraw, toScreen, toMap, stop, zoomBy, endLead, straight } from './map.js';
 import { okPlace, toWorld, fromWorld, toLl, llToWorld, metresPerUnit, lengthOf, fit } from './geo.js';
 import { app, call } from './mods.js';
 // busy: someone draws, measures or matches on the map. { id, tap(point), cancel() }
@@ -47,7 +47,7 @@ function sync() {
   if (r !== lastRect) { lastRect = r; Object.assign(frame.style, { left: l + 'px', width: w + 'px', height: hh + 'px' }); }
   if (!live) return; const c = toLl(M.place, ...toMap(l + w / 2, hh / 2)), z = Math.log2(view.k / Math.hypot(M.place.a, M.place.b)); try { frame.contentWindow.fmMove(c.lat, c.lng, z); } catch {}
 }
-M.painted = () => { sync(); app.painted?.(); }; export const resetLayers = () => { drop(); G.busy = null; M.nets = []; M.line = null; M.free = false; M.paintOver = M.grab = M.pinch = M.wheel = null; M.layer = 'my'; closeMenu(); $('mbar')?.remove(); setLayer('my', null); endLead(); turnTo(0); };
+M.painted = () => { sync(); app.painted?.(); }; export const resetLayers = () => { drop(); G.busy = null; M.nets = []; M.line = null; M.free = false; M.paintOver = M.grab = M.pinch = M.wheel = null; M.layer = 'my'; closeMenu(); $('mbar')?.remove(); setLayer('my', null); endLead(); straight(); };
 
 /* ---------- matching with Google Maps ---------- */
 let X = null; const mulc = ([a, b], [c, d]) => [a * c - b * d, a * d + b * c];

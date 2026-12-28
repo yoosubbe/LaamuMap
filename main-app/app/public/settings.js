@@ -10,6 +10,7 @@ import { pointsPage } from './place.js';
 import { fixSettings } from './pop.js';
 import { publicPage, buttonsPage, signinPage, googlePage, movePage, mySettings } from './pages.js';
 import { okPlace } from './geo.js';
+import { islandsPage } from './islands.js';
 const can = r => app.can(r);
 
 export const settings = safe(async () => {
@@ -19,7 +20,7 @@ export const settings = safe(async () => {
   page('Settings', s ? `LaamuMaps ${s.version}` : null,
     group('General', ['people', 'People and rights', 'Who may do what', people, can('people')], ['menu', 'Menu names', 'Names and descriptions in the menu', () => namesPage(back, app.ownMenu()), !!s], ['text', 'Text size', 'Only for you', () => mySettings(app.me(), app.offline())], ['user', 'Sign-in page', 'Logo, title and note', () => signinPage(back), !!s]),
     group('Houses', ['colors', 'Categories', 'Names, colours and icons', () => catsPage(back), can('fields')], ['list', 'Address details', 'Boxes shown for every house', () => fieldsPage(back), can('fields')], ['file', 'Import houses', 'Many at once, from Excel', () => importPage(back), can('import')], ['note', 'Address corrections', 'Let people tell you what is wrong', () => fixSettings(back, v => app.setFix(v.on)), !!s]),
-    group('Map', ['map', 'Map file', 'A new drawing, or download the map', () => mapPage(back), can('map')], ['colors', 'Map colours', 'Sea, beach, plots and house marks', () => colorsPage(back), !!s], ['target', 'Map location', okPlace(G.place) ? 'Set' : 'Not set yet', () => pointsPage(back), can('map')], ['eye', 'Public map', s?.public ? 'On. Anyone can see the map.' : 'Off. Only people with an account.', () => publicPage(back, app.setPublic), !!s], ['spin', 'Buttons on the map', 'For people who are not signed in', () => buttonsPage(back), !!s], ['globe', 'Google Maps', G.google ? G.place ? 'On, and matched with your drawing' : 'Key saved. Match your drawing next.' : 'Off. Needs a key.', () => googlePage(back, reload), !!s]),
+    group('Map', ['pin', 'Islands', app.islands().map(i => i.name).join(', '), () => islandsPage(back), can('map') || !!s], ['map', 'Map file', `The drawing of ${app.islandName(1)}, new or download`, () => mapPage(back), can('map')], ['colors', 'Map colours', 'Sea, beach, plots and house marks', () => colorsPage(back), !!s], ['target', 'Map location', okPlace(G.place) ? 'Set' : 'Not set yet', () => pointsPage(back), can('map')], ['eye', 'Public map', s?.public ? 'On. Anyone can see the map.' : 'Off. Only people with an account.', () => publicPage(back, app.setPublic), !!s], ['spin', 'Buttons on the map', 'For people who are not signed in', () => buttonsPage(back), !!s], ['globe', 'Google Maps', G.google ? G.place ? 'On, and matched with your drawing' : 'Key saved. Match your drawing next.' : 'Off. Needs a key.', () => googlePage(back, reload), !!s]),
     mods.map(m => group(m.name && groupOf(m).name, ...of(m, 'settings').map(x => [x.icon, x.name, x.text, () => x.open(back), x.can?.() ?? true]))),
     group('App', ['puzzle', 'Modules', s?.modules.map(m => m.name + (m.problem ? ' (problem)' : m.on ? '' : ' (off)')).join(', '), modulesPage, !!s], ['up', 'Updates', s?.failed ? `Version ${s.failed} did not start` : 'From GitHub, or with a file', updatesPage, !!s], ['globe', 'Internet access', net, internetPage, !!s], ['set', 'Port and Wi-Fi', `Port ${s?.port}`, portPage, !!s], ['send', 'Move to another server', 'Takes everything along', () => movePage(back), !!s], ['clock', 'History', 'Who changed what, and when', () => historyPage(back), can('history')]),
     s && [h('small.gh', {}, 'Database'), card(row('PostgreSQL', `Connected, version ${s.database}`), s.counts.map(([t, n]) => row(t, num(n))))]);
@@ -30,7 +31,7 @@ const modulesPage = safe(async () => {
   const s = await api('GET', 'settings');
   page('Modules', { back: settings, sub: 'Switch one off and it leaves the menu. Its data stays.' },
     card(s.modules.map(m => m.problem ? item('warn', `${m.name} ${m.version}`, m.problem, tag('Not running', 'wn'), null, 'warn9') : sw(m.name, `${m.about ?? ''}${m.about ? '. ' : ''}Version ${m.version}`, m.on, safe(async (on, c) => { c.disabled = true; try { if (!on && !await ask(`Switch off ${m.name}?`, 'Nobody can open it until you switch it on again. Nothing is deleted.', 'Switch off')) { c.checked = true; return; } await api('PUT', 'modules/' + m.id, { on }); toast(on ? `${m.name} is on` : `${m.name} is off`); await app.boot(); await modulesPage(); } catch (e) { c.checked = !on; throw e; } finally { c.disabled = false; } })))),
-    h('small.gh', {}, 'Always on'), card(item('map', 'Map', 'Search, names, photos and directions'), item('people', 'People and rights', 'Who may do what'), item('pin', 'Locations', app.location)), h('p.sub', {}, `LaamuMaps ${s.version}`));
+    h('small.gh', {}, 'Always on'), card(item('map', 'Map', 'Search, names, photos and directions'), item('people', 'People and rights', 'Who may do what'), item('pin', 'Islands', app.islands().map(i => i.name).join(', '))), h('p.sub', {}, `LaamuMaps ${s.version}`));
 });
 
 /* ---------- updates ---------- */

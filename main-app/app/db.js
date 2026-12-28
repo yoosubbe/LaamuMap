@@ -92,6 +92,13 @@ export async function open(opts) {
   if (!had.has('011')) await tx(async t => { await t(fs.readFileSync(here('011.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('011')"); if (before) nothingLost(before, await countAll(t)); });
   // 012: blocks drawn by driving.
   if (!had.has('012')) await tx(async t => { await t(fs.readFileSync(here('012.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('012')"); if (before) nothingLost(before, await countAll(t)); });
+  // 013: more islands. The coast comes from an open satellite picture.
+  if (!had.has('013')) await tx(async t => {
+    await t(fs.readFileSync(here('013.sql'), 'utf8')); const S = JSON.parse(fs.readFileSync(here('islands.json'), 'utf8'));
+    for (const i of S.islands) await t('INSERT INTO locations(id,name,position,name_dv,coast) VALUES($1,$2,$1,$3,$4) ON CONFLICT(id) DO UPDATE SET coast=$4', [i.id, i.name, i.dv, JSON.stringify(i.coast)]);
+    await t("INSERT INTO settings VALUES('reef',$1) ON CONFLICT DO NOTHING", [JSON.stringify(S.reef)]);
+    await t("INSERT INTO migrations(name) VALUES('013')"); if (before) nothingLost(before, await countAll(t));
+  });
   return { q, tx, end: () => pool.end() };
 }
 

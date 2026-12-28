@@ -7,6 +7,18 @@ import { readSize, match } from './mapscan.js';
 import { saveMap } from './db.js';
 import { lastNo, idOf } from './houses.js';
 import { wholeAgain, partsAgain } from './lands.js';
+import { carry } from './islands.js';
+// Reads a drawing in its own process. tell gets how far it is, from 0 to 1.
+export function readFile(dir, svg, tell) {
+  const id = crypto.randomUUID(), file = path.join(dir, id + '.svg'), out = path.join(dir, id + '.json'); fs.writeFileSync(file, svg);
+  return new Promise((yes, no) => {
+    const child = fork(path.join(import.meta.dirname, 'scan-child.js'), [file, out], { execArgv: ['--expose-gc', '--max-old-space-size=3000'], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }), timer = setTimeout(() => child.kill('SIGKILL'), 15 * 60000);
+    child.on('message', tell); child.on('error', () => {}); child.on('exit', () => {
+      clearTimeout(timer); try { const r = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : { error: 'The drawing could not be read. Save it again from Illustrator as SVG.' }; if (r.error) throw Error(/parsing|root node/i.test(r.error) ? 'This drawing is damaged or empty. Save it again from Illustrator as SVG.' : r.error); yes(r); } catch (e) { no(e); }
+      fs.rmSync(file, { force: true }); fs.rmSync(out, { force: true });
+    });
+  });
+}
 const title = a => a.name_en || a.name_dv || (a.plot_number ? `Plot ${a.plot_number}` : 'Unnamed plot');
 
 export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host }) {
@@ -14,7 +26,7 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
   const lines = async (what, d) => (await host.ask('drawing', what, d))[0] ?? null;
   let job = null;
   const dir = path.join(dataDir, 'maps'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-  const old = async () => q(`SELECT a.id,a.name_en,a.name_dv,a.block,a.plot_number,s.points FROM plot_shapes s JOIN addresses a ON a.id=s.address_id JOIN map_versions v ON v.id=s.map_version_id WHERE v.is_current`);
+  const old = async () => q(`SELECT a.id,a.name_en,a.name_dv,a.block,a.plot_number,s.points FROM plot_shapes s JOIN addresses a ON a.id=s.address_id JOIN map_versions v ON v.id=s.map_version_id WHERE v.is_current AND a.drawing_id IS NULL`);
 
   on('POST', 'mapfile', 'map', async ({ req, body }) => {
     need(!job || job.state !== 'working', 'Another map is still being read. Wait until it is done.', 409);
@@ -22,27 +34,17 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
     const [cur] = await q('SELECT width::float w,height::float h FROM map_versions WHERE is_current');
     need(Math.abs(box[2] / cur.w - 1) < .005 && Math.abs(box[3] / cur.h - 1) < .005, `This drawing is ${box[2]} × ${box[3]}, but the map is ${cur.w} × ${cur.h}. Export it with the same artboard.`);
     let name = 'map.svg'; try { name = str(decodeURIComponent(req.headers['x-name'] ?? 'map.svg'), 120); } catch {}
-    const id = crypto.randomUUID(), file = path.join(dir, id + '.svg'), out = path.join(dir, id + '.json'), me = job = { id, state: 'working', progress: 0, name };
-    fs.writeFileSync(file, body);
-    const child = fork(path.join(import.meta.dirname, 'scan-child.js'), [file, out], { execArgv: ['--expose-gc', '--max-old-space-size=3000'], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
-    const timer = setTimeout(() => child.kill('SIGKILL'), 15 * 60000);
-    child.on('message', p => me.progress = p); child.on('error', () => {});
-    child.on('exit', async () => {
-      clearTimeout(timer);
-      try {
-        const r = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : { error: 'The drawing could not be read. Save it again from Illustrator as SVG.' };
-        if (r.error) throw Error(/parsing|root node/i.test(r.error) ? 'This drawing is damaged or empty. Save it again from Illustrator as SVG.' : r.error);
-        const net = r.net?.kinds.length ? await lines('preview', { q, net: r.net }) : null, only = r.plots.length < 20 && net?.info.kinds.some(k => k.total); me.netInfo = net?.info; me.netView = net?.view; if (r.net && !net) me.groups = r.net.groups;
-        if (only) { Object.assign(me, { r, only: true, state: 'ready', summary: { only: true, net: me.netInfo } }); fs.rmSync(file, { force: true }); fs.rmSync(out, { force: true }); return; }
-        if (r.plots.length < 20) throw Error('Only a few closed plots were found, and no underground lines. Check that the plot lines are visible, or that the layers are named Electricity, Fiber, Water and Sewerage.');
-        const { old: O, kept } = await wholeAgain(q, await old(), r.plots), m = match(O, r.plots), by = new Map(O.map(o => [o.id, o]));
-        Object.assign(me, { r, m, kept, state: 'ready', summary: { net: me.netInfo, groups: me.groups,
-          matched: m.byNew.size, fresh: r.plots.length - m.byNew.size, unsure: [...m.unsure].map(i => title(by.get(m.byNew.get(i)))),
-          gone: m.gone.map(id => by.get(id)).filter(a => a.name_en || a.name_dv).map(title), goneCount: m.gone.length, lost: r.lost,
-          names: [...m.byNew].map(([i, id]) => ({ now: by.get(id), svg: r.plots[i] })).filter(({ now, svg }) => (svg.en && now.name_en && svg.en !== now.name_en) || (svg.dv && now.name_dv && svg.dv !== now.name_dv)).map(({ now, svg }) => ({ now: title(now), drawing: svg.en || svg.dv })) } });
-      } catch (e) { me.state = 'error'; me.error = e.message; }
-      fs.rmSync(file, { force: true }); fs.rmSync(out, { force: true });
-    });
+    const id = crypto.randomUUID(), me = job = { id, state: 'working', progress: 0, name };
+    readFile(dir, body, p => { me.progress = p; }).then(async r => {
+      const net = r.net?.kinds.length ? await lines('preview', { q, net: r.net }) : null, only = r.plots.length < 20 && net?.info.kinds.some(k => k.total); me.netInfo = net?.info; me.netView = net?.view; if (r.net && !net) me.groups = r.net.groups;
+      if (only) { Object.assign(me, { r, only: true, state: 'ready', summary: { only: true, net: me.netInfo } }); return; }
+      if (r.plots.length < 20) throw Error('Only a few closed plots were found, and no underground lines. Check that the plot lines are visible, or that the layers are named Electricity, Fiber, Water and Sewerage.');
+      const { old: O, kept } = await wholeAgain(q, await old(), r.plots), m = match(O, r.plots), by = new Map(O.map(o => [o.id, o]));
+      Object.assign(me, { r, m, kept, state: 'ready', summary: { net: me.netInfo, groups: me.groups,
+        matched: m.byNew.size, fresh: r.plots.length - m.byNew.size, unsure: [...m.unsure].map(i => title(by.get(m.byNew.get(i)))),
+        gone: m.gone.map(id => by.get(id)).filter(a => a.name_en || a.name_dv).map(title), goneCount: m.gone.length, lost: r.lost,
+        names: [...m.byNew].map(([i, id]) => ({ now: by.get(id), svg: r.plots[i] })).filter(({ now, svg }) => (svg.en && now.name_en && svg.en !== now.name_en) || (svg.dv && now.name_dv && svg.dv !== now.name_dv)).map(({ now, svg }) => ({ now: title(now), drawing: svg.en || svg.dv })) } });
+    }).catch(e => { me.state = 'error'; me.error = e.message; });
     return { id };
   }, 95e6);
   on('GET', 'mapfile', 'map', async () => job ? { id: job.id, state: job.state, progress: job.progress, name: job.name, error: job.error, summary: job.summary } : { state: 'none' });
@@ -66,7 +68,7 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
         await t('INSERT INTO addresses(id,name_en,name_dv,is_address) SELECT * FROM unnest($1::text[],$2::text[],$3::text[],$4::bool[])', [N.map(s => s.id), N.map(s => s.en), N.map(s => s.dv), N.map(s => !!(s.en || s.dv) || (!s.ring && s.area < 4500))]);
         await t(`UPDATE addresses a SET name_en=${body.names ? 'coalesce(x.en,a.name_en)' : 'coalesce(a.name_en,x.en)'},name_dv=${body.names ? 'coalesce(x.dv,a.name_dv)' : 'coalesce(a.name_dv,x.dv)'} FROM unnest($1::text[],$2::text[],$3::text[]) AS x(id,en,dv) WHERE a.id=x.id`, [K.map(s => s.id), K.map(s => s.en), K.map(s => s.dv)]);
         const again = partsAgain(S, kept ?? []); S.push(...again.add);
-        const version = await saveMap(t, name, r.size, { ...r.background, texts: r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: S[p].id }) })) }, S, user.id); await again.save(t, version);
+        const [now] = await t('SELECT id FROM map_versions WHERE is_current'), version = await saveMap(t, name, r.size, { ...r.background, texts: r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: S[p].id }) })) }, S, user.id); await carry(t, now.id, version); await again.save(t, version);
         if (r.net?.kinds.length) await lines('save', { t, net: r.net, user });
         await log(t, user, 'New map published', name);
       });
@@ -79,8 +81,8 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
       AND NOT EXISTS(SELECT 1 FROM plot_shapes s JOIN map_versions v ON v.id=s.map_version_id JOIN addresses b ON b.id=s.address_id WHERE v.is_current AND (b.id=a.id OR b.place_id=a.id)) ORDER BY a.name_en`)).map(title) }));
   on('POST', 'mapversions/(\\d+)/use', 'map', ({ user, m }) => tx(async t => {
     await t('LOCK TABLE map_versions IN EXCLUSIVE MODE');
-    const [v] = await t('SELECT file_name FROM map_versions WHERE id=$1', [m[1]]); need(v, 'Not found.', 404);
-    await lines('keep', { t }); await t('UPDATE map_versions SET is_current=false WHERE is_current'); await lines('restore', { t, version: Number(m[1]) }); await t('UPDATE map_versions SET is_current=true WHERE id=$1', [m[1]]);
+    const [v] = await t('SELECT file_name FROM map_versions WHERE id=$1', [m[1]]); need(v, 'Not found.', 404); const [now] = await t('SELECT id FROM map_versions WHERE is_current');
+    await lines('keep', { t }); await t('UPDATE map_versions SET is_current=false WHERE is_current'); await lines('restore', { t, version: Number(m[1]) }); await t('UPDATE map_versions SET is_current=true WHERE id=$1', [m[1]]); await carry(t, now.id, Number(m[1]));
     await log(t, user, 'Map version changed', v.file_name); job = null; return {};
   }).then(r => { changed(); return r; }));
 }

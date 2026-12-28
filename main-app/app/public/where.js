@@ -2,7 +2,7 @@
 // except when someone with the right measures a point for the map itself.
 import { $, h, put, icon, toast, store, btn } from './ui.js';
 import { M, view, kick, flyTo, toScreen, setMe, leading, atStart, NEAR } from './map.js';
-import { okPlace, fromLl, llToWorld, toWorld, fit, metresPerUnit, distance } from './geo.js';
+import { okPlace, fromLl, metresPerUnit, distance } from './geo.js';
 import { G } from './layers.js';
 import { compass, course, byMoving, compassButton, canFollow, follow, unfollow, along, come, isTurning } from './turn.js';
 import { step } from './way.js';
@@ -96,13 +96,5 @@ export async function locAsk() {
   const s = await state(); if (want || $('cover').firstChild) return; if (s === 'granted') return go(); if (s === 'denied') return must() ? refused() : undefined; store.get('loc') === 'yes' ? wait() : question(); if (store.get('loc') === 'yes') wantCentre = false;
 }
 
-/* ---------- placing the whole drawing with measured points ---------- */
-const pair = p => [p.x, p.y, ...llToWorld(p.lat, p.lng)], gap = (P, p) => { const w = toWorld(P, p.x, p.y), q = llToWorld(p.lat, p.lng); return Math.hypot(w[0] - q[0], w[1] - q[1]) / Math.hypot(P.a, P.b) * metresPerUnit(P, p.x, p.y); };
-// Finds the best position. With four points or more, one bad point can be told from the good ones.
-export function solve(L) {
-  const P = L.length > 1 ? fit(L.map(pair)) : null; if (!okPlace(P)) return null; const off = L.map(p => gap(P, p)), worst = Math.max(...off); let bad = null;
-  if (L.length > 3 && worst > 10) { const T = L.map((p, i) => { const R = L.filter((_, j) => j !== i), Q = fit(R.map(pair)); return okPlace(Q) ? { i, in: Math.max(...R.map(r => gap(Q, r))), out: gap(Q, p) } : null; }).filter(Boolean).sort((a, b) => a.in - b.in)[0]; if (T && T.out > 15 && T.in < worst * .6) bad = T.i; }
-  let wide = 0; for (const a of L) for (const b of L) wide = Math.max(wide, distance(a.lat, a.lng, b.lat, b.lng)); return { P, off, worst, bad, wide, good: bad === null && worst <= 15 };
-}
 export const sameAs = (S, now) => !!S && okPlace(now) && Math.abs(now.a - S.P.a) < 1e-12 && Math.abs(now.tx - S.P.tx) < 1e-9 && Math.abs(now.ty - S.P.ty) < 1e-9;
 export const showMe = () => { wantCentre = true; off = 0; want ? draw() : go(); };
