@@ -183,6 +183,9 @@ His words: "how do i train it to what to look for from a photo?", then photos of
 - He sends more photos first: do not build before he writes "build".
 - He confirmed the numbers of the seven photos. On one, light hides the last digit and he cannot read it either: then the app must not guess. It says that the number is not clear, and the person types it or takes the photo again.
 - One digital screen has a last digit after the dot that the reader misses. It does not matter for electricity. For water it would.
+- Seven water meters (18:49): searching the whole photo takes the number of the meter itself, printed above the wheels. So the person puts the number in a frame, on the photo that was just taken or chosen. They move, zoom and turn the photo, and only the frame is read. "Type it myself" skips it. Sample: `photo-frame/Number in the frame.png` in the project files.
+- The small last wheel with only marks on a water meter is not part of the number.
+- The last reading helps to choose between numbers that look alike.
 
 ## 18. Names only count on their own island (28 December 2026): built in 1.8.1
 Asked by the main app chat, for the four islands of 2.5.0.
