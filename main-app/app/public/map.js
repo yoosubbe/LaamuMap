@@ -79,7 +79,7 @@ export function setMap(m, preview) {
   for (const l of lines) if (l.cut) { const [a, b, c, d] = l.d.match(/-?[\d.]+/g).map(Number); for (const s of M.shapes) if (onEdge(s.p, (a + c) / 2, (b + d) / 2).d < 1) s.cut = heart(s); }
   // How far every island reaches, and all of them together.
   const first = lim.first !== false, ends = L => L.flatMap(s => [[s.x0, s.y0], [s.x1, s.y1]]), own = edges(plain ? [] : b.lines); for (const i of M.islands) { const L = M.shapes.filter(s => s.i === i.id), P = [...ends(L), ...i.id === 1 ? own : [], ...i.c && !L.length ? i.c : []]; i.n = L.length; i.box = P.length ? box({}, P) : null; }
-  lim = { ...box({}, [...ends(M.shapes), ...own, ...M.islands.flatMap(i => i.c ?? [])]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) start(); if (!preview && 'place' in m) setLayer(M.layer, m.place); redraw();
+  lim = { ...box({}, [...ends(M.shapes), ...own, ...M.islands.flatMap(i => i.c ?? []), ...(M.driven ?? []).flatMap(d => d.p)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) start(); if (!preview && 'place' in m) setLayer(M.layer, m.place); redraw();
 }
 // Everything that is not a road, for finding the way.
 export const ground = c => { for (const l of lines) if (l.f && !/^#(f{3}|f{6})$/i.test(l.f)) c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); for (const s of M.shapes) c.fill(s.path); };
@@ -237,6 +237,8 @@ function tick(t) {
   if (M.sel ? selA < 1 : selA > 0) { selA = M.sel ? Math.min(1, calm.matches ? 1 : selA + dt / 180) : 0; more = true; }
   paint(more || pts.size > 0); if (more) kick();
 }
+// Someone draws outside of everything that is there: the map can be moved that far too.
+export const wider = P => { for (const [x, y] of P) { lim.x0 = Math.min(lim.x0, x); lim.x1 = Math.max(lim.x1, x); lim.y0 = Math.min(lim.y0, y); lim.y1 = Math.max(lim.y1, y); } };
 export const select = id => { if (M.sel !== id) { M.sel = id; selA = 0; kick(); } };
 export const stop = () => { vx = vy = 0; zoom = fly = null; };
 export function zoomBy(f, x = M.focus?.[0] ?? W / 2, y = M.focus?.[1] ?? H / 2) { if (led()) { lead.k = clampK(lead.k * f); return kick(); } fly = null; vx = vy = 0; zoom = { k: clampK((zoom?.k ?? view.k) * f), x, y }; kick(); }

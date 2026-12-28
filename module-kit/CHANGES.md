@@ -6,6 +6,10 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.4.1
+Made together with LaamuMaps 2.6.0. Only the text. `map.moved` is now also told when one block moves a little, because many drives agree on it. Nothing to change in a module that calls `move` for every spot of a line. Section 13.
+Idea for the next version, asked by Cables: `islandAt` for many spots at once.
+
 ## 1.4.0
 Made together with LaamuMaps 2.5.0: several islands on one map. A module that uses it writes `"kit": "1.4.0"` and `"needs": "2.5.0"`. Everything of 1.3.0 still works. Section 13.
 - **Every house has an island:** `addresses.location_id` on the server, `u.i` in the browser. Fonadhoo is 1. The same house name may stand on two islands, so a name alone no longer finds a house.

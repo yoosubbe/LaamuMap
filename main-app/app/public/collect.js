@@ -2,7 +2,7 @@
 // A drive around a block draws the block too. It writes down the drive only while this is open and started.
 // Blocks stay beside the map. Roads are for everyone, so nothing is saved before the page "What this drive found".
 import { $, h, put, icon, api, toast, card, item, sw, row, tag, btn, ask, safe, page, closePage, num, when, store } from './ui.js';
-import { M, view, kick, toScreen, toMap, show, boxOf, leading } from './map.js';
+import { M, view, kick, toScreen, toMap, show, boxOf, leading, wider } from './map.js';
 import { okPlace, distance, fromLl, toLl, metresPerUnit } from './geo.js';
 import { G } from './layers.js';
 import { along, unfollow } from './turn.js';
@@ -36,7 +36,7 @@ function heard(p, e) {
   if (!X) return; if (!p) { X.why = e.code === 1 ? `${HELP} Allow it in the phone settings.` : X.now && Date.now() - X.now.t < 20000 ? null : 'No GPS now. Wait a moment.'; return screen(); }
   X.now = p; X.why = null; X.zero ??= p.t - (X.T.at(-1)?.[2] ?? -100) * 1000 - 1e5; if (X.step === 'drive') { const q = [p.lat, p.lng], l = X.T.at(-1), d = l ? distance(l[0], l[1], ...q) : 1e9;
     // Weak places and jumps are left out. When the new place stays, it was no jump.
-    if (p.acc <= 25 && d >= 3) { const s = Math.max(1, (p.t - (X.t ?? 0)) / 1000); if (l && X.t && d / s > 35 && ++X.jump < 4) return screen(); X.jump = 0; X.t = p.t; X.T.push([...q, Math.max(0, Math.round((p.t - X.zero) / 1000))]); X.K.push(kind(q)); X.m = (X.m ?? 0) + (l ? d : 0); wideNow(); X.far = Math.max(X.far ?? 0, near(q)); if (X.T.length % (X.T.length < 1500 ? 4 : 25) === 0) keep(); const b = X.far > 25 && X.m > 100 && near(q) < 15; if (b && !X.back) try { navigator.vibrate?.([60, 80, 60]); } catch {} X.back = b; }
+    if (p.acc <= 25 && d >= 3) { const s = Math.max(1, (p.t - (X.t ?? 0)) / 1000); if (l && X.t && d / s > 35 && ++X.jump < 4) return screen(); X.jump = 0; X.t = p.t; wider([at(q)]); X.T.push([...q, Math.max(0, Math.round((p.t - X.zero) / 1000))]); X.K.push(kind(q)); X.m = (X.m ?? 0) + (l ? d : 0); wideNow(); X.far = Math.max(X.far ?? 0, near(q)); if (X.T.length % (X.T.length < 1500 ? 4 : 25) === 0) keep(); const b = X.far > 25 && X.m > 100 && near(q) < 15; if (b && !X.back) try { navigator.vibrate?.([60, 80, 60]); } catch {} X.back = b; }
     if (X.T.length >= MOST) { X.step = 'pause'; keep(); awake(false); toast('This drive is long enough. Finish it, then start the next one.'); } } screen(); kick();
 }
 // How wide the road is here, measured between the plots on both sides.
@@ -68,7 +68,7 @@ function foundPage(r) {
       if (X && r.block) { Object.assign(X, { step: 'edit', T: T.slice(-2900), C: r.block, id: null, road: W, sel: null, was: [], new: true, kept: true }); screen(); see(); }
     })), btn('Go on driving', 'way', async () => { await closePage(true); if (X) on(); }, '.soft'), btn('Delete this drive', 'trash', safe(async () => { if (!await ask('Delete this drive?', 'Nothing of it is drawn.', 'Delete', 'Keep it', true) || !X) return; store.set(KEEP, ''); home(); await closePage(true); }), '.soft.redt'));
 }
-const see = () => { const b = boxOf(X.C.map(at)), g = 14 / (G.unit || 1); Object.assign(b, { x0: b.x0 - g, x1: b.x1 + g, y0: b.y0 - g, y1: b.y1 + g }); G.app.room(); show(b, { min: .5, max: 6 }); };
+const see = () => { wider(X.C.map(at)); const b = boxOf(X.C.map(at)), g = 14 / (G.unit || 1); Object.assign(b, { x0: b.x0 - g, x1: b.x1 + g, y0: b.y0 - g, y1: b.y1 + g }); G.app.room(); show(b, { min: .5, max: 6 }); };
 
 /* ---------- the corners ---------- */
 const open = b => { Object.assign(X, { step: 'edit', id: b.id, C: b.corners.map(p => [...p]), T: b.track, road: b.road, sel: null, was: [], new: false }); unfollow(); screen(); see(); };
