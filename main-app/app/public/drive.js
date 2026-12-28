@@ -1,5 +1,5 @@
 // What a drive tells: where no map is, a road; where a map is, only how well it fits. Nothing here changes the map.
-import { M, onLand, title, unitOf } from './map.js';
+import { M, openRoad, onLand, title, unitOf } from './map.js';
 import { fromLl, toLl, metresPerUnit } from './geo.js';
 import { within, onEdge } from './cut.js';
 import { thin, long, roads as gridOf, roadWithin } from './road.js';
@@ -52,5 +52,6 @@ export async function sift(T, place) {
   // A way straight through a plot: 16 metres or more, and not just along its edge.
   for (let i = 0; i < n;) { const s = near(...P[i], 0).find(s => within(s.p, ...P[i]) && onEdge(s.p, ...P[i]).d * u > 4); if (!s) { i++; continue; } let j = i; while (j < n && within(s.p, ...P[j])) j++; if ((j - i) * STEP >= 16 && !through.some(t => t.id === unitOf(s).id)) through.push({ id: unitOf(s).id, at: ll(P[(i + j) >> 1]), name: title(unitOf(s)) }); i = j; }
   const mapM = K.filter(k => k === 'map').length * STEP;
-  return { roads, again, found: { on: mapM, off: G.length > 9 ? half(G.map(g => Math.abs(g[1]))) : null, wide: G.length > 9 ? half(G.map(g => g[0])) : null, bare: bare.map(b => ll(b.m)), through: through.map(({ at, name }) => ({ at, name })) } };
+  const open = P.filter((p, i) => K[i] === 'new' && openRoad(...p, 22 / u)).length * STEP;
+  return { roads, again, open, found: { on: mapM, off: G.length > 9 ? half(G.map(g => Math.abs(g[1]))) : null, wide: G.length > 9 ? half(G.map(g => g[0])) : null, bare: bare.map(b => ll(b.m)), through: through.map(({ at, name }) => ({ at, name })) } };
 }

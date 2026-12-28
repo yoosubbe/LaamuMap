@@ -54,8 +54,8 @@ function credit() {
 }
 const ext = (u, t) => h('a', { href: u, target: '_blank', rel: 'noopener' }, t);
 export const creditsPage = back => page('Who made this map', { back, sub: 'Open data under the drawings' }, h('.note', { id: 'credits' }, h('span', {}, 'The plots and names of the drawings are from LaamuMaps.')),
-  h('.note', {}, h('span', {}, 'Coast, roads, houses, harbours and airport around the drawings: © ', ext('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ', ', ext('https://overturemaps.org', 'Overture Maps Foundation'), ', Microsoft and ', ext('https://sites.research.google/open-buildings/', 'Google Open Buildings'), '. This part is open for everyone under the ', ext('https://opendatacommons.org/licenses/odbl/1-0/', 'Open Database License'), '. It was made simpler for this map.')),
-  h('.note', {}, h('span', {}, 'Beaches, reef and trees: contains modified Copernicus Sentinel data 2025-2026. They are rough, up to about 10 m.')));
+  h('.note', {}, h('span', {}, 'Coast, roads, harbours and airport around the drawings: © ', ext('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ' and ', ext('https://overturemaps.org', 'Overture Maps Foundation'), '. This part is open for everyone under the ', ext('https://opendatacommons.org/licenses/odbl/1-0/', 'Open Database License'), '. It was made simpler for this map.')),
+  h('.note', {}, h('span', {}, 'Beaches, reef and the green edge: contains modified Copernicus Sentinel data 2025-2026. They are rough, up to about 10 m.')));
 M.painted = () => { sync(); credit(); app.painted?.(); }; export const resetLayers = () => { drop(); G.busy = null; M.nets = []; M.line = null; M.free = false; M.paintOver = M.grab = M.pinch = M.wheel = null; M.layer = 'my'; closeMenu(); $('mbar')?.remove(); setLayer('my', null); endLead(); straight(); };
 
 /* ---------- matching with Google Maps ---------- */

@@ -36,7 +36,7 @@ with sync_playwright() as p:
   ok('opens','Where no map is, the road is drawn' in body());ok('writes nothing down before Start',not g.evaluate("()=>localStorage.getItem('drive')") and not n0);shot('c1')
   g.get_by_text('Start driving').click();g.wait_for_timeout(900);half=len(T)*6//10
   for q in T[:half]: put(q)
-  g.wait_for_timeout(500);ok('counts the metres',' m until now' in body(),body()[:200]);shot('c2')
+  g.wait_for_timeout(500);ok('counts the metres',' m collected' in body(),body()[:200]);shot('c2')
   g.mouse.move(200,400);g.mouse.down();g.mouse.move(260,470,steps=6);g.mouse.up();g.wait_for_timeout(300);ok('moved by hand: Follow me','Follow me' in body());g.get_by_text('Follow me').click();g.wait_for_timeout(500);ok('and it follows again','Follow me' not in body())
   g.reload();g.wait_for_timeout(2200);ok('closed in the middle: back in View',g.locator('#pbar').count()==0);mode(g);ok('the drive is still there','This drive was not finished' in body(),body()[:300]);g.get_by_text('Go on').click();g.wait_for_timeout(500)
   put((T[half][0]+.002,T[half][1]),70,90) # a weak place far away does not count

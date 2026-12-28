@@ -3,9 +3,11 @@
 // When its points change, everything that stands on that drawing moves along.
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { readFile } from './maps.js';
 import { coastOf } from './coast.js';
+import { compare, change, older } from './isle-file.js';
 import { lastNo, idOf } from './houses.js';
 import { onEdge, within } from './public/cut.js';
 import { okPlace, mul, inv, sizeOf, turnOf, toWorld, fromLl, llToWorld, worldToLl, metresPerUnit, distance, settle, solve, readLl } from './public/geo.js';
@@ -156,15 +158,19 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
   on('POST', 'drawings', 'map', async ({ req, url, body }) => {
     need(!job || job.state !== 'working', 'Another drawing is still being read. Wait until it is done.', 409); await ready(); const island = Number(url.searchParams.get('island')); need(island !== 1, 'A new drawing of Fonadhoo goes to Map file.'); need((await q('SELECT 1 FROM locations WHERE id=$1', [island || 0])).length, 'This island was not found.', 404);
     const { text, name } = need1(body, req); const me = job = { id: crypto.randomUUID(), state: 'working', progress: 0, island, name };
-    readFile(dir, text, p => { me.progress = p; }).then(r => { if (r.plots.length < 3) throw Error('Only a few closed plots were found. Check that the plot lines are closed and visible.'); me.r = r; me.state = 'ready'; me.summary = { plots: r.plots.length, named: r.plots.filter(p => p.en || p.dv).length, lost: r.lost.slice(0, 40) }; }).catch(e => { me.state = 'error'; me.error = e.message; });
+    readFile(dir, text, p => { me.progress = p; }).then(async r => {
+      // A file that was downloaded here: it goes back to its own place.
+      if (r.file !== null && r.file !== undefined) { const [f] = await q('SELECT f.*,l.name FROM map_files f LEFT JOIN locations l ON l.id=f.location_id WHERE f.id=$1', [r.file]); if (!f) throw Error('This file is too old, or from another map. Download the island again and change that file.'); if (!f.location_id) throw Error('This file has all the islands. It is only to look at and to print. To change an island, download it by itself.'); if (f.location_id !== island) throw Error(`This is the file of ${f.name}. Open ${f.name} and upload it there.`); me.f = f; if (!r.plots.length) throw Error('No closed plots were found in the layer Map. Draw every plot with a closed line there.'); }
+      if (r.plots.length < 3 && !me.f) throw Error('Only a few closed plots were found. Check that the plot lines are closed and visible.'); me.r = r; if (me.f) { const was = path.join(dataDir, 'mapfiles', me.f.id + '.svg.gz'); me.first = fs.existsSync(was) ? (await readFile(dir, zlib.gunzipSync(fs.readFileSync(was)), () => {})).plots : null; } const c = me.f && await compare(q, me.f, r, await placeNow(q), me.first); me.state = 'ready'; me.summary = { ...c?.sum, placed: !!me.f, plots: r.plots.length, named: r.plots.filter(p => p.en || p.dv).length, lost: r.lost.slice(0, 40) }; }).catch(e => { me.state = 'error'; me.error = e.message; });
     return { id: me.id };
   }, 95e6);
   const need1 = (body, req) => { const text = body.toString('utf8'); need(/<svg[\s>]/i.test(text.slice(0, 20000)) && /<\/svg>\s*$/.test(text.slice(-200)), /^%PDF/.test(text) ? 'This is a PDF. Save the drawing as SVG first.' : 'This is not a complete SVG file.'); let name = 'map.svg'; try { name = str(decodeURIComponent(req.headers['x-name'] ?? 'map.svg'), 120); } catch {} return { text, name }; };
   on('GET', 'drawings', 'map', async () => job ? { id: job.id, state: job.state, progress: job.progress, name: job.name, island: job.island, error: job.error, summary: job.summary } : { state: 'none' });
   on('POST', 'drawings/discard', 'map', async () => { need(job?.state !== 'working', 'Wait until the drawing is read.', 409); job = null; return {}; });
   on('POST', 'drawings/add', 'map', async ({ user, body }) => {
-    need(job?.state === 'ready' && job.id === body.id, 'Upload the drawing again.', 409); await ready(); const me = job, name = str(body.name, 60); need(name, 'Give the drawing a name, such as the name of the ward.'); me.state = 'saving';
-    try { const id = await done(tx(async t => { const [l] = await t('SELECT name FROM locations WHERE id=$1', [me.island]); need(l, 'This island was not found.', 404); const id = await addDrawing(t, { island: me.island, name, file: me.name, r: me.r, rough: await guess(t, me.island, me.r), unsure: true, user }); await log(t, user, 'Drawing added', `${l.name}, ${name}`); return id; })); job = null; return { id }; } catch (e) { me.state = 'ready'; throw e; }
+    need(job?.state === 'ready' && job.id === body.id, 'Upload the drawing again.', 409); await ready(); const me = job, name = str(body.name, 60); need(name || me.summary.again, 'Give the drawing a name, such as the name of the ward.'); me.state = 'saving';
+    if (me.summary.again) try { await done(tx(async t => { const ids = await change(t, me.f, me.r, await placeNow(t), { name: me.name, names: body.names === true, user, groundOf, first: me.first }); await log(t, user, 'Drawing changed with a file', `${me.f.name}, ${me.name}`); return ids; })); job = null; return { again: true }; } catch (e) { me.state = 'ready'; throw e; }
+    try { const id = await done(tx(async t => { const [l] = await t('SELECT name FROM locations WHERE id=$1', [me.island]); need(l, 'This island was not found.', 404); const id = await addDrawing(t, { island: me.island, name, file: me.name, r: me.r, rough: me.f ? me.f.place : await guess(t, me.island, me.r), unsure: !me.f, user }); await log(t, user, 'Drawing added', `${l.name}, ${name}`); return id; })); job = null; return { id }; } catch (e) { me.state = 'ready'; throw e; }
   });
   on('PUT', 'drawings/(\\d+)', 'map', ({ user, m, body }) => done(tx(async t => {
     const d = await one(t, m[1]);
@@ -174,6 +180,9 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
     need(!busy.length, `Something was filled in on this drawing, such as on ${busy.map(b => b.n).slice(0, 3).join(', ')}. So it stays, and nothing is lost.`, 409);
     const ids = (await t('SELECT id FROM addresses WHERE drawing_id=$1', [d.id])).map(a => a.id); await t('DELETE FROM block_splits WHERE address_id=ANY($1)', [ids]); await t('DELETE FROM plot_shapes WHERE address_id=ANY($1)', [ids]); await t('DELETE FROM addresses WHERE id=ANY($1)', [ids]); await t('DELETE FROM drawings WHERE id=$1', [d.id]); await log(t, user, 'Drawing removed', `${d.island}, ${d.name}`); return {};
   })));
+
+  on('GET', 'drawings/(\\d+)/versions', 'map', async ({ m }) => q('SELECT v.id,v.file_name name,v.added_at at,jsonb_array_length(v.shapes) plots,u.username "by" FROM drawing_versions v LEFT JOIN users u ON u.id=v.added_by WHERE v.drawing_id=$1 ORDER BY v.id DESC', [m[1]]));
+  on('POST', 'drawings/(\\d+)/versions/(\\d+)/use', 'map', ({ user, m }) => done(tx(async t => { await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const d = await one(t, m[1]), [v] = await t('SELECT * FROM drawing_versions WHERE id=$1 AND drawing_id=$2', [m[2], d.id]); need(v, 'This older drawing was not found.', 404); await older(t, need, d, v, user); await log(t, user, 'Older drawing put back', `${d.island}, ${d.name}`); return {}; })));
 
   /* ---------- the points ---------- */
   // Without "d" they are the points of Fonadhoo. There a person decides when they are used.

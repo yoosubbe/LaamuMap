@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 28 December 2026. Newest version: **2.7.1**, with Meter reading 1.8.1 and Cables 1.2.2 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 28 December 2026. Newest version: **2.8.0**, with Meter reading 1.8.1 and Cables 1.2.2 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -448,7 +448,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.7.1 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.8.0 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
 - The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
@@ -481,6 +481,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.6.0 | Drive to draw the road between the islands, directions over it, checks where a map is, and drives that correct the map in small steps. Module kit 1.4.1 (text only). Cables 1.2.2 inside |
 | 2.7.0 | Beaches, reef, trees, roads, houses, harbours and the airport of all four islands, from open maps. Better first places for the wards of Gan |
 | 2.7.1 | The causeways between the islands, and drives that give a driven road and the causeway a better shape. Roads no longer vanish when zooming in |
+| 2.8.0 | Each island as an SVG file, or all in one, and a changed island goes back in. One clean land colour with a green edge. Drives move the roads of the open map a little. The driving data as a file |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -507,6 +508,16 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.8.0: island files, one land colour, drives that correct open roads
+His words (28 December 2026): "can i download the svg file of the map?", "yes as a separate island, or in full", "make both", "so if i needs a change in the island i can do it and upload it", "yes for the question, i want it to be able to draw a little. and i need its data downloadable so i can give it you to adjust it". He chose "Build A, with green edge" (sample `gan-map/8 One clean land colour.jpg`).
+- **Download** (`svg.js`, right `mapsvg`): `map.svg?island=<id>` or `=all`, north on top. Fonadhoo by itself is still the old file, in the numbers of its drawing. The first layer is called "LaamuMaps file 12": number 12 is a row of `map_files` (`016.sql`) that knows the island, where the sheet lies and where its drawings lay then. The files of single islands are kept in `<data>/mapfiles` (the last 40), because comparing the changed file with the file as it was tells exactly what he changed.
+- **Upload again** (`isle-file.js`, right `map`): Settings, Islands, the island, "Upload the changed file". Only the layer Map is read. The app says how many plots stay, changed, are new or gone, then changes it. Plots without a change are not touched. Split blocks stay split. Names stay unless he turns the switch on. The last 12 older drawings are kept (`drawing_versions`) and can be put back on the page of the drawing. An island without a drawing (Kahdhoo, Maandhoo) gets one, in the right place at once. The file with all islands does not go back in, and the app says so. A text in the file needs its own `transform`, as Illustrator writes it: a `transform` on a group around it is not read.
+- **One land colour:** `openmap.js` has `ground`, `sand` and `edge` now, from `open-map/clean.geojson`. Buildings, inner greens, pitches and sand patches are gone, and with them the credits of Microsoft and Google Open Buildings.
+- **Drives correct open roads** (`openShape` in `measure.js`): the open roads are lines (`streets`). A driven road within 22 m that runs the same way pushes the open road to where someone drove, 2 m for every drive, 20 m at the most. What is near goes along, less and less over 60 m, so crossings stay together. That driven road is then not drawn a second time. Nothing is changed in the data: without the drives the road is back. The public does not get drives on an island with houses that is not open yet, so there it sees the open road as it was.
+- **Driving data:** "Collected until now", "Download the driving data" (`GET drives/file`, right `map`): GeoJSON with every drive and its seconds, the roads (first shape and now), the drawn blocks and the moves. No names of people.
+- **Words:** while driving over a road that is on the map the app said "Nothing new is drawn", and he thought that nothing was collected ("why does it says nothing new to draw? i thought it was collecting data"). It says "Collecting" first now.
+- Tests: `tests/islefile.py`, `tests/openroads.py`, both after `islands.py`.
 
 ## Built in 2.7.1: the causeways, and drives that shape them
 "draw the causeway, you can update how it shapes and connecting points as i drive with collect map data on" (28 December 2026, with a picture of the gap between Fonadhoo and Kahdhoo).

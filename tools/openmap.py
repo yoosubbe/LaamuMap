@@ -1,10 +1,10 @@
 # python3 tools/openmap.py <gan-map folder>   ->  main-app/app/public/openmap.js   (needs shapely)
-# The open map of the four islands: beach, reef, trees, roads, houses and airport, in the look of the Fonadhoo drawing.
-# Roads, coast and houses are from OpenStreetMap and Overture Maps (ODbL), water, beach and trees from Copernicus Sentinel-2.
-# The file stays open data, apart from the houses and drives in the app. Names of buildings are not taken along at all.
+# The open map of the four islands: beach, reef, land, roads and airport, in the look of the Fonadhoo drawing.
+# Roads and coast are from OpenStreetMap and Overture Maps (ODbL), water, beach and the green edge from Copernicus Sentinel-2.
+# The file stays open data, apart from the houses and drives in the app.
 import json, math, os, sys, re, shapely
 from shapely.geometry import shape, Polygon, LineString, MultiPolygon
-from shapely.ops import unary_union
+from shapely.ops import unary_union, linemerge
 D = os.path.join(sys.argv[1], 'open-map'); LAT, LNG = 1.88, 73.53; KX, KY = 111320 * math.cos(math.radians(LAT)), 110580
 load = lambda n: json.load(open(os.path.join(D, n + '.geojson')))['features']
 flat = lambda g: shapely.transform(g, lambda c: (c - [LNG, LAT]) * [KX, KY])
@@ -17,11 +17,13 @@ dam = [G(f) for f in inf if kind(f) == 'dam']; road = U([G(f).buffer(R.get(kind(
 long9 = lambda g: g.length; way1 = max(dam, key=long9); way1 = max((G(f) for f in roads if G(f).buffer(3).contains(way1)), key=long9); two = sorted((G(f) for f in inf if kind(f) == 'bridge'), key=long9)[-2:]
 two = [g if g.coords[0][0] < g.coords[-1][0] else LineString(list(g.coords)[::-1]) for g in two]; way2 = LineString([[(a + b) / 2 for a, b in zip(*(g.interpolate(i / 12, normalized=True).coords[0] for g in two))] for i in range(13)])
 ways = [(way1 if way1.coords[0][0] < way1.coords[-1][0] else LineString(list(way1.coords)[::-1]), 12), (way2, 14)]
-land, beach = shore['land'], shore['beach']; sand = U([land.buffer(5), beach.buffer(1)]); base = land.buffer(-3.5).difference(beach)
-blocks = land.buffer(-7.5).difference(beach.buffer(1)).difference(road).buffer(-3).buffer(3); blocks = MultiPolygon([p for p in blocks.geoms if p.area > 100])
-belt = blocks.difference(land.buffer(-55)); field = U([G(f).buffer(0) for f in inf if kind(f) in ('airport', 'apron')]); tree = shore['tree'].difference(field.buffer(-15)).buffer(3.5).buffer(-3.5)
-pitch = U([G(f).buffer(0) for f in use if kind(f) in ('pitch', 'park')]).intersection(land); pier = U([G(f).buffer(3.5, cap_style='flat') for f in inf if kind(f) == 'pier']).difference(land)
-house = [g for g in (G(f) for f in load('buildings')) if g.geom_type == 'Polygon' and g.area > 12 and g.is_valid]
+land = shore['land']; clean9 = {kind(f): G(f).buffer(0) for f in load('clean')}; field = U([G(f).buffer(0) for f in inf if kind(f) in ('airport', 'apron')])
+# One clean colour for the land, with an even green edge along the beach. Everything but the coast and the roads was left out on his wish (28 December 2026).
+ground, sand, edge = clean9['ground'], clean9['sand'], clean9['edge']; pier = U([G(f).buffer(3.5, cap_style='flat') for f in inf if kind(f) == 'pier']).difference(ground)
+# Roads are lines with a width, so that drives can move them a little. Over the water the causeways take their place.
+water = U([w.buffer(20) for w, _ in ways]).difference(ground.buffer(-2)); wide = {}
+for f in roads: wide.setdefault(2 * R.get(kind(f), 1.5), []).append(G(f).difference(water))
+def merged(L): g = linemerge([p for g in L for p in (g.geoms if hasattr(g, 'geoms') else [g]) if p.geom_type == 'LineString' and p.length > 1]); return [p.simplify(.4) for p in (g.geoms if hasattr(g, 'geoms') else [g])]
 # The picture of the water ends in a straight line. The distance from land gives it a round end.
 # Numbers: millionths of a degree from the first corner, each one as the step from the one before.
 def steps(P):
@@ -39,7 +41,8 @@ def rings(g, eps, small=30):
     p = p.simplify(eps); q = [s for s in (steps(list(c.coords)[:-1]) for c in [p.exterior, *p.interiors]) if len(s) >= 6]
     if q: out.append(q)
   return out
-A = dict(deep=rings(shore['deep'].buffer(40).intersection(land.buffer(800)), 4, 2000), reef=rings(shore['reef'].intersection(land.buffer(640)), 2.5, 400), sand=rings(sand, .7), base=rings(base, .5), plot=rings(blocks, .35), wild=rings(tree.intersection(blocks), 1.6, 120), green=rings(tree.intersection(belt), 1.2, 60), pitch=rings(pitch, .4), pier=rings(pier, .3), road=rings(road.difference(base.buffer(-1)).difference(U([w.buffer(20) for w, _ in ways])), .5, 20), house=rings(MultiPolygon(house), .25, 12))
+A = dict(deep=rings(shore['deep'].buffer(40).intersection(land.buffer(800)), 4, 2000), reef=rings(shore['reef'].intersection(land.buffer(640)), 2.5, 400), sand=rings(sand, .5), ground=rings(ground, .4), edge=rings(edge, .5, 60), pier=rings(pier, .3))
+streets = [dict(w=round(w, 1), p=steps(g.coords)) for w, L in sorted(wide.items()) for g in merged(L) if g.length > 4]
 lines = [dict(p=steps(G(f).coords), w=30 if kind(f) == 'runway' else 14) for f in inf if kind(f) in ('runway', 'taxiway')]
 # Names of roads, one for about every 500 metres. "Hin'gun" is written Hingun in the drawing.
 clean = lambda n: re.sub(r"\s+", ' ', n.replace("'", '').replace('Kadhdhoo', 'Kahdhoo').replace('kadhdhoo', 'Kahdhoo')).strip()
@@ -59,9 +62,9 @@ for n, L in sorted(names.items()):
     a, b = g.interpolate(max(0, g.length / 2 - 12)), g.interpolate(min(g.length, g.length / 2 + 12)); seen.append(m); label.append([n, *steps([(m.x, m.y)]), round(math.degrees(math.atan2(-(b.y - a.y), b.x - a.x)))])
 spots = [['Airport', *steps([field.centroid.coords[0]])]] + [['Harbour', *steps([G(f).centroid.coords[0]])] for f in use if kind(f) == 'marina']
 head = '''// The open map of Fonadhoo, Kahdhoo, Maandhoo and Gan. Made by tools/openmap.py, do not change it by hand.
-// (c) OpenStreetMap contributors, Overture Maps Foundation, Microsoft, Google Open Buildings: Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
-// Beach, water and trees: contains modified Copernicus Sentinel data 2025-2026.
+// (c) OpenStreetMap contributors, Overture Maps Foundation: Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+// Beach, water and the green edge: contains modified Copernicus Sentinel data 2025-2026.
 // All places are steps in millionths of a degree, longitude first, from "from". An area is a list of its edge and its holes.
 '''
-out = dict(**{'from': [LAT, LNG]}, areas=A, lines=lines, ways=[dict(p=steps(w.coords), w=n) for w, n in ways], roads=label, spots=spots); t = head + 'export const OPEN = ' + json.dumps(out, separators=(',', ':'), ensure_ascii=False) + ';\n'
-assert not re.search('council|meter read', t, re.I); to = os.path.join(os.path.dirname(__file__), '../main-app/app/public/openmap.js'); open(to, 'w').write(t); print(len(t) // 1024, 'KB', {k: (len(v), sum(len(s) for q in v for s in q) // 2) for k, v in A.items()}, len(label), 'names', spots)
+out = dict(**{'from': [LAT, LNG]}, areas=A, lines=lines, streets=streets, ways=[dict(p=steps(w.coords), w=n) for w, n in ways], roads=label, spots=spots); t = head + 'export const OPEN = ' + json.dumps(out, separators=(',', ':'), ensure_ascii=False) + ';\n'
+assert not re.search('council|meter read', t, re.I); to = os.path.join(os.path.dirname(__file__), '../main-app/app/public/openmap.js'); open(to, 'w').write(t); print(len(t) // 1024, 'KB', {k: (len(v), sum(len(s) for q in v for s in q) // 2) for k, v in A.items()}, len(streets), 'roads', len(label), 'names', spots)

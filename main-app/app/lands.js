@@ -20,7 +20,7 @@ export function partsAgain(S, kept) {
   const add = [], lines = []; for (const s of kept) {
     const A = [...S, ...add].find(x => x.id === s.address_id); if (!A) continue; const a = box(s.whole), b = box(A.points), k = [(b[2] - b[0]) / (a[2] - a[0] || 1), (b[3] - b[1]) / (a[3] - a[1] || 1)], move = ([x, y]) => [r2(b[0] + (x - a[0]) * k[0]), r2(b[1] + (y - a[1]) * k[1])], whole = A.points;
     A.points = s.parts[0].points.map(move); for (const p of s.parts.slice(1)) add.push({ id: p.id, points: p.points.map(move), fill: A.fill }); lines.push({ id: s.id, whole, parts: [A, ...add.slice(1 - s.parts.length)].map(x => ({ id: x.id, points: x.points })), lines: s.lines.map(([x1, y1, x2, y2]) => [...move([x1, y1]), ...move([x2, y2])]) });
-  } return { add, async save(t, version) { for (const l of lines) { await t('UPDATE block_splits SET whole=$2,parts=$3,lines=$4 WHERE id=$1', [l.id, JSON.stringify(l.whole), JSON.stringify(l.parts), JSON.stringify(l.lines)]); await draw(t, l.id, l.lines, version); } } };
+  } return { add, async save(t, version) { for (const l of lines) { await t('UPDATE block_splits SET whole=$2,parts=$3,lines=$4 WHERE id=$1', [l.id, JSON.stringify(l.whole), JSON.stringify(l.parts), JSON.stringify(l.lines)]); if (version) await draw(t, l.id, l.lines, version); } } };
 }
 
 export function landRoutes({ on, need, str, q, tx, log, changed, host }) {

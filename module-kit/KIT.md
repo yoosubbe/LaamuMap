@@ -1,4 +1,4 @@
-# LaamuMaps module kit 1.3.0
+# LaamuMaps module kit 1.5.0
 
 Read this before every change of a module. Then read `CHANGES.md` from the version in your `module.json` up to now, and bring the module up to date.
 
@@ -104,7 +104,7 @@ When a whole house moves, its businesses move along and keep their `id`. Then yo
 | `options({ user })`, `saveOptions({ t, user, body })` | Extra settings in Settings |
 | `drawing(what, data)` | When a new map drawing is looked at, kept, saved or put back. Cables uses it |
 | `visitors()` | True when people who are not signed in have something to see. Goes with `open` |
-| `svg({ user, q })` | New in 1.2.0: your layers in the map file that can be downloaded. See section 12 |
+| `svg({ user, q, island })` | New in 1.2.0, `island` in 1.5.0: your layers in the map file that can be downloaded. See section 12 |
 | `clash(name)` | The text for a broken rule of the database, by its name |
 
 Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFERENCES addresses(id)`. Your tables start with `<id>_`.
@@ -261,17 +261,18 @@ A mode can have `panel()`. It returns `null` (then `summary` is used as before) 
 - Call `app.panel()` when something changed. The place in the list stays as it is. Give the same parts in `top` again when they did not change (make a search box only once), so the person can go on typing.
 - While the panel shows, `summary` is not used and the search bar of the map makes room: on a computer give your own search in `top`, on a phone the search is at the top of the screen.
 
-## 12. Layers in the map file (1.2.0)
+## 12. Layers in the map file (1.2.0, islands in 1.5.0)
 
-Someone with the right "Download the map file" can download the map as one SVG with layers, for Illustrator. A module adds its own with the server hook `svg({ user, q })`. It returns a list of layers, or `null` when the person has no right to see them. **You check the right.**
+Someone with the right "Download the map file" can download the map as one SVG with layers, for Illustrator. A module adds its own with the server hook `svg({ user, q, island })`. It returns a list of layers, or `null` when the person has no right to see them. **You check the right.**
 ```
 [{ name: 'Meters',
    marks: [{ house: 'p0001', color: '#f2b705', text: '95670001' }],
    lines: [{ name: 'Main', p: [[x, y], ...], color: '#d92d20', dash: [9, 6] }] }]
 ```
 - `marks` stand under the name of their house, a dot with the text. `lines` are in the numbers of the drawing. Use one or both.
+- **`island`:** empty is the file of Fonadhoo by itself, a number is the file of that island, `'all'` is one file with every island. Give only lines of that island, and write `island: <number>` in the layer, otherwise its lines are left out. For `'all'` give all lines. The lines stay in the numbers of the map (section 13), the main app turns them for the file. Marks need nothing.
 - Never in it: owners, contact numbers, readings, samples.
-- When a drawing is uploaded, the layers Sea and land, House marks, Road names, Addresses, Businesses and Meters are left out, and the lines are read by their layer names. A new layer with another name must be told to the main app chat, or its marks become plots.
+- When a drawing is uploaded, the layers Sea and land, House marks, Road names, Addresses, Businesses and Meters are left out, and the lines are read by their layer names. From the file of another island only the layer Map is read. A new layer with another name must be told to the main app chat, or its marks become plots.
 
 ## 13. Several islands (new in 1.4.0)
 All islands lie on one map, in the same numbers. Fonadhoo's drawing gave the numbers, so nothing changed for its houses, lines and spots.

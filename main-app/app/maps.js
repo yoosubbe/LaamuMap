@@ -3,7 +3,7 @@ import { fork } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { readSize, match } from './mapscan.js';
+import { readSize, match, fileOf } from './mapscan.js';
 import { saveMap } from './db.js';
 import { lastNo, idOf } from './houses.js';
 import { wholeAgain, partsAgain } from './lands.js';
@@ -32,6 +32,7 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
     need(!job || job.state !== 'working', 'Another map is still being read. Wait until it is done.', 409);
     const svg = body.toString('utf8'), box = readSize(svg); need(box && /<\/svg>\s*$/.test(svg.slice(-200)), 'This is not a complete SVG file.');
     const [cur] = await q('SELECT width::float w,height::float h FROM map_versions WHERE is_current');
+    const [other] = fileOf(svg) ? await q('SELECT l.name FROM map_files f LEFT JOIN locations l ON l.id=f.location_id WHERE f.id=$1', [fileOf(svg)]) : []; need(!other, other?.name ? `This is the file of ${other.name}. Upload it in Settings, Islands, ${other.name}.` : 'This file has all the islands. It is only to look at and to print. To change an island, download it by itself.');
     need(Math.abs(box[2] / cur.w - 1) < .005 && Math.abs(box[3] / cur.h - 1) < .005, `This drawing is ${box[2]} × ${box[3]}, but the map is ${cur.w} × ${cur.h}. Export it with the same artboard.`);
     let name = 'map.svg'; try { name = str(decodeURIComponent(req.headers['x-name'] ?? 'map.svg'), 120); } catch {}
     const id = crypto.randomUUID(), me = job = { id, state: 'working', progress: 0, name };
