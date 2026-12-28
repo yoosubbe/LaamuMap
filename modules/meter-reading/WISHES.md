@@ -190,6 +190,7 @@ His words: "how do i train it to what to look for from a photo?", then photos of
 - On the page "Confirm" the photo is not read by itself any more: "Read the number from the photo" opens the frame there too.
 - **Photos for training** (Settings): "yes keep the data downloadable for me to give it to you. and i might need the text reader for another app". With every reading the small picture from the frame is kept with the number that was confirmed and what the app had read, also in test mode. At most 3,000. One ZIP with `numbers.csv`, for people with the right to the settings. No names, houses or meter numbers. These pictures may be used for training, but never go into the repository.
 - The reader works without the rest of the module: see `ocr/NOTICE.txt`.
+- Tried on his fourteen photos, each in four frames, with a made-up previous reading: electricity 28 of 28 whole numbers right. Water 17 of 28 whole parts right, 10 not clear, 1 wrong. The reader was improved while looking at these photos, so new ones have to show how good it is. Two water photos are too blurred or shiny for it.
 - Later: train again with his new photos, water meters first.
 
 ## 18. Names only count on their own island (28 December 2026): built in 1.8.1

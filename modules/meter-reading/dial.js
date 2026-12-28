@@ -33,11 +33,12 @@ export function choose(says, { last = null, avg = null, months = 0, water = fals
   const L = [...V.values()], all = L.reduce((s, o) => s + o.p, 0); if (!L.length) return null;
   for (const o of L) { o.fits = last == null || o.v >= from && o.v <= most; o.n = o.p * (last == null ? 1 : !o.fits ? .12 : usual && Math.abs(o.v - from - avg) <= avg ? 1.5 : 1); }
   L.sort((a, b) => b.n - a.n); const [a, b] = L, clear = a.n > 1.6 * (b?.n ?? 0);
-  if (!clear || a.p < (last != null && a.fits ? CLEAR.fits : CLEAR.alone) || !(last != null && a.fits) && a.p < .5 * all) return null;
+  if (!clear || a.p < (last != null && a.fits ? water ? CLEAR.water : CLEAR.fits : CLEAR.alone) || !(last != null && a.fits) && a.p < .5 * all) return null;
   return water ? String(+[...a.as].sort((x, y) => y[1] - x[1])[0][0]) : String(a.v);
 }
 // A number that the reader for printed text found counts only when the small reader saw it too.
 export const agreed = (says, v, water) => v != null && says.slice(0, 8).some(s => water ? +s.t === +v : Math.trunc(+s.t) === Math.trunc(+v)) ? String(v) : null;
-const CLEAR = { fits: .008, alone: .02 };
+// How sure the small reader has to be: with a reading before that fits (water is read less well, so it has to be surer), and without one.
+const CLEAR = { fits: .008, water: .015, alone: .03 };
 // Electricity counts whole units: what stands after the dot is cut off, never rounded. Water keeps it.
 export const whole = (v, kind) => v == null || kind !== 'electricity' ? v : typeof v === 'number' ? Math.trunc(v) : String(v).replace(/\..*$/, '');
