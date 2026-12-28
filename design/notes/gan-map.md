@@ -92,3 +92,10 @@ Three PDFs again, saved that day. These are the main drawings now.
 - `gan-map/open-map/`: `shore.geojson` (land, deep, reef, beach, tree; all but land from Sentinel-2, 10 m for one dot), `roads`, `buildings`, `land-use`, `infrastructure`, `land`. Leave out names with the word that people must not see without signing in (rule in CLAUDE.md).
 - Where his drawing is, his drawing is shown and the open roads and buildings are not.
 - A better first place for the wards, `open-map/wards-place-from-roads.json`, same form as `satellite/wards-place.json`: Thundi agrees within about 5 m. Mukurimagu moves about 127 m; four landmarks that both maps have were about 100 to 115 m off and are now 7 to 25 m off. Mathimaradhoo does not fit in one piece: its parts are drawn at different places and are 30 to 60 m off, so it needs his points and then moving in parts.
+
+## One clean land colour (28 December 2026)
+On two pictures of Kahdhoo in 2.7.0, with circles around the grey buildings, the sand patches and the two greens: "can you clean this kind of color difference? make a clean single color, just like in fonadhoo, show me a sample", "not only kahdhoo, kahdhoo to gan". Not built. Waits for the answer on the card.
+
+- Sample: project files, `gan-map/8 One clean land colour.jpg`, for Kahdhoo, Maandhoo and Gan. All land has the plot colour. Gone: buildings, both greens inside the land, pitches of the open map, sand patches inside the land, the white rim along the beach. Kept: roads, runway, harbours, beach, water, names, his own drawings.
+- A has one even green edge along the beach (20 m, where trees stand), as Fonadhoo has. B has none.
+- Data: `open-map/clean.geojson` (ground, sand, edge), made by `source/clean3.py`.
