@@ -10,7 +10,7 @@ const lies = d => d.points > 2 ? d.good ? ['Exact', 'ok', `${d.points} points, t
 
 export const islandsPage = safe(async from => {
   if (typeof from === 'function') back = from; const s = await api('GET', 'islands');
-  page('Islands', { back, sub: 'All islands lie on one map' }, card(s.islands.map(i => item(i.houses ? 'map' : 'leaf', i.name, [i.houses ? many(i.houses, 'plot', 'plots') : 'No drawing yet', i.drawings.length > 1 && `${i.drawings.length} drawings`, !i.shown && 'only after sign-in'].filter(Boolean).join(', '), i.drawings.some(d => lies(d)[1] === 'wn') ? tag('Set points', 'wn') : next(), () => islandPage(i.id)))),
+  page('Islands', { back, sub: 'All islands lie on one map' }, card(s.islands.map(i => item(i.houses ? 'map' : 'leaf', i.name, [i.houses ? many(i.houses, 'plot', 'plots') : 'No drawing yet', i.drawings.length > 1 && `${i.drawings.length} drawings`, i.houses > 0 && !i.shown && 'only after sign-in'].filter(Boolean).join(', '), i.drawings.some(d => lies(d)[1] === 'wn') ? tag('Set points', 'wn') : next(), () => islandPage(i.id)))),
     can('map') && btn('Add an island', 'plus', () => page('Add an island', { back: () => islandsPage() }, form('Add', async f => { const r = await api('POST', 'islands', { en: f.get('en'), dv: f.get('dv') }); clean(); await app.reload(); await islandPage(r.id); }, input('English name', 'en', '', { required: true, maxLength: 60 }), input('Dhivehi name', 'dv', '', { dir: 'rtl', lang: 'dv', maxLength: 60 }))), '.soft'),
     h('.note', {}, h('span', {}, 'The coast and the reef are from satellite pictures and are rough. Contains modified Copernicus Sentinel data 2025-2026.')));
 });

@@ -188,3 +188,4 @@ input.in:not(.big),.find1 input,.find input,textarea.in,select.in,#pop .in{font-
 /* ---- islands ---- */
 #lay.isl{left:calc(62px + var(--l,0px));right:auto;top:calc(62px + var(--st));bottom:auto;min-width:190px}#lay.isl .r{text-align:left;min-height:48px}#lay.isl .r small{display:block;font-size:12px;font-weight:550;color:var(--mt)}#lay.isl .r.on small{color:#fff}.isn{flex:none;font-size:12px;font-weight:650;color:var(--accd);background:var(--fill);border-radius:9px;padding:4px 8px}#pbar em{display:block;font-style:normal;font-size:12px;font-weight:700;color:var(--accd);line-height:1.3}
 @media(min-width:900px){#lay.isl{top:74px;bottom:auto;left:calc(var(--l) + 16px);right:auto}.open #lay.isl{right:auto}}
+.btn+.card{margin-top:12px}

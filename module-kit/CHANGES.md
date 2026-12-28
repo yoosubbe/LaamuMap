@@ -6,6 +6,13 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.4.0
+Made together with LaamuMaps 2.5.0: several islands on one map. A module that uses it writes `"kit": "1.4.0"` and `"needs": "2.5.0"`. Everything of 1.3.0 still works. Section 13.
+- **Every house has an island:** `addresses.location_id` on the server, `u.i` in the browser. Fonadhoo is 1. The same house name may stand on two islands, so a name alone no longer finds a house.
+- **Islands:** `app.islands()` and `app.islandAt(t, x, y)` on the server, `app.islands()`, `app.island()` and `app.islandName(id)` in the browser. `houses.create(t, name, island)`.
+- **New event `map.moved`:** the drawing of an island got another place. A module that keeps spots of the map (lines, points) must move them along.
+- An island can be hidden from people who are not signed in. The main app leaves out its houses, and the `lines` of your hook `map` that touch it. Everything else you send to the public you check yourself with `islandAt`.
+
 ## 1.3.0
 Made together with LaamuMaps 2.3.0. A module that follows it writes `"kit": "1.3.0"` and `"needs": "2.3.0"`. Everything of 1.2.0 still works, and an older main app ignores the new words.
 - **A line under every name in the menu:** `about` in `modes` and `pages`. Section 4, "Names in the menu".

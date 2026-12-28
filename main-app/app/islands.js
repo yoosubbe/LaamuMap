@@ -20,6 +20,11 @@ export const placeNow = async q => (await q("SELECT value FROM settings WHERE ke
 export async function spotOf(q, x, y) {
   let b = { d: 1e12, location: 1, drawing: null }; for (const s of await q(`SELECT a.location_id l,a.drawing_id w,s.points p FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=${CURRENT}`)) { const [x0, y0, x1, y1] = boxOf(s.p), d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)); if (d < b.d) b = { d, location: s.l, drawing: s.w }; } return b;
 }
+// For the public map: says if a spot belongs to an island that is not public. null when every island is.
+export async function hiddenAt(q) {
+  const S = (await q(`SELECT l.shown,s.points p FROM plot_shapes s JOIN addresses a ON a.id=s.address_id JOIN locations l ON l.id=a.location_id WHERE s.map_version_id=${CURRENT}`)).map(s => [...boxOf(s.p), s.shown]); if (S.every(s => s[4])) return null;
+  return ([x, y]) => { let d = 1e12, open = true; for (const [a, b, c, e, shown] of S) { const n = Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - e)); if (n < d) { d = n; open = shown; } } return !open; };
+}
 // Another version of the drawing of Fonadhoo: the plots of the other drawings come along.
 export async function carry(t, from, to) {
   await t('DELETE FROM plot_shapes s USING addresses a WHERE a.id=s.address_id AND s.map_version_id=$1 AND a.drawing_id IS NOT NULL', [to]);

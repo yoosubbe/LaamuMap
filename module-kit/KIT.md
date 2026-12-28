@@ -66,9 +66,10 @@ Meter reading and Cables are older than the kit, so they keep their old names of
 | `setting(key)`, `saveSetting(t, key, value)` | Settings. Start your keys with `<id>.` |
 | `can(user, right)` | True or false. `user` may be null |
 | `changed()` | The public map has changed, send it again |
-| `houses` | `create(t, name)`, `contact(t, id, phone)`, `alias(t, id, name)`, `remove(t, user, id)`, `assign(t, user, id, to, how)`, `PLACED`, `norm`, `far`. New in 1.1.0: `contacts(t)`, `contactOf(t, id)`, and the same-name calls of section 9 |
+| `houses` | `create(t, name, island)` (without `island` it is Fonadhoo), `contact(t, id, phone)`, `alias(t, id, name)`, `remove(t, user, id)`, `assign(t, user, id, to, how)`, `PLACED`, `norm`, `far`. New in 1.1.0: `contacts(t)`, `contactOf(t, id)`, and the same-name calls of section 9 |
 | `businesses` | The shops, cafés and restaurants in the houses. See section 10 |
-| `location` | `{ id, name }` of the island. There is one now. Never write the name in the code |
+| `location` | `{ id, name }` of the first island. Never write the name in the code |
+| `islands(t)`, `islandAt(t, x, y)` | All islands `[{ id, name }]`, and `{ id, open }` for a spot on the map. `open` is false while the public may not see it. Section 13 |
 | `files` | A folder only for the files of this module. It moves along to another server |
 | `readSheet(buffer)`, `workbook(name, head, rows, widths)` | Read and write Excel |
 | `bareJpeg(buffer)` | A photo without the hidden data of the phone |
@@ -86,6 +87,7 @@ Meter reading and Cables are older than the kit, so they keep their old names of
 | `house.unmerged` | `{ merge, from, to, user }` | Undo. What you wrote down for `merge` and `from` goes back from `to` to `from`, as it was. What was added to `to` afterwards stays there |
 | `house.swapped` | `{ a, b, user }` | Your things of the two houses change places |
 | `house.removing` | `{ id, user }` | Say no with `need`, or let your things go |
+| `map.moved` | `{ island, drawing, houses, on(x, y), move(x, y), turn, size, user }` | The drawing of an island got another place. Spots where `on(x, y)` is true become `move(x, y)`. Section 13 |
 | `business.moved` | `{ id, from, to, user }` | Business `id` now belongs to house `to`. Its things go along |
 | `business.removed` | `{ id, house, user }` | The business is about to go. Its things go back to `house` |
 
@@ -142,6 +144,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | | |
 |---|---|
 | `can(right)`, `me()`, `offline()`, `location` | Who is here, and is there internet |
+| `islands()`, `island()`, `islandName(id)` | All islands, the id of the one on the screen, and a name. Section 13 |
 | `mode(id)`, `now()` | Go to a mode, and which one is on |
 | `open(u, far, full)`, `openHouse(u)`, `showAt(u)` | Open a house, also from a page, or only show where it is |
 | `panel()`, `front(id)` | Draw the panel again; bring a house to the front of the cards, or without `id` ask which one is in front |
@@ -269,3 +272,16 @@ Someone with the right "Download the map file" can download the map as one SVG w
 - `marks` stand under the name of their house, a dot with the text. `lines` are in the numbers of the drawing. Use one or both.
 - Never in it: owners, contact numbers, readings, samples.
 - When a drawing is uploaded, the layers Sea and land, House marks, Road names, Addresses, Businesses and Meters are left out, and the lines are read by their layer names. A new layer with another name must be told to the main app chat, or its marks become plots.
+
+## 13. Several islands (new in 1.4.0)
+All islands lie on one map, in the same numbers. Fonadhoo's drawing gave the numbers, so nothing changed for its houses, lines and spots.
+- **A house belongs to one island:** `addresses.location_id`, and `u.i` in the browser. Look for a name inside one island only: `WHERE a.location_id=$1`. When someone writes a list, ask which island, or take `app.island()`.
+- **Drawings move.** The other islands are placed with points, and each new point moves the drawing. The main app moves plots, doors, businesses, road names and closed roads. What a module keeps in map numbers, it moves itself, inside the same change:
+```js
+app.hear('map.moved', async (t, { on, move }) => {
+  for (const l of await t('SELECT id,points FROM my_lines')) if (l.points.some(([x, y]) => on(x, y))) await t('UPDATE my_lines SET points=$2 WHERE id=$1', [l.id, JSON.stringify(l.points.map(([x, y]) => move(x, y)))]);
+});
+```
+  `on` works with the old numbers. `turn` is the angle in radians, `size` the factor. Old copies that a module keeps for an earlier map must move too.
+- **Hidden islands.** Until its switch is on, people who are not signed in get nothing of an island. Before a module answers them about a spot, it asks `app.islandAt(t, x, y)` and looks at `open`; for a house: `a.location_id IN (SELECT id FROM locations WHERE shown)`.
+- The map may be turned differently on each island, so never count on "up is north".

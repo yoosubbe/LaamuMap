@@ -75,6 +75,11 @@ a.put(B+'options',json=dict(fix=dict(on=True,public=True)));no('public: no corre
 ok('public: only islands that every map shows',all(set(x)<={'id','name','dv','c','hid'} for x in get(pub)['islands']) and 'Test isle' not in pub.get(B+'map').text)
 q=seen(a);ok('signed in: all of it',len(q['shapes'])>=192 and q['places'] and q['biz'] and q['roads'] and q['closed'] ,{k:len(v) for k,v in q.items()})
 
+# An underground line on it (module Cables): not for the public, although the kind is switched on.
+if a.get(B+'rights').ok and 'Cables' in a.get(B+'settings').text:
+  o=a.get(B+'options').json().get('lines') or {};a.put(B+'options',json=dict(lines=dict(electricity=True)))
+  P0=first['shapes'][100]['p'];ls=lambda s:len(get(s).get('lines',[]));l1=a.post(B+'lines',json=dict(k='electricity',p=[g,[g[0]+30,g[1]+10]]));l2=a.post(B+'lines',json=dict(k='electricity',p=[P0[0],P0[1]]));ok('lines',l1.ok and l2.ok,l1.text+l2.text);ok('line only on Fonadhoo',ls(pub)==1 and ls(a)>=2,(ls(pub),ls(a)))
+
 # Points. The real place of the sheet: 0.5 m for one unit, turned.
 REAL=lay(1.8620,73.5260,.5,.31);at=lambda x,y:ll(*to(REAL,x,y))
 def key(d):return a.get(B+f'points?d={d}').json()['drawing']['key']
