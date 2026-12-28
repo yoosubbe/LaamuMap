@@ -42,7 +42,7 @@ const showMarks = () => store.get('marks') !== '0', hasMarks = () => M.units.som
 const threeMarks = (on, pick) => h('.mk3', { role: 'group', 'aria-label': 'Lived in, under construction or empty plot' }, Object.entries(MARK).map(([k, t]) => h('button' + (k === on ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === on), onclick: () => pick(k) }, square(k), t)));
 // What the colours mean, at the bottom of the map.
 function legend() {
-  const old = $('lgd'); if (mode !== 'view' || keyShut || !showMarks() || !hasMarks() || filter || hushed() || M.layer === 'google') return old?.remove(); const used = new Set(M.units.map(u => u.st)), e = old ?? h('', { id: 'lgd' }); if (!old) document.body.append(e);
+  const old = $('lgd'); if (mode !== 'view' || keyShut || !showMarks() || !hasMarks() || filter || hushed() || M.layer === 'google') return old?.remove(); const used = new Set(M.units.map(u => u.st)), e = old ?? h('', { id: 'lgd' }); if (!old) $('low').append(e);
   put(e, Object.keys(MARK).filter(k => used.has(k)).map(k => h('div', {}, square(k, 24), h('span', {}, MARK[k]), k === 'empty' && h('span', { lang: 'dv', dir: 'rtl' }, 'ފަޅު ގޯތި'))), h('button', { type: 'button', 'aria-label': 'Close the list of colours', onclick: () => { keyShut = true; legend(); } }, icon('x', 15)));
 }
 async function startMarks() { if (!await mayLeave()) return; clean(); await shut(true); marking = { mark: 'live', block: false }; panelOff(); search?.reset(); M.dots = false; redraw(); chips(); markCard(); }

@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 28 December 2026. Newest version: **2.3.0**, with Meter reading 1.8.0 and Cables 1.2.1 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 28 December 2026. Newest version: **2.3.1**, with Meter reading 1.8.0 and Cables 1.2.1 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -448,7 +448,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.3.0 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.3.1 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
 - The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
@@ -475,6 +475,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.2.0 | "View" the same for everyone, small window on phones, opens closer in. Soft map colours, changed in Settings. House marks: lived in, under construction, empty plot. The map as an SVG with layers. Module kit 1.2.0. |
 | 2.2.1 | One tap on the location button: the map follows and turns with you. Meter reading 1.5.0 and Cables 1.2.0 inside |
 | 2.3.0 | A small line under each name in the menu, and Settings, Menu names. "Names" is "House details". New rights of a module now always reach the admins. Module kit 1.3.0. Meter reading 1.8.0 and Cables 1.2.1 inside |
+| 2.3.1 | An iPhone no longer asks for motion: the map turns the way someone moves, and a button turns on the compass |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -501,6 +502,9 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.3.1, as he asked for it
+**No more question about motion on an iPhone.** His words, with a picture of the iPhone's "Motion and Orientation" question: "it is still asking this". He chose "Build: turn by the way I move" (28 December 2026). An iPhone keeps that answer only until the app is closed (WebKit holds it in memory, `WebDeviceOrientationAndMotionAccessController.cpp`), so the app cannot save it. The location button now follows and turns by `coords.heading`, or from one place to the next when the phone does not say it (`moving()` in `where.js`). Standing still, the map stays as it is. The button "Turn with the compass" (`compassButton()` in `turn.js`) is the only thing that asks. Android phones have no such question and use the compass as before. Sample: `design/samples/turn-without-asking.jpg`. Test: `tests/turn.py`, with a pretend iPhone.
 
 ## Built in 2.3.0, as he asked for it
 **Clear names in the menu.** His words: "menu names should be self explanatory, or keep a small description under the tab name. but i should be able to change the description and what name it shows", then "now build". Every line of the menu has a small description under it. Settings, Menu names (right `settings`): tap a line, write another name or description, hide the description, or go back to the first ones. "Names" became "House details", because people who may not edit can open it too.
@@ -558,5 +562,4 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 - From Cables 1.2.0, see `modules/cables/README.md`: the road finder in `kit.js`, more icons, mouse move and double click while `app.busy` is on, a thinner line in `lines()`.
 
 ## Offered, waiting for his answer
-- **No more question about motion on an iPhone.** His words, with a picture of the iPhone's "Motion and Orientation" question: "it is still asking this" (28 December 2026). The iPhone keeps that answer only until the app is closed (WebKit holds it in memory, `WebDeviceOrientationAndMotionAccessController.cpp`), so the app cannot save it. Offered: the location button turns the map by the way someone moves (`coords.heading`), which needs no question, and a button "Turn with the compass" asks only then. `askMotion()` is called now from `come`, `follow`, the location button and "Allow location". Sample: `design/samples/turn-without-asking.jpg`. Not built.
 - He asked (28 December 2026): "can you remember when a device allowed location use and not prompt to allow again and again when they open it?" The app remembers it already; the question that comes back is from the iPhone. He got the steps (Website Settings, Location, Allow). Offered: the app shows these steps once by itself when the phone asks again. First a sample picture, then "build".
