@@ -1,6 +1,6 @@
 // Cables: the underground lines on the map and their details.
 import { workRoutes, pointsFor } from './work.js';
-import { KINDS, lineRoutes, linesFor, svgLayers, previewLines, saveLines, restoreLines, keepSnapshot } from './lines.js';
+import { KINDS, lineRoutes, linesFor, svgLayers, previewLines, saveLines, restoreLines, keepSnapshot, moveAlong, anyOpen } from './lines.js';
 
 export default function start(app) {
   const { q, setting, saveSetting, log, can } = app;
@@ -14,18 +14,19 @@ export default function start(app) {
     await t('UPDATE net_lines l SET house_id=$2 FROM cables_moves x WHERE x.merge=$1 AND x.house=$2 AND l.id=x.line_id AND l.house_id=$3', [merge, from, to]);
     await t('DELETE FROM cables_moves WHERE merge=$1 AND house=$2', [merge, from]);
   });
+  app.hear('map.moved', (t, d) => moveAlong(app, t, d));
   return {
     map: async ({ user }) => ({ ...await linesFor(q, setting, user), ...can(user, 'seelines') && { spots: await pointsFor(q) } }),
     // The downloaded map file: a layer of its own for each kind of line. Never the samples.
-    svg: ({ user }) => can(user, 'seelines') ? svgLayers(q) : null,
+    svg: ({ user }) => can(user, 'seelines') ? svgLayers(app, q) : null,
     // Something to show to people who are not signed in: a kind of line that is switched on and has lines.
-    visitors: async () => { const S = await setting('public_lines') ?? {}, on = KINDS.filter(k => S[k] === true); return on.length > 0 && (await q('SELECT 1 FROM net_lines WHERE NOT removed AND part=\'main\' AND kind=ANY($1) LIMIT 1', [on])).length > 0; },
+    visitors: async () => { const S = await setting('public_lines') ?? {}, on = KINDS.filter(k => S[k] === true); return on.length > 0 && anyOpen(app, q, on); },
     options: async () => ({ lines: await setting('public_lines'), samples: (await setting('samples')) === true }),
     async saveOptions({ t, user, body }) { if (body.lines) { const v = Object.fromEntries([...KINDS, 'details'].map(k => [k, body.lines[k] === true])); await saveSetting(t, 'public_lines', v); await log(t, user, 'Public underground layers changed', null, null, v); } },
     // Lines that are in the drawing of a new map.
     async drawing(what, d) {
       if (what === 'preview') return previewLines(d.q, d.net);
-      if (what === 'keep') return void await keepSnapshot(d.t);
+      if (what === 'keep') return void await keepSnapshot(app, d.t);
       if (what === 'save') return void await saveLines(d.t, d.net, d.user);
       if (what === 'restore') return void await restoreLines(d.t, (await d.t('SELECT net FROM map_versions WHERE id=$1', [d.version]))[0]?.net);
     },
