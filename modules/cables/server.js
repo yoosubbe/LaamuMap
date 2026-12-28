@@ -18,7 +18,7 @@ export default function start(app) {
   return {
     map: async ({ user }) => ({ ...await linesFor(q, setting, user), ...can(user, 'seelines') && { spots: await pointsFor(q) } }),
     // The downloaded map file: a layer of its own for each kind of line. Never the samples.
-    svg: ({ user }) => can(user, 'seelines') ? svgLayers(app, q) : null,
+    svg: ({ user, island }) => can(user, 'seelines') ? svgLayers(app, q, island) : null,
     // Something to show to people who are not signed in: a kind of line that is switched on and has lines.
     visitors: async () => { const S = await setting('public_lines') ?? {}, on = KINDS.filter(k => S[k] === true); return on.length > 0 && anyOpen(app, q, on); },
     options: async () => ({ lines: await setting('public_lines'), samples: (await setting('samples')) === true }),

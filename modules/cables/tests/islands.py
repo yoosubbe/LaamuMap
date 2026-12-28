@@ -19,6 +19,7 @@ def place(p): r = a.put(B + 'place', json=dict(place=p, how='gps')); assert r.ok
 place(dict(keep, tx=keep['tx'] + 3e-5, ty=keep['ty'] - 2e-5)); now = check('the drawing moved, its line and valve went along'); ok('it really moved', math.dist(start, now) > 5, (start, now))
 c, s = math.cos(.02), math.sin(.02); place(dict(a=keep['a'] * c - keep['b'] * s, b=keep['a'] * s + keep['b'] * c, tx=keep['tx'], ty=keep['ty'])); check('turned, they still went along')
 svg = a.get(B + 'map.svg').text; ok('the map file has only the cables of its own island', 'Home pipe' in svg and 'Isle pipe' not in svg)
+one = a.get(B + 'map.svg?island=2').text; every = a.get(B + 'map.svg?island=all').text; ok('the file of the other island has only its own', 'Isle pipe' in one and 'Home pipe' not in one); ok('the file of all islands has both', 'Isle pipe' in every and 'Home pipe' in every)
 
 # An older drawing of the first island comes back. What was done on the other island after that stays.
 def use(v): r = a.post(B + f'mapversions/{v}/use', json={}); assert r.ok, r.text

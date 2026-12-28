@@ -4,7 +4,7 @@ The underground lines on the map (electricity, fiber, water and sewerage) and th
 
 `server.js` starts it. `lines.js` holds the lines, `work.js` the drawing tools, points and files, `ai.js` reads an Illustrator or PDF file. `public/view.js` is the small part for everyone. The rest of `public/` is only for people who are signed in: `main.js` starts it, `show.js` paints, `road.js` finds the way along a road, `draw.js` draws a line, `tools.js` works on a line that is there, `file.js` brings in a file.
 
-Test, on a new test map after `setup_fresh.py`: `python3 modules/cables/tests/pipes.py`. After `tests/islands.py`: `python3 modules/cables/tests/islands.py`.
+Test, on a new test map after `setup_fresh.py`: `python3 modules/cables/tests/pipes.py`. After `tests/islands.py`: `python3 modules/cables/tests/islands.py`. Without the app: `node modules/cables/tests/block.mjs`.
 
 ## Since 1.2.0 (28 December 2026)
 The owner asked for tools to draw, then sent his own drawing and wrote "start this module only". Sample pictures: project files, `cables-drawing-tools/`.
@@ -20,11 +20,9 @@ Depth and distance are kept in metres and shown in feet. Levels are in metres. L
 ## Since 1.2.2: several islands (kit 1.4.0)
 Not a wish of the owner for Cables, only keeping up with the kit.
 - When the drawing of an island moves, its lines and points go along, also in the copies kept with older maps (`moveAlong` in `lines.js`).
-- The map file and the older maps are of Fonadhoo, so they leave out the lines of other islands.
+- The older maps are of Fonadhoo, so they leave out the lines of other islands. So does its map file. Since 1.2.3 (kit 1.5.0) the file of another island has the lines of that island, and the file of all islands has them all.
+- Since 1.2.3, when only one block moves a little, every spot of a line that is on the block goes along and the rest stays.
 - A cabling file is compared with one island at a time, and the card names the island.
-
-## Next change
-- Since kit 1.4.1 `map.moved` also comes when one block moves a little (up to half a metre a time). `move` then changes only the spots on that block. `moveAlong` moves a line only when its middle point is on it, so a line that only ends there stays behind. When `turn` is 0 and `size` is 1, call `move` for every spot of every line and point. Raise `kit` to 1.4.1.
 
 ## Wanted from the main app
 - `islandAt` for many spots at once. It reads all plots for every spot, so `lines.js` asks once for every 20 units.
