@@ -13,6 +13,8 @@ Made together with LaamuMaps 2.8.0: the map file of one island, or of all. A mod
 - `marks` need no change. They follow their house.
 - An island can be changed with a file (`drawings/add`). Houses keep their ids. Nothing to do for a module.
 
+Idea for the next version, asked by Cables: `block: true` in `map.moved` when only one block moved.
+
 ## 1.4.1
 Made together with LaamuMaps 2.6.0. Only the text. `map.moved` is now also told when one block moves a little, because many drives agree on it. Nothing to change in a module that calls `move` for every spot of a line. Section 13.
 Idea for the next version, asked by Cables: `islandAt` for many spots at once.

@@ -284,6 +284,6 @@ app.hear('map.moved', async (t, { on, move }) => {
 });
 ```
   `on` works with the old numbers. `turn` is the angle in radians, `size` the factor. Old copies that a module keeps for an earlier map must move too.
-- **One block can move too (LaamuMaps 2.6.0).** When many drives agree that a block is off, it moves by half a metre at the most. The same `map.moved` is told, with only the houses of that block. `move` then changes only spots on the block and gives every other spot back as it was, so call it for every spot of a line. `drawing` is `null` for Fonadhoo's own drawing.
+- **One block can move too (LaamuMaps 2.6.0).** When many drives agree that a block is off, it moves by half a metre at the most. The same `map.moved` is told, with only the houses of that block. `move` then changes only spots on the block and gives every other spot back as it was, so call it for every spot of a line. `drawing` is `null` for Fonadhoo's own drawing. `turn` 0 and `size` 1 do not prove that only a block moved: a whole island can slide without turning. Ask `move` for a spot very far away: only a block gives it back unchanged.
 - **Hidden islands.** Until its switch is on, people who are not signed in get nothing of an island. Before a module answers them about a spot, it asks `app.islandAt(t, x, y)` and looks at `open`; for a house: `a.location_id IN (SELECT id FROM locations WHERE shown)`.
 - The map may be turned differently on each island, so never count on "up is north".
