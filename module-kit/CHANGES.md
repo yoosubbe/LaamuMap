@@ -6,6 +6,13 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.5.0
+Made together with LaamuMaps 2.8.0: the map file of one island, or of all. A module that uses it writes `"kit": "1.5.0"` and `"needs": "2.8.0"`. Everything of 1.4.0 still works. Section 12.
+- **`svg({ user, q, island })`:** `island` is new. Empty: the file of Fonadhoo, as before. A number: only that island. `'all'`: every island.
+- For one island the main app takes `lines` only from layers that say `island: <the same number>`. So a module that does not know this yet gives nothing wrong: its lines are just not in the file of Gan.
+- `marks` need no change. They follow their house.
+- An island can be changed with a file (`drawings/add`). Houses keep their ids. Nothing to do for a module.
+
 ## 1.4.1
 Made together with LaamuMaps 2.6.0. Only the text. `map.moved` is now also told when one block moves a little, because many drives agree on it. Nothing to change in a module that calls `move` for every spot of a line. Section 13.
 Idea for the next version, asked by Cables: `islandAt` for many spots at once.

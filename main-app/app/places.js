@@ -59,6 +59,6 @@ export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
     if (body.back) { const [b] = await t("SELECT value FROM settings WHERE key='place_before'"); need(okPlace(b?.value), 'There is no earlier position.'); body.place = b.value; body.how = 'back'; }
     const p = body.place; need(p === null || okPlace(p), 'This position is not complete. Move the map again.');
     const v = p && { a: p.a, b: p.b, tx: p.tx, ty: p.ty }; await t("UPDATE settings SET value=(SELECT value FROM settings WHERE key='place') WHERE key='place_before'"); await t("UPDATE settings SET value=$1 WHERE key='place'", [JSON.stringify(v)]); await worldMoved(t, (...a) => host.tell(...a), user); await log(t, user, !v ? 'Map location removed' : body.how === 'gps' ? 'Map location set with GPS' : body.how === 'back' ? 'Earlier map location put back' : 'Map matched with Google Maps', null); return {};
-  })).then(async r => { if (await seedGan({ q, tx, log })) changed(); return r; }));
+  })).then(async r => { if (await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d) })) changed(); return r; }));
   on('PUT', 'unit', 'map', ({ user, body }) => done(tx(async t => { const u = body.unit === null ? null : Number(body.unit); need(u === null || u > .001 && u < 1000, 'Write the distance in metres.'); await t("UPDATE settings SET value=$1 WHERE key='unit'", [JSON.stringify(u)]); await log(t, user, 'Map scale changed', null); return {}; })));
 }
