@@ -57,3 +57,15 @@ His words: "why no photo upload? i think we have build it right?" and "its the n
 ## 6. From the main app chat (28 December 2026): built in 1.4.0, together with LaamuMaps 2.2.0
 - **Download the map as an SVG with layers:** this module gives the layer Meters, with the kind and the number of every meter in use. No names, contact numbers or readings, and only with the right `meters`.
 - **View is the same for everyone:** the meters of a house show in Names, "All about this house", and in the modes of this module. The main app does this.
+
+## 7. A simple workflow for reading and adding (28 December 2026): waits for "build"
+His words: "show me a good workflow for meter reading and adding, a minimal userfriendly. i will need the hoses marked for the reader: do not show that to all the reading people. his part for himslef. and the manager of meter reding can have a look at all. and selected people. and the status. photos etc. when the reading people adds a photo they can confirm later when they go to office. so saving options be like. confirm, confirm later. that is where the reading list come in. he can view to all, done, pending, to confirm. also by (could not get in, the door is locked, i dont know the name for the filter)". Samples in the project files, `reading-workflow`:
+
+- **Own houses only.** A reader sees only the houses on their own list, on the map and in the list. The server sends no others. Without a list the reader sees none, and first scans a list or gets one.
+- **Everyone.** The manager sees all readers, with status, photos and who read what, and can choose one reader. It is a right of its own, "See everyone's readings", so he can give it to other people too. People who may check or give out lists have it from the start.
+- **Saving.** Take the photo, then "Confirm" or "Confirm later". For "Confirm later" the photo is enough and the number can wait. It counts as done only after confirming.
+- **At the office.** The filter "To confirm", then one photo after the other: look, type the number, "Confirm, next". A strange number still goes to Check as now.
+- **Filters:** All, To read, To confirm, No access, Done. "Pending" is To read. The same colours on the map: white, yellow, coral, green. "Partly" goes away: a house is done when all its meters are.
+- **No access** is the name for "could not get in". Reasons: Door locked, Nobody home, Meter blocked, Other. A photo is possible. The house stays open for this month, and a later photo replaces it.
+- **Adding:** house, photo of the meter, Electricity or Water, number, "Save, next house". Contact number, Sub and name are under More.
+- Works without internet. The phone store `queue` only gets new kinds of entries. To settle while building: where a photo without a number is kept until it is confirmed, so that it can be confirmed on another device.
