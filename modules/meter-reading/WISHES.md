@@ -24,7 +24,7 @@ His words: "adding address and meter can be tow different form. address doesn't 
 - Numbers that are on houses now: copied to every meter of that house that has none. Copied, never deleted. A house without meters keeps showing its number until its first meter takes it over.
 - Needs from the main app (kit): the contact number of a house, and a place in the small house window for the meters.
 
-## 3. Reading and adding meters apart (27 December 2026): waits for his choice and "build"
+## 3. Reading and adding meters apart (27 December 2026): built in 1.3.0
 His words: "separate meter reading and meter adding, it can have a small pannel on computer on left side. suggest me a good way for it and how to handle it on mobile, show the pannel or the map or combined with some creative way". Suggested, with sample pictures:
 
 - Read only reads. Meters only adds and changes. "Add a meter" leaves Read. For a meter that is missing on the way, Read keeps a small link "A meter is missing here", only with the right `addmeters`. It goes to the form of that house in Meters and then back to Read.
@@ -40,7 +40,7 @@ His words: "separate meter reading and meter adding, it can have a small pannel 
 - **Undo needs a record.** After `house.moved` nothing tells which meters came from the other house, and `assigned` also changes names and the monthly fee. So write down for each move: a number for the merge, the meter, the old house, the old name and fee. Undo gives exactly those meters back with their readings. Meters added after the merge stay.
 - Built so: the meter form asks "This meter is for" only in a house with businesses. "Meters of the business" is a page with a tick for each meter of the house. The record is the table `meter_reading_moves`. A list row with the name of a business goes to that business.
 
-## 5. The reading list, with the photo first (28 December 2026): waits for "build"
+## 5. The reading list, with the photo first (28 December 2026): built in 1.3.0
 His words: "why no photo upload? i think we have build it right?" and "its the new reading list. it just shows the ore reading so they can compare". A photo was possible, but hidden behind "Upload a pre-reading list".
 
 - The paper is the reading list of this month. The earlier reading on it is only there to compare. So the word "pre-reading" goes away on every screen and in every message.
@@ -51,3 +51,5 @@ His words: "why no photo upload? i think we have build it right?" and "its the n
 - He also marked the page "Upload a reading list" of the person who gives out lists: only Excel, two columns to fill in. Sample 3: Reading lists has the same camera card on top (camera, photos, Excel) and the readers with their progress under it. After the check, "Who reads this list?": tap a person or "I read it myself". An Excel with House and Reader still works, the app sees by itself which kind of file it is. The page of a reader has three tiles: scan another list, add on the map, copy last month.
 - "when this had an excel button why not combine both?" Sample 4 replaces the first screens of 2 and 3: "Open the camera" and one button "Choose photos or Excel". The app sees by itself what the file is: photos, the printed list, House and Reader, or only house names. The tile "House names in Excel" is gone. The same card for a reader and for the person who gives out lists.
 - "it can use a pre taken photo too, so the 3 option looks good". Decided: three buttons on the card, "Open the camera", "Photos" and "Excel", as in samples 2 and 3. The Excel button takes every kind of Excel, so the tile "House names in Excel" stays gone.
+- Built so: `public/scan.js` has the camera card, the pages and "Who reads this list?", `public/walk.js` the panel and the cards of Read. On a computer with a mouse the card has "Choose photos" and "Excel", because a computer has no camera for paper. The Excel with the columns House and Reader, or only house names, replaces the list of that month as before. The printed list is added to it.
+- In Meters the list goes by house, with the nearest first on a phone and by name on a computer. A search also finds the meter number and the Sub.

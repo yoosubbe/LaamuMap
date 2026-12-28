@@ -3,7 +3,7 @@
   "name": "Meter reading",
   "icon": "bolt",
   "about": "Meters, monthly readings, checking and reading lists",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "kit": "1.1.0",
   "needs": "2.1.0",
   "see": "meters",
