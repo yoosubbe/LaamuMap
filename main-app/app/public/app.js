@@ -13,7 +13,7 @@ import { locButton, locReady, locOff, locAsk, locLook, able } from './where.js';
 import { enter, leave, touched, placeTick } from './place.js';
 import { pinStart, pinEnd, pinning, pinTap, pinTick, minePage, signs, roadAt, roadCard } from './ask.js';
 import { popUp, popOff, popPlace, fixesPage } from './pop.js';
-import { bizList, bizCard, rowsBox, linesOf, badge, placeName, askEntrance, hoursBox, hoursIn } from './biz.js';
+import { bizList, bizCard, bizForm, rowsBox, linesOf, badge, placeName, askEntrance, hoursBox, hoursIn } from './biz.js';
 import { roadShow, roadEdit, roadPin, splitBlock } from './areas.js';
 import { alike, mergePair, undoMerge } from './names.js';
 import { panelSet, panelDraw, panelOff, panelOn, toFront } from './panel.js';
@@ -138,14 +138,17 @@ const head = (u, extra) => h('.hd', {}, bubble(u, 46, 23), h('div', {}, h('h2', 
 
 let asked = 0;
 async function openUnit(u, far, full) {
-  if (!u || waying() === 'go') return; if (u.loose && mode === 'view' && seesMore()) { await setMode('edit'); if (mode === 'edit') openUnit(find(u.id), far, true); return; } if (u.biz && mode !== 'view' && !waying()) u = u.house; if (pinning()) { search?.reset(); return show(u, { min: 1.6, max: 2.4 }); } if (picker) { search?.reset(); u = u.house ?? u; if (!M.units.includes(u)) return; if (!pickHouse(u)) return; return show(u, { min: 1.2, max: 2 }); } if (wayPicked(u)) return; wayEnd(); if (!await mayLeave()) return; clean(); popOff(); M.line = null; closeMenu(); if (document.body.classList.contains('paged')) { put($('page')); document.body.classList.remove('paged'); }
+  if (!u || waying() === 'go') return; if (u.loose && mode === 'view' && seesMore()) { await setMode('edit'); if (mode === 'edit') openUnit(find(u.id), far, true); return; } const B = u.biz && mode === 'edit' && !full && !picker && !waying() ? u : null; if (u.biz && mode !== 'view' && !waying()) u = u.house; if (pinning()) { search?.reset(); return show(u, { min: 1.6, max: 2.4 }); } if (picker) { search?.reset(); u = u.house ?? u; if (!M.units.includes(u)) return; if (!pickHouse(u)) return; return show(u, { min: 1.2, max: 2 }); } if (wayPicked(u)) return; wayEnd(); if (!await mayLeave()) return; clean(); popOff(); M.line = null; closeMenu(); if (document.body.classList.contains('paged')) { put($('page')); document.body.classList.remove('paged'); }
   search?.hide(); pick(u.id); const n = ++asked; if (/^[pb]\d+$/.test(u.id)) history.replaceState(null, '', '/h/' + u.id);
   const go = () => { if (u.loose) return room(); room(); const k = view.k, [x, y] = toScreen(u.cx, u.cy), out = x < pad.l + 40 || x > innerWidth - pad.r - 40 || y < 110 || y > innerHeight - pad.b - 40; if (far) show(u, { min: 1.2, max: 2 }); else if (out) show(u, { min: k, max: k }); };
   // View: a small window beside the house. The map keeps its zoom.
   if (mode === 'view' && !full && !u.loose) { put($('sheet')); $('sheet').className = ''; document.body.classList.remove('open', 'base'); room(); if (far) show(u, { min: 1.2, max: 2 }); return popUp(u, P9, far); }
   const m = now(); if (m?.card) { try { await m.card(u); } catch (e) { return toast(e.message); } if (n === asked && M.sel === u.id) go(); return; }
   let a; const id9 = u.house?.id ?? u.id; try { a = await api('GET', 'address/' + id9); } catch (e) { if (n !== asked) return; if (e.status) return toast(e.message); a = { ...u, meters: undefined }; }
-  if (n !== asked || M.sel !== u.id) return; mode === 'edit' && can('edit') && !full ? editCard(u, a) : u.biz ? sheet(bizCard(u, a), 'mini') : viewCard(u, a); go();
+  if (n !== asked || M.sel !== u.id) return;
+  // A business in Names: its form, or only its window and lines for someone who may not edit.
+  const b = B && a.biz?.find(x => x.id === B.biz.id); if (b) { go(); return can('edit') ? bizForm(u, b, a) : sheet([bizCard(B, a), rowsBox(u, a, { id: b.id, en: b.en, dv: b.dv })], 'mini'); }
+  mode === 'edit' && can('edit') && !full ? editCard(u, a) : u.biz ? sheet(bizCard(u, a), 'mini') : viewCard(u, a); go();
 }
 // The buttons of a house that come from modules, for the small window and the full card.
 const quick = (u, a) => call('quick', u, a).map(q => ({ ...q, go: async () => { if (q.mode) { await setMode(q.mode); if (mode === q.mode) openUnit(find(u.id)); } else q.go(); } }));

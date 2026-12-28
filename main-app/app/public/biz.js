@@ -23,7 +23,7 @@ const state = b => { const o = openNow(b); return o ? o.on ? [', ', h('span.on9'
 // "plain" is the list as everyone sees it.
 export function bizList(u, a, plain) {
   const L0 = a?.biz ?? (u.b ?? []).map(b => ({ id: b.id, en: b.en, dv: b.dv, type: b.t, public: !b.p })), ed = !plain && A().can('edit') && !A().offline(), L = plain ? L0.filter(b => b.public !== false) : L0, add = ed && !u.loose && !u.biz; if (!L.length && !add) return null;
-  return h('.rws', {}, L.length > 0 && h('.gh', {}, u.place ? 'In this place' : 'In this house'), h('.card', {}, L.map(b => h('button.it', { type: 'button', onclick: () => { const e = find('b' + b.id); if (ed) A().leaving(() => bizForm(u, b, a)); else if (plain) A().open(e, false); } }, badge(b.type, 36), h('div', {}, h('b', { dir: 'auto' }, b.en || b.dv), h('small', {}, KIND[b.type][0], state(b), b.public === false && [', ', 'not public'])), icon('next', 17))), add && h('button.it.add9', { type: 'button', onclick: () => A().leaving(() => placeBiz(u)) }, h('i.gi', {}, icon('plus', 19)), h('div', {}, h('b', {}, 'Add a business')))));
+  return h('.rws', {}, L.length > 0 && h('.gh', {}, u.place ? 'In this place' : 'In this house'), h('.card', {}, L.map(b => h('button.it', { type: 'button', onclick: () => { const e = find('b' + b.id); if (ed) A().leaving(() => bizForm(u, b, a)); else A().open(e, false); } }, badge(b.type, 36), h('div', {}, h('b', { dir: 'auto' }, b.en || b.dv), h('small', {}, KIND[b.type][0], state(b), b.public === false && [', ', 'not public'])), icon('next', 17))), add && h('button.it.add9', { type: 'button', onclick: () => A().leaving(() => placeBiz(u)) }, h('i.gi', {}, icon('plus', 19)), h('div', {}, h('b', {}, 'Add a business')))));
 }
 
 /* ---------- the window of one business ---------- */
@@ -56,7 +56,7 @@ export const hoursBox = (t, n, v) => { const [x, y] = v && v !== 'closed' ? v.sp
 export const hoursIn = (f, n, t) => f.get(n) === 'closed' ? 'closed' : f.get(n) !== 'times' ? '' : (f.get(n + '1') && f.get(n + '2') || bad(`Write both times for ${t}.`)) && `${f.get(n + '1')}-${f.get(n + '2')}`;
 export function bizForm(u, b, a, at) {
   const v = { type: 'shop', public: true, also: [], ...b, ...at }; let type = v.type, move = null; const kinds = h('.c9'), draw = () => put(kinds, Object.entries(KIND).map(([k, [n, ic]]) => h('button' + (k === type ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === type), onclick: () => { type = k; draw(); } }, icon(ic, 17), n))); draw();
-  const show = id => { const e = find('b' + id); if (e) A().open(e, true); }, hint = t => h('p.hint', {}, t);
+  const show = id => { const e = find('b' + id); if (e) A().open(e.house ?? e, true); }, hint = t => h('p.hint', {}, t);
   const f = form(b ? 'Save' : 'Add the business', async f => {
     const o = { en: f.get('en'), dv: f.get('dv'), also: f.get('also'), type, phone: f.get('phone'), week: hoursIn(f, 'w', 'Saturday to Thursday'), friday: hoursIn(f, 'f', 'Friday'), note: f.get('note'), public: !!f.get('public'), whole: !!v.whole, x: v.x, y: v.y }; let house = u.id; if (!o.en.trim() && !o.dv.trim()) bad('Write the name of the business.');
     // More areas together become one place first. It gets the name of the house, or of the business when there is none.
