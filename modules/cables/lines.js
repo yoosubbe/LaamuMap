@@ -25,15 +25,30 @@ export function pair(old, fresh) {
 }
 const COLS = `id,kind k,name n,points p,depth::float d,size s,material m,year y,condition c,note t,part,side,gap::float gap,house_id house,level_a::float la,level_b::float lb,slope::float sl,source`;
 const DASH = { fiber: [9, 6], sewerage: [20, 7] }, COLORS = { electricity: '#d92d20', fiber: '#e07b00', water: '#0b6fd6', sewerage: '#7a4a21' };
-export const svgLayers = async q => { const L = await q('SELECT kind,name,points FROM net_lines WHERE NOT removed ORDER BY id'); return KINDS.map(k => ({ name: NAMES[k], lines: L.filter(l => l.kind === k).map(l => ({ name: l.name, p: l.points, color: COLORS[k], dash: DASH[k] })) })); };
+// Which island a spot is on. Spots close together are asked once. A line belongs to the island of its middle point.
+const isles = (app, t) => { const got = new Map(); return (x, y) => { const k = `${Math.round(x / 20)} ${Math.round(y / 20)}`; if (!got.has(k)) got.set(k, app.islandAt(t, x, y)); return got.get(k); }; }, middle = p => p[p.length >> 1];
+const HOME = 1; // The map file and the older drawings are only of this island. The others have drawings of their own.
+async function onlyHome(app, t, L) { const at = isles(app, t), out = []; for (const l of L) if ((await at(...middle(l.p))).id === HOME) out.push(l); return out; }
+export const svgLayers = async (app, q) => { const L = await onlyHome(app, q, await q('SELECT kind,name,points p FROM net_lines WHERE NOT removed ORDER BY id')); return KINDS.map(k => ({ name: NAMES[k], lines: L.filter(l => l.kind === k).map(l => ({ name: l.name, p: l.p, color: COLORS[k], dash: DASH[k] })) })); };
 export const allLines = q => q(`SELECT ${COLS},removed FROM net_lines ORDER BY id`);
 export async function previewLines(q, net) {
   const kinds = net.kinds, old = (await allLines(q)).filter(o => kinds.includes(o.k)), m = pair(old, net.lines), by = new Map(old.map(o => [o.id, o])), has = o => o && ['d', 's', 'm', 'y', 'c', 't'].some(k => o[k] != null && o[k] !== '');
   const info = { kinds: kinds.map(k => { const c = { kind: k, total: 0, same: 0, changed: 0, split: 0, new: 0, gone: [], length: 0 }; net.lines.forEach((l, i) => { if (l.k !== k) return; c.total++; c[m.lines[i].how]++; c.length += len(l.p); }); for (const id of m.gone) if (by.get(id).k === k) c.gone.push({ name: by.get(id).n || `Line ${id}`, details: has(by.get(id)) }); return c; }), skipped: net.skipped };
   return { info, view: { fresh: net.lines.map((l, i) => ({ id: 'l' + i, k: l.k, n: l.n, p: l.p, how: m.lines[i].how })), old: old.filter(o => !o.removed).map(o => ({ id: o.id, k: o.k, n: o.n, p: o.p, gone: m.gone.includes(o.id) })) } };
 }
-const snap = t => t("SELECT coalesce(json_agg(json_build_object('id',id,'n',name,'p',points,'s',source,'r',removed)),'[]') j FROM net_lines").then(r => r[0].j);
-export const keepSnapshot = async t => t('UPDATE map_versions SET net=$1 WHERE is_current', [JSON.stringify(await snap(t))]);
+const snap = async (app, t) => onlyHome(app, t, await t('SELECT id,name n,points p,source s,removed r FROM net_lines ORDER BY id'));
+export const keepSnapshot = async (app, t) => t('UPDATE map_versions SET net=$1 WHERE is_current', [JSON.stringify(await snap(app, t))]);
+// The drawing of an island got another place: the lines and points on it go along, also in the copies kept with older maps.
+export async function moveAlong(app, t, { island, on, move }) {
+  const at = isles(app, t), r1 = v => Math.round(v * 10) / 10, to = p => move(...p).map(r1);
+  // Drawings of two islands can overlap at the edge. The plots have moved already, so the new spot is the one to ask about.
+  const mine = async p => on(...p) && (await at(...move(...p))).id === island, shift = async L => { let n = 0; for (const l of L) if (Array.isArray(l.p) && l.p.length && await mine(middle(l.p))) { l.p = l.p.map(to); l.moved = true; n++; } return n; };
+  const L = await t('SELECT id,points p FROM net_lines'); await shift(L); for (const l of L) if (l.moved) await t('UPDATE net_lines SET points=$2 WHERE id=$1', [l.id, JSON.stringify(l.p)]);
+  for (const o of await t('SELECT id,x::float x,y::float y FROM cables_points')) if (await mine([o.x, o.y])) await t('UPDATE cables_points SET x=$2,y=$3 WHERE id=$1', [o.id, ...to([o.x, o.y])]);
+  for (const v of await t('SELECT id,net FROM map_versions WHERE net IS NOT NULL')) if (Array.isArray(v.net) && await shift(v.net)) await t('UPDATE map_versions SET net=$2 WHERE id=$1', [v.id, JSON.stringify(v.net.map(({ moved, ...l }) => l))]);
+}
+// Is there a line that people who are not signed in may see? Not one on an island that is not open yet.
+export async function anyOpen(app, q, kinds) { const at = isles(app, q); for (const l of await q("SELECT points p FROM net_lines WHERE NOT removed AND part='main' AND kind=ANY($1) ORDER BY id", [kinds])) if ((await Promise.all(l.p.map(p => at(...p)))).every(i => i.open)) return true; return false; }
 export async function saveLines(t, net, user) {
   const old = (await allLines(t)).filter(o => net.kinds.includes(o.k)), m = pair(old, net.lines), by = new Map(old.map(o => [o.id, o]));
   for (const [i, l] of net.lines.entries()) {
