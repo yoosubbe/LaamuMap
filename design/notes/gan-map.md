@@ -82,3 +82,13 @@ Three PDFs again, saved that day. These are the main drawings now.
 - `ready/<ward> clean.svg`, `PRIVATE names.json`, the Excel list, `satellite/wards-place.json` and pictures 1, 2 and 3 are made again on the new sheets. `mapscan.js` reads 794, 766 and 368 areas. Sizes and positions written higher up in this note are of the first charts, and so are pictures 4 and 6.
 - Upright is not yet exactly north: by the first fit to the satellite picture, Thundi still turns about 1 degree, Mathimaradhoo about 2, and Mukurimagu about 26 (that one is not sure). So the app must turn a drawing from its points, not only move it.
 - Old and new PDFs: `source/first charts`, `source/new charts`. Scripts: `clean2.py`, `new.py`, `names2.py`, and `diff.py` for the comparison.
+
+## Clearer islands, beaches and shores (28 December 2026)
+"here is a much clear photo" (Google map pictures of Kahdhoo, Maandhoo and Gan), "this is a satelite view of google maps. now you can create a rought images of the beaches and shores etc", "but i want it to look like fonadhoo map". Not built. Waits for "build".
+
+- Nothing is taken from Google. Sample: project files, `gan-map/7 Four islands in Fonadhoo style.jpg`, in the colours of `colors.js`: white roads, sand plots, thin grey lines, green along the beach, sand, two kinds of shallow water.
+- OpenStreetMap has these islands: coast, 1096 pieces of road, many with names, airport, harbours, pitches, schools. Read from Overture Maps (release 2026-12-16.0, `source/ov.py`), which also has 3193 buildings from OpenStreetMap, Google Open Buildings and Microsoft, all ODbL there.
+- Licence: "© OpenStreetMap" must be on the map, in a corner, and lead to the licence. It may fold away if the credit stays in About. The open part, and changes to it, must stay open under the ODbL if someone asks. Keep it as a layer of its own, apart from the houses, so that his own data does not become part of it. This is our reading, not legal advice.
+- `gan-map/open-map/`: `shore.geojson` (land, deep, reef, beach, tree; all but land from Sentinel-2, 10 m for one dot), `roads`, `buildings`, `land-use`, `infrastructure`, `land`. Leave out names with the word that people must not see without signing in (rule in CLAUDE.md).
+- Where his drawing is, his drawing is shown and the open roads and buildings are not.
+- A better first place for the wards, `open-map/wards-place-from-roads.json`, same form as `satellite/wards-place.json`: Thundi agrees within about 5 m. Mukurimagu moves about 127 m; four landmarks that both maps have were about 100 to 115 m off and are now 7 to 25 m off. Mathimaradhoo does not fit in one piece: its parts are drawn at different places and are 30 to 60 m off, so it needs his points and then moving in parts.
