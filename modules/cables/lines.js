@@ -3,7 +3,7 @@ import fs from 'node:fs';
 export const KINDS = ['electricity', 'fiber', 'water', 'sewerage'];
 const NAMES = { electricity: 'Electricity', fiber: 'Fiber', water: 'Water', sewerage: 'Sewerage' };
 const SAMPLES = JSON.parse(fs.readFileSync(new URL('samples.json', import.meta.url), 'utf8'));
-const len = P => { let s = 0; for (let i = 1; i < P.length; i++) s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return s; };
+export const len = P => { let s = 0; for (let i = 1; i < P.length; i++) s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return s; };
 const toSeg = (x, y, a, b) => { const u = b[0] - a[0], v = b[1] - a[1], d = u * u + v * v, t = d ? Math.max(0, Math.min(1, ((x - a[0]) * u + (y - a[1]) * v) / d)) : 0; return Math.hypot(a[0] + u * t - x, a[1] + v * t - y); };
 const dots = P => { const L = len(P), n = Math.max(4, Math.min(60, Math.ceil(L / 5))), o = []; let i = 1, at = 0; for (let k = 0; k <= n; k++) { const w = L * k / n; while (i < P.length - 1 && at + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) < w) { at += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); i++; } const s = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) || 1, t = Math.min(1, (w - at) / s); o.push([P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]); } return o; };
 const box = P => { const X = P.map(p => p[0]), Y = P.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; };
@@ -23,7 +23,7 @@ export function pair(old, fresh) {
   for (const n of N) if (!got.has(n.i)) { const o = O.filter(o => !o.removed && o.k === n.k && o.L > n.L * 1.05 && share(n, o) >= .7).sort((a, b) => share(n, b) - share(n, a))[0]; got.set(n.i, o ? { from: o.id, how: 'split' } : { how: 'new' }); }
   return { lines: N.map(n => got.get(n.i)), gone: O.filter(o => !used.has(o.id) && !o.removed && o.source === 'svg').map(o => o.id) };
 }
-const COLS = `id,kind k,name n,points p,depth::float d,size s,material m,year y,condition c,note t,source`;
+const COLS = `id,kind k,name n,points p,depth::float d,size s,material m,year y,condition c,note t,part,side,gap::float gap,house_id house,level_a::float la,level_b::float lb,slope::float sl,source`;
 export const allLines = q => q(`SELECT ${COLS},removed FROM net_lines ORDER BY id`);
 export async function previewLines(q, net) {
   const kinds = net.kinds, old = (await allLines(q)).filter(o => kinds.includes(o.k)), m = pair(old, net.lines), by = new Map(old.map(o => [o.id, o])), has = o => o && ['d', 's', 'm', 'y', 'c', 't'].some(k => o[k] != null && o[k] !== '');
@@ -33,11 +33,13 @@ export async function previewLines(q, net) {
 const snap = t => t("SELECT coalesce(json_agg(json_build_object('id',id,'n',name,'p',points,'s',source,'r',removed)),'[]') j FROM net_lines").then(r => r[0].j);
 export const keepSnapshot = async t => t('UPDATE map_versions SET net=$1 WHERE is_current', [JSON.stringify(await snap(t))]);
 export async function saveLines(t, net, user) {
-  const old = (await allLines(t)).filter(o => net.kinds.includes(o.k)), m = pair(old, net.lines);
+  const old = (await allLines(t)).filter(o => net.kinds.includes(o.k)), m = pair(old, net.lines), by = new Map(old.map(o => [o.id, o]));
   for (const [i, l] of net.lines.entries()) {
     const g = m.lines[i]; if (g.how === 'same' && !l.n) continue;
+    // The levels belong to the first and the last point, so a line keeps its direction.
+    const was = by.get(g.id ?? g.from)?.p, z = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]); if (was && z(l.p[0], was.at(-1)) + z(l.p.at(-1), was[0]) < z(l.p[0], was[0]) + z(l.p.at(-1), was.at(-1))) l.p = [...l.p].reverse();
     if (g.id) await t("UPDATE net_lines SET points=$2,name=coalesce($3,name),source='svg',removed=false,updated_at=now(),updated_by=$4 WHERE id=$1", [g.id, JSON.stringify(l.p), l.n, user.id]);
-    else await t(`INSERT INTO net_lines(kind,name,points,source,updated_by${g.from ? ',depth,size,material,year,condition,note' : ''}) ${g.from ? 'SELECT $1,coalesce($2,name),$3::jsonb,\'svg\',$4,depth,size,material,year,condition,note FROM net_lines WHERE id=$5' : "VALUES($1,$2,$3,'svg',$4)"}`, [l.k, l.n, JSON.stringify(l.p), user.id, ...(g.from ? [g.from] : [])]);
+    else await t(`INSERT INTO net_lines(kind,name,points,source,updated_by${g.from ? ',depth,size,material,year,condition,note,part,side,gap,level_a,level_b,slope' : ''}) ${g.from ? 'SELECT $1,coalesce($2,name),$3::jsonb,\'svg\',$4,depth,size,material,year,condition,note,part,side,gap,NULL,NULL,slope FROM net_lines WHERE id=$5' : "VALUES($1,$2,$3,'svg',$4)"}`, [l.k, l.n, JSON.stringify(l.p), user.id, ...(g.from ? [g.from] : [])]);
   }
   if (m.gone.length) await t('UPDATE net_lines SET removed=true,updated_at=now(),updated_by=$2 WHERE id=ANY($1)', [m.gone, user.id]);
 }
@@ -48,30 +50,35 @@ export async function restoreLines(t, net) {
 }
 // What a person may get. The public only gets the layers that are switched on, and never a sample.
 // Someone who signed in without the right to see lines gets the same as the public.
+// Lines to houses, cabinets and DP never go to the public.
 export async function linesFor(q, setting, user) {
   const L = await q(`SELECT ${COLS} FROM net_lines WHERE NOT removed ORDER BY id`);
-  if (!user?.rights.includes('seelines')) { const S = await setting('public_lines') ?? {}; return { lines: L.filter(l => S[l.k] === true).map(l => S.details === true ? { id: l.id, k: l.k, n: l.n, p: l.p, d: l.d, s: l.s, m: l.m, y: l.y, c: l.c } : { id: l.id, k: l.k, p: l.p }) }; }
+  if (!user?.rights.includes('seelines')) { const S = await setting('public_lines') ?? {}; return { lines: L.filter(l => S[l.k] === true && l.part === 'main').map(l => S.details === true ? { id: l.id, k: l.k, n: l.n, p: l.p, d: l.d, s: l.s, m: l.m, y: l.y, c: l.c } : { id: l.id, k: l.k, p: l.p }) }; }
   const real = new Set(L.map(l => l.k)); return { lines: L.map(({ source, ...l }) => l), samples: (await setting('samples')) === true ? SAMPLES.filter(s => !real.has(s.k)).map((s, i) => ({ ...s, id: 's' + i, sample: 1 })) : [] };
 }
-export function lineRoutes({ on, need, str, q, tx, log, changed, setting }) {
+export function lineRoutes({ on, need, str, q, tx, log, changed }) {
   const done = p => p.then(r => { changed(); return r; });
   const read = b => {
     const P = b.p; need(Array.isArray(P) && P.length > 1 && P.length <= 4000 && P.every(p => Array.isArray(p) && p.length === 2 && p.every(v => Number.isFinite(v) && Math.abs(v) < 1e5)), 'Draw at least two points.'); need(len(P) > 1, 'This line is too short.');
     const num = (v, a, z, m) => { if (v == null || v === '') return null; const n = Number(String(v).replace(',', '.')); need(Number.isFinite(n) && n >= a && n <= z, m); return n; };
-    return { points: JSON.stringify(P.map(p => p.map(v => Math.round(v * 10) / 10))), name: str(b.n, 80) || null, depth: num(b.d, 0, 50, 'Write the depth in metres, such as 0.8.'), size: str(b.s, 60) || null, material: str(b.m, 60) || null, year: num(b.y, 1900, 2100, 'Write the year with four numbers.'), condition: str(b.c, 40) || null, note: str(b.t, 500) || null };
+    need(b.part == null || ['main', 'house'].includes(b.part), 'Choose what this line is.'); need(b.side == null || ['left', 'middle', 'right'].includes(b.side), 'Choose the side of the road.');
+    // What an older page does not send stays as it was.
+    const more = {}; if (b.part != null) more.part = b.part; if (b.side !== undefined) more.side = b.side; if (b.gap !== undefined) more.gap = num(b.gap, 0, 100, 'Write the distance from the plots in feet, such as 3.'); if (b.la !== undefined) more.la = num(b.la, -100, 100, 'Write the level in metres, such as 1.25.'); if (b.lb !== undefined) more.lb = num(b.lb, -100, 100, 'Write the level in metres, such as 1.25.'); if (b.sl !== undefined) more.sl = num(b.sl, -50, 50, 'Write the slope in percent, such as 1.');
+    return { points: JSON.stringify(P.map(p => p.map(v => Math.round(v * 10) / 10))), name: str(b.n, 80) || null, depth: num(b.d, 0, 50, 'Write the depth in feet, such as 2.5.'), size: str(b.s, 60) || null, material: str(b.m, 60) || null, year: num(b.y, 1900, 2100, 'Write the year with four numbers.'), condition: str(b.c, 40) || null, note: str(b.t, 500) || null, ...more };
   };
   const show = o => `${NAMES[o.kind]}, ${o.name || 'line ' + (o.id ?? '')}`.trim();
   on('POST', 'lines', 'lines', ({ user, body }) => done(tx(async t => {
     need(KINDS.includes(body.k), 'Choose what kind of line this is.'); const v = read(body);
-    const [r] = await t('INSERT INTO net_lines(kind,points,name,depth,size,material,year,condition,note,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id', [body.k, ...Object.values(v), user.id]); await log(t, user, 'Underground line added', show({ kind: body.k, name: v.name, id: r.id })); return r;
+    const [r] = await t('INSERT INTO net_lines(kind,points,name,depth,size,material,year,condition,note,part,side,gap,level_a,level_b,slope,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id', [body.k, v.points, v.name, v.depth, v.size, v.material, v.year, v.condition, v.note, v.part ?? 'main', v.side ?? null, v.gap ?? null, v.la ?? null, v.lb ?? null, v.sl ?? null, user.id]); await log(t, user, 'Underground line added', show({ kind: body.k, name: v.name, id: r.id })); return r;
   })));
   on('PUT', 'lines/(\\d+)', ['lines', 'map'], ({ user, m, body }) => done(tx(async t => {
     const [o] = await t('SELECT * FROM net_lines WHERE id=$1 FOR UPDATE', [m[1]]); need(o, 'This line was not found.', 404);
     if (body.remove || body.back) { await t('UPDATE net_lines SET removed=$2,updated_at=now(),updated_by=$3 WHERE id=$1', [o.id, !!body.remove, user.id]); await log(t, user, body.remove ? 'Underground line removed' : 'Underground line put back', show(o)); return {}; }
     need(user.rights.includes('lines'), 'Your account does not have the right to do this.', 403);
-    const v = read(body), before = {}, after = {}; for (const k of ['name', 'depth', 'size', 'material', 'year', 'condition', 'note']) { const w = o[k] != null && k === 'depth' ? Number(o[k]) : o[k]; if (w !== v[k]) { before[k] = w; after[k] = v[k]; } } if (JSON.stringify(o.points) !== v.points) after.drawing = 'Changed';
-    await t('UPDATE net_lines SET points=$2,name=$3,depth=$4,size=$5,material=$6,year=$7,condition=$8,note=$9,updated_at=now(),updated_by=$10 WHERE id=$1', [o.id, ...Object.values(v), user.id]); if (Object.keys(after).length) await log(t, user, 'Underground line changed', show({ ...o, name: v.name }), before, after); return {};
+    const own = x => x == null ? null : Number(x); Object.assign(o, { la: o.level_a, lb: o.level_b, sl: o.slope }); const v = { part: o.part, side: o.side, gap: own(o.gap), la: own(o.la), lb: own(o.lb), sl: own(o.sl), ...read(body) }, before = {}, after = {}; for (const k of ['name', 'depth', 'size', 'material', 'year', 'condition', 'note', 'part', 'side', 'gap', 'la', 'lb', 'sl']) { const w = o[k] != null && ['depth', 'gap', 'la', 'lb', 'sl'].includes(k) ? Number(o[k]) : o[k]; if (w !== v[k]) { const f = { la: 'start level', lb: 'end level', sl: 'slope' }[k] ?? k; before[f] = w; after[f] = v[k]; } } if (JSON.stringify(o.points) !== v.points) after.drawing = 'Changed';
+    await t('UPDATE net_lines SET points=$2,name=$3,depth=$4,size=$5,material=$6,year=$7,condition=$8,note=$9,part=$10,side=$11,gap=$12,level_a=$13,level_b=$14,slope=$15,updated_at=now(),updated_by=$16 WHERE id=$1', [o.id, v.points, v.name, v.depth, v.size, v.material, v.year, v.condition, v.note, v.part, v.side, v.gap, v.la, v.lb, v.sl, user.id]); if (Object.keys(after).length) await log(t, user, 'Underground line changed', show({ ...o, name: v.name }), before, after); return {};
   })));
-  on('GET', 'lines/removed', ['lines', 'map'], () => q(`SELECT ${COLS},updated_at at FROM net_lines WHERE removed ORDER BY updated_at DESC LIMIT 200`));
+  on('GET', 'lines/removed', ['lines', 'map'], () => q(`SELECT ${COLS},updated_at at FROM net_lines l WHERE removed AND NOT EXISTS(SELECT 1 FROM cables_files f WHERE f.id=l.file_id AND f.removed_at=l.updated_at) ORDER BY updated_at DESC LIMIT 200`));
   on('PUT', 'samples', ['map', 'lines'], ({ user, body }) => done(tx(async t => { await t("UPDATE settings SET value=$1 WHERE key='samples'", [JSON.stringify(!!body.on)]); await log(t, user, body.on ? 'Sample lines shown' : 'Sample lines removed', null); return {}; })));
+  return read;
 }
