@@ -5,11 +5,12 @@ import crypto from 'node:crypto';
 import { can } from './rights.js';
 import { bareJpeg } from './jpeg.js';
 import { real } from './public/corner.js';
+import { SHOWN, spotOf } from './islands.js';
 export const fixFor = async (setting, user) => { const s = await setting('corrections'); return s?.on === true && (!!user || s.public === true); };
 const DAY = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10), WHY = ['Road work', 'Water on the road', 'Event', 'Other'];
 // Opening hours and doors only belong to places everyone visits, never to homes.
 const OPEN = ['gov', 'mosque', 'school', 'health', 'shop', 'ball', 'star', 'food', 'boat', 'pin'], SHOP = ['gov', 'health', 'shop', 'food', 'boat', 'school', 'pin', 'ball', 'star'];
-export const closedNow = q => q("SELECT id,x,y,why,to_char(until,'YYYY-MM-DD') until FROM closed_roads WHERE opened_at IS NULL AND (until IS NULL OR until>=$1::date) ORDER BY id", [DAY()]);
+export const closedNow = (q, all = true) => q(`SELECT id,x,y,why,to_char(until,'YYYY-MM-DD') until FROM closed_roads a WHERE ${all ? '' : SHOWN + ' AND '}opened_at IS NULL AND (until IS NULL OR until>=$1::date) ORDER BY id`, [DAY()]);
 const boxOf = P => { const X = P.map(p => p[0]), Y = P.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; };
 const gapTo = (P, x, y) => { let d = 1e9, inside = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [x1, y1] = P[j], [x2, y2] = P[i], u = x2 - x1, v = y2 - y1, t = Math.max(0, Math.min(1, ((x - x1) * u + (y - y1) * v) / (u * u + v * v || 1))); d = Math.min(d, Math.hypot(x - x1 - u * t, y - y1 - v * t)); if ((y1 > y) !== (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1) inside = !inside; } return inside ? 0 : d; };
 export const hoursOf = (need, str) => (v, w) => { v = str(v, 11); if (!v) return null; if (v === 'closed') return v; need(/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(v) && v.slice(0, 5) !== v.slice(6), `Write both times for ${w}.`); return v; };
@@ -30,9 +31,9 @@ export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, d
     const kind = String(body.kind ?? 'name'); need(await fixFor(setting, user) || kind !== 'name' && can(user, 'edit'), 'Corrections are turned off.', 403); const note = str(body.note, 500) || null; need(['name', 'place', 'door', 'road'].includes(kind), 'Bad request.');
     const v = { address: null, en: null, dv: null, target: null, x: null, y: null, why: null, until: null };
     if (kind !== 'road') {
-      const [a] = await q('SELECT id,name_en,name_dv,place_id,is_place FROM addresses WHERE id=$1', [str(body.address, 20)]); need(a && !a.place_id, 'This address was not found.', 404); v.address = a.id;
+      const [a] = await q(`SELECT id,name_en,name_dv,place_id,is_place,location_id FROM addresses a WHERE id=$1${user ? '' : ' AND ' + SHOWN}`, [str(body.address, 20)]); need(a && !a.place_id, 'This address was not found.', 404); v.address = a.id;
       if (kind === 'name') { const en = str(body.en, 200), dv = str(body.dv, 200); v.en = en && en !== a.name_en ? en : null; v.dv = dv && dv !== a.name_dv ? dv : null; need(v.en || v.dv || note, 'Change a name, or write what is wrong.'); }
-      if (kind === 'place') { need(!a.is_place, 'This place is made of several plots. Write what is wrong instead.'); const [b] = await q('SELECT id,place_id,is_place FROM addresses WHERE id=$1', [str(body.target, 20)]); need(b && !b.place_id && !b.is_place, 'Choose a single plot.'); need(b.id !== a.id, 'The house is already on this plot.'); v.target = b.id; }
+      if (kind === 'place') { need(!a.is_place, 'This place is made of several plots. Write what is wrong instead.'); const [b] = await q('SELECT id,place_id,is_place,location_id FROM addresses WHERE id=$1', [str(body.target, 20)]); need(b && !b.place_id && !b.is_place && b.location_id === a.location_id, 'Choose a single plot.'); need(b.id !== a.id, 'The house is already on this plot.'); v.target = b.id; }
       if (kind === 'door') { [v.x, v.y] = point(body); await doorOk(q, a.id, v.x, v.y); }
     } else { [v.x, v.y] = point(body); need(WHY.includes(body.why), 'Choose why the road is closed.'); v.why = body.why; v.until = date(body.until); }
     const [{ n }] = await q("SELECT count(*)::int n FROM corrections WHERE status='waiting' AND sent_by IS NOT DISTINCT FROM $1", [user?.id ?? null]); need(n < (user ? 100 : 300), 'Many requests are still waiting. Try again later.', 429);
@@ -75,14 +76,14 @@ export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, d
     }
     if (c.kind === 'place') { await swap(t, user, c.address_id, c.target_id); await t("UPDATE corrections SET status='refused',decided_by=$3,decided_at=now() WHERE status='waiting' AND kind IN ('place','door') AND (address_id IN ($1,$2) OR target_id IN ($1,$2))", [c.address_id, c.target_id, user.id]); }
     if (c.kind === 'door') { await doorOk(t, c.address_id, c.x, c.y); await t('UPDATE addresses SET door_x=$2,door_y=$3 WHERE id=$1', [c.address_id, c.x, c.y]); await log(t, user, 'Door marked', who); }
-    if (c.kind === 'road') { const [{ d }] = await t("SELECT to_char($1::date,'YYYY-MM-DD') d", [c.until]); need(!d || d >= DAY(), 'The last day has passed. Refuse this request.', 409); await t('INSERT INTO closed_roads(x,y,why,until,closed_by) VALUES($1,$2,$3,$4,$5)', [c.x, c.y, c.why, c.until, user.id]); await log(t, user, 'Road closed', c.why, null, { until: d ?? 'not known' }); }
+    if (c.kind === 'road') { const [{ d }] = await t("SELECT to_char($1::date,'YYYY-MM-DD') d", [c.until]); need(!d || d >= DAY(), 'The last day has passed. Refuse this request.', 409); const at = await spotOf(t, c.x, c.y); await t('INSERT INTO closed_roads(x,y,why,until,closed_by,location_id,drawing_id) VALUES($1,$2,$3,$4,$5,$6,$7)', [c.x, c.y, c.why, c.until, user.id, at.location, at.drawing]); await log(t, user, 'Road closed', c.why, null, { until: d ?? 'not known' }); }
   }
   on('PUT', 'corrections/(\\d+)', 'edit', ({ user, m, body }) => tx(t => decide(t, user, m[1], !body.refuse)).then(() => { if (!body.refuse) changed(); return {}; }));
   on('PUT', 'roads/(\\d+)', 'edit', ({ user, m }) => tx(async t => { const [r] = await t('UPDATE closed_roads SET opened_at=now() WHERE id=$1 AND opened_at IS NULL RETURNING why', [m[1]]); need(r, 'This road is already open.', 409); await log(t, user, 'Road opened', r.why); return {}; }).then(r => { changed(); return r; }));
   on('PUT', 'address/(p\\d+)/door', 'edit', ({ user, m, body }) => tx(async t => { const [a] = await t('SELECT * FROM addresses WHERE id=$1', [m[1]]); need(a && !a.place_id, 'This address was not found.', 404); need(body.remove, 'Bad request.'); await t('UPDATE addresses SET door_x=NULL,door_y=NULL WHERE id=$1', [a.id]); await log(t, user, 'Door mark removed', named(a)); return {}; }).then(r => { changed(); return r; }));
   // Where directions should end. For a home only the middle of the right side, for public places the entrance.
-  on('GET', 'way/(p\\d+)', 'open', async ({ req, m }) => {
-    calm(req, 300); const [a] = await q('SELECT a.id,a.is_place,a.door_x x,a.door_y y,c.icon FROM addresses a LEFT JOIN categories c ON c.id=a.category_id WHERE a.id=$1', [m[1]]); if (a?.x == null) return {}; if (a.is_place || OPEN.includes(a.icon)) return { stop: [a.x, a.y] };
+  on('GET', 'way/(p\\d+)', 'open', async ({ req, user, m }) => {
+    calm(req, 300); const [a] = await q(`SELECT a.id,a.is_place,a.door_x x,a.door_y y,c.icon FROM addresses a LEFT JOIN categories c ON c.id=a.category_id WHERE a.id=$1${user ? '' : ' AND ' + SHOWN}`, [m[1]]); if (a?.x == null) return {}; if (a.is_place || OPEN.includes(a.icon)) return { stop: [a.x, a.y] };
     const [P] = await shapes(q, a.id); if (!P) return {}; const C = real({ p: P }), K = C.length > 2 ? C : P; let best = null; K.forEach((p, i) => { const n = K[(i + 1) % K.length], d = gapTo([p, n], a.x, a.y); if (!best || d < best.d) best = { d, s: [(p[0] + n[0]) / 2, (p[1] + n[1]) / 2] }; }); return { stop: best.s.map(v => Math.round(v * 10) / 10) };
   });
   on('PUT', 'address/(p\\d+)/shop', 'edit', ({ user, m, body }) => tx(async t => {
@@ -90,13 +91,4 @@ export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, d
     const v = { public: body.public === true, phone: str(body.phone, 30) || null, week: hours(body.week, 'Saturday to Thursday'), friday: hours(body.friday, 'Friday'), note: str(body.note, 120) || null }; need(!v.phone || /^[+\d][\d\s-]{5,}$/.test(v.phone), 'Write the phone number with digits only.');
     const [o] = await t('SELECT public,phone,week,friday,note FROM shops WHERE address_id=$1', [a.id]); await t('INSERT INTO shops(address_id,public,phone,week,friday,note) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(address_id) DO UPDATE SET public=$2,phone=$3,week=$4,friday=$5,note=$6', [a.id, ...Object.values(v)]); await log(t, user, 'Shop information changed', named(a), o ?? null, v); return {};
   }));
-
-  // Points measured by standing at a corner that is also on the drawing.
-  on('GET', 'points', 'map', async () => ({ points: await q('SELECT p.id,p.x,p.y,p.lat,p.lng,p.accuracy_m::float acc,p.near,p.added_at at,u.username by FROM place_points p LEFT JOIN users u ON u.id=p.added_by ORDER BY p.id'), before: !!(await setting('place_before')) }));
-  on('POST', 'points', 'map', ({ user, body }) => tx(async t => {
-    const v = ['x', 'y', 'lat', 'lng', 'acc'].map(k => Number(body[k])); need(v.every(Number.isFinite) && Math.abs(v[2]) <= 85 && Math.abs(v[3]) <= 180 && Math.abs(v[0]) < 1e5 && Math.abs(v[1]) < 1e5, 'Bad request.'); need(v[4] > 0 && v[4] <= 30, 'The GPS is too weak here. Go to an open place and try again.');
-    need((await t('SELECT count(*)::int n FROM place_points'))[0].n < 40, 'There are enough points. Remove one first.');
-    const [r] = await t('INSERT INTO place_points(x,y,lat,lng,accuracy_m,near,added_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [...v, str(body.near, 80) || null, user.id]); await log(t, user, 'Map point added', str(body.near, 80) || null); return r;
-  }));
-  on('PUT', 'points/(\\d+)', 'map', ({ user, m }) => tx(async t => { const [r] = await t('DELETE FROM place_points WHERE id=$1 RETURNING near', [m[1]]); need(r, 'This point was already removed.', 404); await log(t, user, 'Map point removed', r.near); return {}; }));
 }

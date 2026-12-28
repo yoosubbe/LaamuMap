@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 28 December 2026. Newest version: **2.3.0**, with Meter reading 1.8.0 and Cables 1.2.1 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 28 December 2026. Newest version: **2.7.1**, with Meter reading 1.8.1 and Cables 1.2.2 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -430,7 +430,7 @@ Plain JavaScript, no framework, no build step. Outside libraries come with `npm 
 
 | Folder | What it does |
 |---|---|
-| `main-app/app` | The server: `start.mjs` starts it, `server.js` holds sign-in, houses and people, `modules.js` and `manifest.js` find and connect the modules, `updates.js` installs updates, `houses.js` moves and joins houses, `move.js` moves to another server, `001.sql` to `009.sql` are the database |
+| `main-app/app` | The server: `start.mjs` starts it, `server.js` holds sign-in, houses and people, `modules.js` and `manifest.js` find and connect the modules, `updates.js` installs updates, `houses.js` moves and joins houses, `move.js` moves to another server, `islands.js` holds the islands, their drawings and points, `001.sql` to `013.sql` are the database |
 | `main-app/app/public` | The screens: `app.js` (map screen, modes, menu), `map.js` (draws), `ui.js` (buttons, pages), `mods.js` (opens modules), `kit.js` (what modules may use), `people.js`, `settings.js`, `mapfile.js`, `pages.js`, `layers.js`, `pop.js`, `ask.js`, `way.js`, `road.js`, `where.js`, `turn.js`, `place.js`, `sw.js` (keeps the app on the phone) |
 | `modules/meter-reading` | Meters, readings, lists, the paper list, photo reading (`ocr/`) |
 | `modules/cables` | Underground lines |
@@ -448,7 +448,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.3.0 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.7.1 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
 - The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
@@ -475,6 +475,12 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.2.0 | "View" the same for everyone, small window on phones, opens closer in. Soft map colours, changed in Settings. House marks: lived in, under construction, empty plot. The map as an SVG with layers. Module kit 1.2.0. |
 | 2.2.1 | One tap on the location button: the map follows and turns with you. Meter reading 1.5.0 and Cables 1.2.0 inside |
 | 2.3.0 | A small line under each name in the menu, and Settings, Menu names. "Names" is "House details". New rights of a module now always reach the admins. Module kit 1.3.0. Meter reading 1.8.0 and Cables 1.2.1 inside |
+| 2.3.1 | An iPhone no longer asks for motion: the map turns the way someone moves, and a button turns on the compass |
+| 2.4.0 | First test: Collect map data. Drive around a block and the app draws it, beside the map |
+| 2.5.0 | Several islands on one map: Fonadhoo, Kahdhoo, Maandhoo, Gan. Add an island, upload its drawings, set points by phone or by typing. Real beach and reef. Module kit 1.4.0. Meter reading 1.8.1 inside |
+| 2.6.0 | Drive to draw the road between the islands, directions over it, checks where a map is, and drives that correct the map in small steps. Module kit 1.4.1 (text only). Cables 1.2.2 inside |
+| 2.7.0 | Beaches, reef, trees, roads, houses, harbours and the airport of all four islands, from open maps. Better first places for the wards of Gan |
+| 2.7.1 | The causeways between the islands, and drives that give a driven road and the causeway a better shape. Roads no longer vanish when zooming in |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -495,12 +501,69 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 5. Real underground lines, as SVG layers.
 
 ## Left to do, after he writes "build"
-1. More locations, such as Gan. The database has a table `locations` with Fonadhoo in it; adding one is not built yet.
+1. One whole drawing of Gan in place of the three wards, when he has it. Names, meters and lines must stay with their houses (see `match` in `mapscan.js`; the old plots must be placed first).
 2. **Read the number from the meter photo.** The person always confirms or edits. An unsure number leaves the box empty. Sample: `design/approved-samples/photo-reading-sample.jpg`. Plan in the notes, item 11 after 1.7.1.
 3. The monthly fee for each Sub, if he says yes.
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.7.1: the causeways, and drives that shape them
+"draw the causeway, you can update how it shapes and connecting points as i drive with collect map data on" (28 December 2026, with a picture of the gap between Fonadhoo and Kahdhoo).
+- In 2.7.0 the open roads vanished as soon as someone zoomed in: two lists in `map.js` had the same name. `tests/causeway.py` looks at the colour of the map along both causeways at three zooms.
+- The two causeways are lines of their own in `openmap.js` (`ways`), on a strip of sand. `alongDrives` (`measure.js`) lets them follow the driven road beside them, up to 60 m, and brings them back to their own shape where nobody drove.
+- A driven road takes its shape from all drives over it (`better` in `drives.js`, `betterRoad` in `measure.js`): the middle between both directions, within 25 m. The first shape stays in `driven_roads.first` (`015.sql`), and it is worked out again when a drive is removed.
+- Test: `tests/causeway.py`, after `islands.py`.
+
+## Built in 2.7.0: the four islands look like Fonadhoo
+He tapped "Build" on "Build the four islands to look like this sample?" (28 December 2026, sample `gan-map/7 Four islands in Fonadhoo style.jpg`).
+- **The open map** is `main-app/app/public/openmap.js`: beach, two kinds of shallow water, trees, roads with names, houses, piers, harbours and the airport of all four islands, in latitude and longitude. `tools/openmap.py <project files>/gan-map` makes it (needs shapely). It may be in this public repository: it is open data (ODbL), and it stays apart from his houses and drives. Names of buildings are not in it, and words that nobody may see without signing in are left out. Kahdhoo is written his way.
+- **Drawn** by `openLand` in `map.js`, under the drawings, in the colours of Settings, Map colours. Where a drawing is, it wins: Fonadhoo covers it with its own land, and every plot of another drawing has a white edge of 9 m. No open road names inside a drawing. Only when Fonadhoo has its place; otherwise the map looks as before.
+- The open roads are **only a picture**. Directions do not use them, and "Collect map data" does not count them as drawn: a drive there still makes a new road.
+- **Credit**: "© OpenStreetMap" stands on the map, bottom left, and leads to the licence. "and others" beside it opens the whole list, also for people without an account. Also in Settings, Islands, and small on the pictures of shared links. Never take it away.
+- **Better first places for Gan** (`betterGan` in `islands.js`, setting `gan` = 2): the wards are placed by the open roads. An update moves a ward only when it has no points and still lies exactly where the app put it. Thundi about 5 m, Mukurimagu 7 to 25 m off (was about 100), Mathimaradhoo 30 to 60 m off in parts.
+- Test: `tests/openmap.py`.
+
+## Built in 2.6.0: driving draws and corrects the map
+"yes. build" (28 December 2026, in the Gan chat) and "Build" on the card for "drives that correct the map". What he asked for:
+- **Driving the roads through the islands**, second half of "yes. build" (28 December 2026, in the Gan chat). One drive draws the road over the causeways, its ends join the nearest road of each island, directions go across. No trees or roads of the empty areas. The six words that may be names of people stay off the map until he says yes. Everything about the drawings: `design/notes/gan-map.md` on `claude/project-thread-gt4itl`.
+- **Driving where a map is drawn already** (goes into the second update). His words (28 December 2026): "i do not want it to draw if i'm driving through a place where it has a map drawn already. but the app can use its data to understand more about how wide the road is and anything that can be useful to complete the map." Sample: `design/samples/drive-on-the-map.jpg`. The width is measured between the blocks of his drawing, a phone cannot measure it.
+- **Drives that correct the map.** His words (28 December 2026): "about drawing the map with me driving, i think we can use this for other things, not only draw blocks. we can use this datas to adjust the blocks and correct positioning. only when it has enough data to move a block slightly. not for a dramatic change quickly. it can collect datas that can be useful except drawing only". So: every drive is kept as data, also where a map is drawn. The app compares the middle of the driven line with the middle of the road between the blocks. Only when several drives on several days agree does a block, or a whole drawing, move a little (a few metres at the most in one step), with a list of what moved and Undo. One drive never moves anything. Other uses: the road width, one-way streets, roads without a name, closed roads, how fast people go. Belongs to the driving update, after 2.5.0. Sample: `design/samples/drives-correct-the-map.jpg`. Proposed there: at least 6 drives on 3 days, in both directions (people drive on the left, so one direction alone is always beside the middle), half a metre at the most in one step, Undo, a switch, and a whole drawing moves only when he says so.
+- **The road from Fonadhoo to Gan.** His words (28 December 2026, in the Gan chat): "gan and fonadhoo are connected through a causeway, so i can drive in empty area (where there is no map drawing) you can do the drawing and connect them." So all islands lie in one world and can be seen together, Collect map data also writes down one road outside every drawing, its ends join the nearest road of each island, and directions go across. He corrected it (28 December 2026): "no it is not a causeway from gan to fonadhoo, let me show you some photos from google maps. its 4 island (Fonadhoo - Kahdhoo - Maandhoo - Gan)". So four islands in a row, joined by road. An island must be able to exist without a drawing (Kahdhoo and Maandhoo have none yet), and one drive can pass through several islands. First the islands and their points (2.5.0), then this. He said "build", see above.
+
+How it works:
+- **A drive** (`collect.js`, mode Collect map data) is sorted by `drive.js` (`sift`): no map within 40 m = a new road for everyone, a map = only checks, a road that was driven before = nothing. Nothing is saved before the page "What this drive found". Tables `drives` and `driven_roads` (`014.sql`), both in latitude and longitude. The third number of a place in `drives.track` is the second of the drive.
+- **Roads for directions only** (`seen` false): a road at the edge of a drawing that `road.js` does not know. Not drawn.
+- **Directions between drawings:** `links.js` joins the ends of driven roads to the roads of a drawing (up to 96 m) and to each other. Long ways are told in minutes by motorbike, with the real speed of the drives (`drive_speed`) once 3 km are known, else 330 m a minute.
+- **The public** sees driven roads, but not the parts on an island that is not open. Drives and what they found need the right `map`.
+- **`learn.js`: what all drives say together.** Plots that touch are one block (gaps up to 1.5 m). Between two blocks the app compares the driven line with the middle. The mistake of a phone is nearly the same during one drive, so it is taken out per drive. People drive on the left, so a road counts only with both directions. Then it looks for the few blocks that explain what is left (`blocksOff`). A road alone cannot tell which of its two blocks is off, then the app asks to drive the other roads too.
+- **A block moves** after 6 drives on 3 days or more, when it is off by 0.8 m or more and that is very sure (`RULE`), by half a metre at the most, never two neighbours at once, never so that a road gets under 3 m, and 3 m in all. The next step needs 2 newer drives on a later day. With a normal phone it really takes about 10 to 20 drives around a block. Roads under 6 m wide are not used.
+- **A whole drawing** (1.5 m or more) moves only when someone says so on the page. A new map point afterwards places that drawing from its points again.
+- `nudge` in `islands.js` moves the plots, their lines in the drawing, doors, businesses, waiting corrections and parts, and tells modules `map.moved`. Road names stay. Everything is in `map_moves` and can be undone; what was undone stays until someone lets it move again.
+- Another drawing of Fonadhoo from Map file starts without the moves.
+- Tests: `tests/drive.py` (42), `tests/learn.mjs` (42, needs `FM_DATA`), with invented drives. **Not tried with real drives.**
+
+## Built in 2.5.0: four islands on one map
+"yes. build" (28 December 2026, in the Gan chat).
+- **One world.** The numbers of Fonadhoo's drawing are the numbers of the whole map. Every other drawing (table `drawings`, `013.sql`) has `place` (its sheet on the world) and `q` (its sheet on the map). Its plots are kept in `plot_shapes` in map numbers. When a point is added or removed, or Fonadhoo gets another place, `moveDrawing` in `islands.js` moves everything on it: plots, doors, businesses, corrections, splits, road names, closed roads. Modules hear `map.moved`.
+- **Points** (`place_points.drawing_id`, null for Fonadhoo): the drawing under the pin gets the point. One moves, two that are more than 60 m apart also turn and resize, with four a wrong one is found and not used. Typed coordinates must be near the island.
+- **Gan** comes in with the update from `gan.json`, once, when Fonadhoo has a place (`seedGan`). That file is not in this repository. Since 2.7.0 it is placed by the open roads, see there.
+- **The public** gets nothing of an island until "Show to everyone" is on (Settings, Islands). `SHOWN` in `islands.js` is the condition. Gan starts hidden.
+- Coast and reef: `islands.json`, from Sentinel-2. Used for names, the menu and maps where the open map is not shown.
+- Each island rests at its own angle, so that it looks straight on the screen (`rest` in `map.js`).
+- Not in it: PDF drawings (only SVG), lists of meters for Gan (Meter reading does not ask for the island yet), the map file as SVG for other islands than Fonadhoo.
+- Test: `tests/islands.py`, 99 checks with an invented island.
+
+## Built in 2.4.0: drawing a block by driving (first test)
+His words (28 December 2026): "can you make a way to draw the map inside it, maybe i can drive across the blocks and then it draws the block?", "when i open the map and drive when im in data collection mode it should use the data and draw. but only when im in it", and then "i'm in a location that the map is already in it but lets see if you can draw it. i can always correct the corners and shapes on a computer".
+- Mode **Collect map data** (Map group, right `map`): `public/collect.js`. Start, drive around one block, Finish, move the corners, Save. The drive is written down only after Start. It stays in `localStorage.drive` until the block is saved, so nothing is lost when the app closes.
+- `public/block.js`: only the calculating, in metres (`trace` the road lines from a shaky drive, `inset` half the road width to the inside). Test with 840 invented drives: `node tests/block.mjs`. With a GPS error of 2.5 m each way the worst corner of a block is about 6 m off.
+- Table `drawn_blocks` (`012.sql`), `blocks.js`: corners and drive in latitude and longitude. **It is a trial: the blocks lie beside the map and change nothing on it.** To do when he likes it: put such a block on the map, divide it into houses, and use it for an island without a drawing.
+- Not from Google Maps: its terms do not allow drawing from it.
+- Test: `tests/collect.py` (pretend drive, phone and computer, rights).
+
+## Built in 2.3.1, as he asked for it
+**No more question about motion on an iPhone.** His words, with a picture of the iPhone's "Motion and Orientation" question: "it is still asking this". He chose "Build: turn by the way I move" (28 December 2026). An iPhone keeps that answer only until the app is closed (WebKit holds it in memory, `WebDeviceOrientationAndMotionAccessController.cpp`), so the app cannot save it. The location button now follows and turns by `coords.heading`, or from one place to the next when the phone does not say it (`moving()` in `where.js`). Standing still, the map stays as it is. The button "Turn with the compass" (`compassButton()` in `turn.js`) is the only thing that asks. Android phones have no such question and use the compass as before. Sample: `design/samples/turn-without-asking.jpg`. Test: `tests/turn.py`, with a pretend iPhone.
 
 ## Built in 2.3.0, as he asked for it
 **Clear names in the menu.** His words: "menu names should be self explanatory, or keep a small description under the tab name. but i should be able to change the description and what name it shows", then "now build". Every line of the menu has a small description under it. Settings, Menu names (right `settings`): tap a line, write another name or description, hide the description, or go back to the first ones. "Names" became "House details", because people who may not edit can open it too.
@@ -557,5 +620,11 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 - An event when a house gets another name. Meter reading 1.7.0 looks at the history every 5 seconds instead (`printed.js`, `watch`).
 - From Cables 1.2.0, see `modules/cables/README.md`: the road finder in `kit.js`, more icons, mouse move and double click while `app.busy` is on, a thinner line in `lines()`.
 
+## Said "build", being built
+Nothing now.
+
 ## Offered, waiting for his answer
+- **"Split a block" in the menu.** His words, with a picture of the Map group: "add a block spliter mode here" (28 December 2026). Sample: `design/samples/split-a-block.jpg`. A mode under Map: tap a block, then the same steps as "Split this block" in House details (`splitBlock` in `areas.js`), then the next block. Right `edit`. Waiting for "build".
+- **Draw the map by driving.** First test built in 2.4.0, see above. His words: "can you make a way to draw the map inside it, maybe i can drive across the blocks and then it draws the block?" (28 December 2026). Sample: `design/samples/drive-a-block.jpg`. Drive around a block, the app makes the lines straight and puts the block inside the roads, corners can be moved, and the wall lines are drawn by hand with what "Split this block" does. A phone is about 5 metres exact, so roads and blocks work, walls between houses do not. The screen must stay on. A road that was driven before is used again, not drawn twice. Most useful for a new island, which needs more locations first. Then he wrote: "that's correct, when i open the map and drive when im in data collection mode it should use the data and draw. but only when im in it. and you can reference it from google map". So it is a mode of its own, "Collect map data", and nothing is recorded outside it: `design/samples/collect-map-data.jpg`. Google does not allow drawing from its map or pictures (Maps Platform terms, 3.2.3 (c): no tracing of roads or building outlines). Esri World Imagery may allow it, to be checked in its terms first. Not built, waits for "build".
+- **A limit for people who are not signed in.** His words: "can you add a limit to every device? i understand that they can use another browser but they will run out of it. i'm gonna give unlimited usage for people signed in (for now)", "i do not want to set a time frame but how many times they close and open, and all that. so someone can use it to find a direction and follow. i do not want to limit it. i want it to people like delivery person, they can't be using it for free" (28 December 2026). Offered: count each new place (advised), each opening, each direction, or both. A direction that was started never stops. The number is set in Settings, the server counts per device, not by internet address. He chose "Each time they open the app". Sample sent: `design/samples/free-uses.jpg`. Offered details: opening again within 5 minutes is the same use (an iPhone reloads pages by itself), coming back to an open map after 30 minutes is a new use, but never while a direction is followed; the last 5 uses are told; at the end the map stays behind a box with Sign in and Call. The server must refuse too, not only the screen. Then: "that looks good but add an option to add the texts too": a page Texts with the note, title, message and call button, a preview and the first texts back (no "council" or "meter reading" in them, the public reads them). He asked what else can tell devices apart: advised a saved mark only; phone details and internet address can block the wrong people; a phone number with an SMS code is the strongest, for later. Not built, waits for "build".
 - He asked (28 December 2026): "can you remember when a device allowed location use and not prompt to allow again and again when they open it?" The app remembers it already; the question that comes back is from the iPhone. He got the steps (Website Settings, Location, Allow). Offered: the app shows these steps once by itself when the phone asks again. First a sample picture, then "build".

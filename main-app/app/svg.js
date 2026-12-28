@@ -1,4 +1,4 @@
-// The map as one SVG file with layers, for Illustrator. Only for people with the right "mapsvg".
+// The drawing of Fonadhoo as one SVG file with layers, for Illustrator. Only for people with the right "mapsvg".
 // The names of these layers are known to the upload (mapscan.js): it leaves them out, so a changed file can go back into the app.
 import { esc } from './share.js';
 import { onMap } from './businesses.js';
@@ -11,7 +11,7 @@ const text = (t, x, y, size, o = {}) => t ? `<text transform="translate(${n1(x)}
 export function svgRoutes({ on, need, q, tx, log, host, location, coastNow, colors }) {
   on('GET', 'map.svg', 'mapsvg', async ({ user, res }) => {
     const [m] = await q('SELECT id,background b,width::float w,height::float h FROM map_versions WHERE is_current'); need(m && Array.isArray(m.b.lines), 'This map has no drawing.', 404);
-    const S = await q('SELECT a.id,a.name_en en,a.name_dv dv,a.place_id g,a.mark st,s.points p FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=$1 ORDER BY a.id', [m.id]), places = await q('SELECT id,name_en en,name_dv dv,mark st FROM addresses WHERE is_place');
+    const S = await q('SELECT a.id,a.name_en en,a.name_dv dv,a.place_id g,a.mark st,s.points p FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=$1 AND a.drawing_id IS NULL ORDER BY a.id', [m.id]), places = await q('SELECT id,name_en en,name_dv dv,mark st FROM addresses WHERE is_place');
     const box = L => { const X = L.flatMap(s => s.p.map(p => p[0])), Y = L.flatMap(s => s.p.map(p => p[1])), a = Math.min(...X), b = Math.max(...X), c = Math.min(...Y), d = Math.max(...Y); return { w: b - a, x: (a + b) / 2, y: (c + d) / 2 }; }, parts = new Map(); for (const s of S) { const k = s.g ?? s.id; parts.set(k, [...parts.get(k) ?? [], s]); }
     const units = new Map([...S.filter(s => !s.g), ...places].filter(u => parts.has(u.id)).map(u => [u.id, { ...u, ...box(parts.get(u.id)) }])), unitOf = id => units.get(id) ?? units.get(S.find(s => s.id === id)?.g), T = new Map(); for (const t of m.b.texts ?? []) if (t.id && !T.has(t.id)) T.set(t.id, t);
     const K = await colors(), out = [], coast = await coastNow(m.id, S, m.b);
@@ -19,9 +19,9 @@ export function svgRoutes({ on, need, q, tx, log, host, location, coastNow, colo
     const marked = [...units.values()].filter(u => u.st); if (marked.length) out.push(layer('House marks', Object.entries(MARKS).map(([k, n]) => `<g data-name="${n}" fill="${K[k]}">${marked.filter(u => u.st === k).flatMap(u => parts.get(u.id)).map(s => `<path d="${path(s.p, true)}"/>`).join('')}</g>`).join('\n')));
     // The drawing itself: the same lines, colours and widths as in the file that was uploaded.
     out.push(layer('Map', m.b.lines.map(l => `<path d="${esc(l.d)}"${l.m ? ` transform="matrix(${l.m.join(' ')})"` : ''} fill="${l.f ?? 'none'}"${l.e ? ' fill-rule="evenodd"' : ''}${l.s ? ` stroke="${l.s}" stroke-width="${l.w}"` : ''}/>`).join('\n')));
-    out.push(layer('Road names', (await q('SELECT name_en en,name_dv dv,spots s FROM roads ORDER BY id')).flatMap(r => r.s.map(([x, y, a]) => text(r.en || r.dv, x, y, 5.6, { a, dy: 2, bold: true, fill: '#4a6377' }))).join('\n')));
+    out.push(layer('Road names', (await q('SELECT name_en en,name_dv dv,spots s FROM roads WHERE location_id=1 ORDER BY id')).flatMap(r => r.s.map(([x, y, a]) => text(r.en || r.dv, x, y, 5.6, { a, dy: 2, bold: true, fill: '#4a6377' }))).join('\n')));
     out.push(layer('Addresses', [...units.values()].filter(u => u.en || u.dv).map(u => { const t = parts.get(u.id).length === 1 ? T.get(u.id) : null, x = t?.x ?? u.x, y = t?.y ?? u.y, a = (t?.a ?? 0) * 180 / Math.PI, fit = s => Math.min(5.08, u.w * .82 / (s.length * .52)); return `<g id="${u.id}">${text(u.en, x, y, fit(u.en ?? ''), { a, dy: u.dv ? -.6 : 1.6 })}${text(u.dv, x, y, fit(u.dv ?? '') * 1.05, { a, dy: u.en ? 5.4 : 1.6 })}</g>`; }).join('\n')));
-    const biz = (await onMap(q, user)).map(b => { const u = unitOf(b.a); return { ...b, x: b.x ?? u?.x, y: b.y ?? u?.y }; }).filter(b => b.x != null);
+    const biz = (await onMap(q, user)).filter(b => unitOf(b.a)).map(b => { const u = unitOf(b.a); return { ...b, x: b.x ?? u?.x, y: b.y ?? u?.y }; }).filter(b => b.x != null);
     out.push(layer('Businesses', biz.map(b => `<g><circle cx="${n1(b.x)}" cy="${n1(b.y)}" r="3.4" fill="${COLOR[b.t]}" stroke="#ffffff" stroke-width="1"/>${text(b.en || b.dv, b.x + 5.4, b.y + 1.6, 4.4, { at: 'start', bold: true })}</g>`).join('\n')));
     // Layers of the modules, such as meters and cables. Each module checks the rights itself.
     for (const L of (await host.ask('svg', { user, q })).flat()) {

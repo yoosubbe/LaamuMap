@@ -1,5 +1,7 @@
 // The roads are the white space between the blocks. This finds the way along them, on the phone itself.
-import { M, ground } from './map.js';
+import { M, ground, boxOf } from './map.js';
+import { thin } from './measure.js';
+export { thin };
 const rest = () => new Promise(r => setTimeout(r));
 let Q = null, rev = null;
 const LAND = 90, SIDE = 18; // units of the drawing: how wide open water is, and how far from a wall people like to walk
@@ -8,16 +10,17 @@ function away(W, H, on) {
   const d = new Uint16Array(W * H); for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { if (on(i)) continue; let v = 60000; if (x) v = d[i - 1] + 3; if (y) { v = Math.min(v, d[i - W] + 3); if (x) v = Math.min(v, d[i - W - 1] + 4); if (x < W - 1) v = Math.min(v, d[i - W + 1] + 4); } d[i] = Math.min(v, 60000); }
   for (let y = H - 1, i = W * H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--, i--) { let v = d[i]; if (!v) continue; if (x < W - 1) v = Math.min(v, d[i + 1] + 3); if (y < H - 1) { v = Math.min(v, d[i + W] + 3); if (x < W - 1) v = Math.min(v, d[i + W + 1] + 4); if (x) v = Math.min(v, d[i + W - 1] + 4); } d[i] = v; } return d;
 }
-export async function roads(shut = []) {
-  const mark = JSON.stringify(shut.map(c => [c.x, c.y])); if (Q && rev === M.rev) { if (Q.mark !== mark) { Q.mark = mark; block(Q, shut); } return Q; } const e = M.edge, m = 110, wide = e.x1 - e.x0 + 2 * m, high = e.y1 - e.y0 + 2 * m, R = Math.min(.5, Math.sqrt(7e6 / (wide * high))), W = Math.ceil(wide * R), H = Math.ceil(high * R), x0 = e.x0 - m, y0 = e.y0 - m, N = W * H, at = M.rev; await rest();
+// Every drawing has its own roads: "w" is the drawing of the house, nothing for Fonadhoo.
+export async function roads(shut = [], w) {
+  const mark = JSON.stringify(shut.map(c => [c.x, c.y])); if (Q && rev === M.rev && Q.w === w) { if (Q.mark !== mark) { Q.mark = mark; block(Q, shut); } return Q; } const e = w ? boxOf(M.shapes.filter(s => s.w === w).flatMap(s => [[s.x0, s.y0], [s.x1, s.y1]])) : M.islands.find(i => i.id === 1)?.box ?? M.edge, m = 110, wide = e.x1 - e.x0 + 2 * m, high = e.y1 - e.y0 + 2 * m, R = Math.min(.5, Math.sqrt(7e6 / (wide * high))), W = Math.ceil(wide * R), H = Math.ceil(high * R), x0 = e.x0 - m, y0 = e.y0 - m, N = W * H, at = M.rev; await rest();
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d', { willReadFrequently: true }); c.setTransform(R, 0, 0, R, -x0 * R, -y0 * R); c.fillStyle = '#000'; ground(c); const px = c.getImageData(0, 0, W, H).data, wall = new Uint8Array(N); for (let i = 0; i < N; i++) wall[i] = px[i * 4 + 3] > 127 ? 1 : 0; cv.width = cv.height = 1; await rest();
   // Land is everything close to a plot from all sides. The sea and the beach outside do not count as road.
   const d = away(W, H, i => wall[i]), far = LAND * R * 3; await rest(); const out = away(W, H, i => { const x = i % W; return d[i] > far || !x || x === W - 1 || i < W || i >= N - W; }); await rest();
   const cost = new Uint8Array(N), side = SIDE * R; for (let i = 0; i < N; i++) if (!wall[i] && out[i] > far) { const q = Math.max(0, (side - d[i] / 3) / side); cost[i] = 8 + Math.round(24 * q * q); }
   // Closed yards have no road to them, so only the largest connected part stays.
   const part = new Uint16Array(N), st = new Int32Array(N); let n = 0, best = 0, size = 0; for (let i = 0; i < N; i++) if (cost[i] && !part[i] && n < 65000) { let k = 0, z = 1; st[k++] = i; part[i] = ++n; while (k) { const j = st[--k]; for (const o of [j - 1, j + 1, j - W, j + W]) if (cost[o] && !part[o]) { part[o] = n; st[k++] = o; z++; } } if (z > size) { size = z; best = n; } }
-  for (let i = 0; i < N; i++) if (part[i] !== best) cost[i] = 0; if (at !== M.rev) return roads(shut);
-  rev = at; Q = { W, H, R, x0, y0, cost, full: cost, wall: d, size, mark, shut: [], dist: new Int32Array(N), up: new Int32Array(N) }; Q.open = on => { Q.cost = on ? Q.full : Q.cut ?? Q.full; }; block(Q, shut); return Q;
+  for (let i = 0; i < N; i++) if (part[i] !== best) cost[i] = 0; if (at !== M.rev) return roads(shut, w);
+  rev = at; Q = { w, e, W, H, R, x0, y0, cost, full: cost, wall: d, size, mark, shut: [], dist: new Int32Array(N), up: new Int32Array(N) }; Q.open = on => { Q.cost = on ? Q.full : Q.cut ?? Q.full; }; block(Q, shut); return Q;
 }
 // A closed road is cut over its whole width at the sign.
 function block(q, L) {
@@ -28,6 +31,8 @@ function block(q, L) {
 const cell = (q, x, y) => [Math.min(q.W - 1, Math.max(0, Math.round((x - q.x0) * q.R))), Math.min(q.H - 1, Math.max(0, Math.round((y - q.y0) * q.R)))], spot = (q, i) => [(i % q.W) / q.R + q.x0, Math.floor(i / q.W) / q.R + q.y0];
 // The road cell closest to a point, also when the point lies inside a plot.
 export function roadNear(q, x, y) { const [a, b] = cell(q, x, y); let best = -1, bd = 1e18; for (let r = 0; r < 2500 && r * r <= bd; r++) for (let k = -r; k <= r; k++) for (const [u, v] of r ? [[k, -r], [k, r], [-r, k], [r, k]] : [[0, 0]]) { const X = a + u, Y = b + v; if (X < 0 || Y < 0 || X >= q.W || Y >= q.H) continue; const i = Y * q.W + X, z = u * u + v * v; if (q.cost[i] && z < bd) { bd = z; best = i; } } return best; }
+// Is a road known to directions within r of this spot?
+export function roadWithin(q, x, y, r) { const [a, b] = cell(q, x, y), n = Math.ceil(r * q.R); for (let v = -n; v <= n; v++) for (let u = -n; u <= n; u++) { const X = a + u, Y = b + v; if (u * u + v * v <= n * n && X >= 0 && Y >= 0 && X < q.W && Y < q.H && q.full[Y * q.W + X]) return true; } return false; }
 // The road beside a house: every side that has one, the middle of each side first.
 function sides(q, parts) {
   const L = []; let low = 1e9; for (const s of parts) { const [ax, ay] = cell(q, s.x0 - 80, s.y0 - 80), [bx, by] = cell(q, s.x1 + 80, s.y1 + 80), P = s.p; for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) { const i = y * q.W + x; if (!q.cost[i]) continue; const X = x / q.R + q.x0, Y = y / q.R + q.y0; let d = 1e9; for (let k = 0, j = P.length - 1; k < P.length; j = k++) { const [x1, y1] = P[j], u = P[k][0] - x1, v = P[k][1] - y1, t = Math.max(0, Math.min(1, ((X - x1) * u + (Y - y1) * v) / (u * u + v * v || 1))); d = Math.min(d, Math.hypot(X - x1 - u * t, Y - y1 - v * t)); } if (d < 80) { low = Math.min(low, d); L.push([i, d, s]); } } }
@@ -45,7 +50,6 @@ export function reach(q, u, parts) {
   return true;
 }
 // Points on a nearly straight piece are left out.
-function thin(P, e) { if (P.length < 3) return P; const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]]; while (st.length) { const [a, b] = st.pop(), [x, y] = P[a], u = P[b][0] - x, v = P[b][1] - y, l = Math.hypot(u, v) || 1; let m = 0, k = 0; for (let i = a + 1; i < b; i++) { const d = Math.abs((P[i][0] - x) * v - (P[i][1] - y) * u) / l; if (d > m) { m = d; k = i; } } if (m > e) { keep[k] = 1; st.push([a, k], [k, b]); } } return P.filter((_, i) => keep[i]); }
 const free = (q, a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * q.R * 1.5); for (let j = 1; j < n; j++) { const [x, y] = cell(q, a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n); if (!q.cost[y * q.W + x]) return false; } return true; };
 // Where a straight piece would cut across a plot, more points stay.
 function tidy(q, P, e) { const T = thin(P, e), o = [T[0]]; let from = 0; for (let i = 1; i < T.length; i++) { const to = P.indexOf(T[i], from + 1); if (to - from > 1 && e > .4 && !free(q, T[i - 1], T[i])) o.push(...tidy(q, P.slice(from, to + 1), e / 2).slice(1)); else o.push(T[i]); from = to; } return o; }

@@ -1,6 +1,7 @@
 import { okPlace } from './public/geo.js';
 import { lastNo, idOf } from './houses.js';
 import { landOf, tellMoved } from './businesses.js';
+import { worldMoved, seedGan } from './islands.js';
 // Categories, joined places and changes to many plots at once.
 export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
   const hex = v => { v = str(v, 9).toLowerCase(); if (/^[0-9a-f]{6}$/.test(v)) v = '#' + v; if (/^#[0-9a-f]{3}$/.test(v)) v = '#' + [...v.slice(1)].map(c => c + c).join(''); need(/^#[0-9a-f]{6}$/.test(v), 'Write the colour as a code, such as #CFE0FF.'); return v; };
@@ -29,11 +30,11 @@ export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
   on('POST', 'places', 'edit', ({ user, body }) => done(tx(async t => {
     host.whole(); const L = ids(body), en = str(body.en) || null, dv = str(body.dv) || null; need(en || dv, 'Give the place a name.'); need(L.length > 1, 'Choose at least two areas.');
     const A = await t('SELECT * FROM addresses WHERE id=ANY($1) FOR UPDATE', [L]); need(A.length === L.length && A.every(a => !a.is_place), 'One of these areas was not found. Try again.', 409);
-    need(A.every(a => !a.place_id), 'One of these areas already belongs to another place. Split that place first.', 409);
+    need(A.every(a => a.location_id === A[0].location_id), 'These areas are on different islands.'); need(A.every(a => !a.place_id), 'One of these areas already belongs to another place. Split that place first.', 409);
     const busy = await t(`SELECT a.id FROM addresses a WHERE a.id=ANY($1) AND (EXISTS(SELECT 1 FROM address_details WHERE address_id=a.id) OR EXISTS(SELECT 1 FROM shops WHERE address_id=a.id) OR ${host.holds('a')})`, [L]);
     const id = idOf(await lastNo(t) + 1);
     const cat = Number(body.category) || null; if (cat) need((await t('SELECT 1 FROM categories WHERE id=$1', [cat])).length, 'Not found.', 404);
-    await t('INSERT INTO addresses(id,name_en,name_dv,category_id,is_place,unverified,is_address,mark) VALUES($1,$2,$3,$4,true,false,true,$5)', [id, en, dv, cat, A.sort((a, b) => L.indexOf(a.id) - L.indexOf(b.id)).find(a => a.mark)?.mark ?? null]);
+    await t('INSERT INTO addresses(id,name_en,name_dv,category_id,is_place,unverified,is_address,mark,location_id,drawing_id) VALUES($1,$2,$3,$4,true,false,true,$5,$6,$7)', [id, en, dv, cat, A.sort((a, b) => L.indexOf(a.id) - L.indexOf(b.id)).find(a => a.mark)?.mark ?? null, A[0].location_id, A[0].drawing_id]);
     await t('UPDATE addresses SET place_id=$2 WHERE id=ANY($1)', [L, id]);
     // Details, and what the modules hold, of a single filled-in area move to the new place. With two or more, someone has to decide first.
     need(busy.length < 2, 'More than one of these areas already has details or meters. Empty all but one first.', 409);
@@ -57,7 +58,7 @@ export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
   on('PUT', 'place', 'map', ({ user, body }) => done(tx(async t => {
     if (body.back) { const [b] = await t("SELECT value FROM settings WHERE key='place_before'"); need(okPlace(b?.value), 'There is no earlier position.'); body.place = b.value; body.how = 'back'; }
     const p = body.place; need(p === null || okPlace(p), 'This position is not complete. Move the map again.');
-    const v = p && { a: p.a, b: p.b, tx: p.tx, ty: p.ty }; await t("UPDATE settings SET value=(SELECT value FROM settings WHERE key='place') WHERE key='place_before'"); await t("UPDATE settings SET value=$1 WHERE key='place'", [JSON.stringify(v)]); await log(t, user, !v ? 'Map location removed' : body.how === 'gps' ? 'Map location set with GPS' : body.how === 'back' ? 'Earlier map location put back' : 'Map matched with Google Maps', null); return {};
-  })));
+    const v = p && { a: p.a, b: p.b, tx: p.tx, ty: p.ty }; await t("UPDATE settings SET value=(SELECT value FROM settings WHERE key='place') WHERE key='place_before'"); await t("UPDATE settings SET value=$1 WHERE key='place'", [JSON.stringify(v)]); await worldMoved(t, (...a) => host.tell(...a), user); await log(t, user, !v ? 'Map location removed' : body.how === 'gps' ? 'Map location set with GPS' : body.how === 'back' ? 'Earlier map location put back' : 'Map matched with Google Maps', null); return {};
+  })).then(async r => { if (await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d) })) changed(); return r; }));
   on('PUT', 'unit', 'map', ({ user, body }) => done(tx(async t => { const u = body.unit === null ? null : Number(body.unit); need(u === null || u > .001 && u < 1000, 'Write the distance in metres.'); await t("UPDATE settings SET value=$1 WHERE key='unit'", [JSON.stringify(u)]); await log(t, user, 'Map scale changed', null); return {}; })));
 }

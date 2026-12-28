@@ -3,7 +3,7 @@
 // and then goes back by the same distance. The ends of the roads are closed by that, and the lines themselves stay as they are.
 import { Resvg } from '@resvg/resvg-js';
 // Water with land around it: the harbour of Fonadhoo. The place is in the numbers of the drawing.
-const WATER = [[5330, 4950]], NEAR = 30;
+const HARBOUR = [[5330, 4950]];
 const path = P => 'M' + P.map(p => p.join(' ')).join('L') + 'Z';
 
 // All pixels that can be reached from a start without crossing a wall.
@@ -29,12 +29,13 @@ function thin(P, eps) {
 const areaOf = P => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
 
 // shapes: [[x, y], ...] of every plot. lines: the lines of the drawing. Gives the land as the text of an SVG path, or null.
-export function coastOf(shapes, lines) {
+// near: how far apart two things can be and still be the same land. water: harbours, only for the drawing of Fonadhoo.
+export function coastOf(shapes, lines, NEAR = 30, WATER = HARBOUR) {
   if (shapes.length < 20 || !Array.isArray(lines)) return null; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const see = (x, y) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }; for (const S of shapes) for (const [x, y] of S) see(x, y);
-  const m = 700; x0 -= m; y0 -= m; x1 += m; y1 += m; const k = Math.min(.5, 6000 / (x1 - x0), 4000 / (y1 - y0)), W = Math.ceil((x1 - x0) * k), H = Math.ceil((y1 - y0) * k), r = NEAR;
+  const m = 24 * NEAR - 20; x0 -= m; y0 -= m; x1 += m; y1 += m; const k = Math.min(.5, 6000 / (x1 - x0), 4000 / (y1 - y0)), W = Math.ceil((x1 - x0) * k), H = Math.ceil((y1 - y0) * k), r = NEAR;
   const draw = body => { const B = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${x0} ${y0} ${W / k} ${H / k}">${body}</svg>`, { font: { loadSystemFonts: false }, logLevel: 'off' }).render().pixels, O = new Uint8Array(W * H); for (let i = 0; i < O.length; i++) O[i] = B[i * 4 + 3] > 127 ? 1 : 0; return O; };
   const plots = `<path d="${shapes.map(path).join('')}"/>`, line = (l, w) => `<path d="${l.d}"${l.m ? ` transform="matrix(${l.m.join(' ')})"` : ''} fill="${l.f && !/^#f{6}/i.test(l.f) ? '#000' : 'none'}" stroke="#000" stroke-width="${w}"/>`, all = w => `<g stroke="#000" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round">${plots}${lines.map(l => line(l, w)).join('')}</g>`;
-  const wall = draw(all(8)), edge = []; for (let x = 0; x < W; x++) edge.push(x, (H - 1) * W + x); for (let y = 0; y < H; y++) edge.push(y * W, y * W + W - 1);
+  const wall = draw(all(NEAR * 8 / 30)), edge = []; for (let x = 0; x < W; x++) edge.push(x, (H - 1) * W + x); for (let y = 0; y < H; y++) edge.push(y * W, y * W + W - 1);
   const out = flood(W, H, draw(all(2 * r)), edge), back = trace(W, H, out).map(P => path(thin(P, .7).map(p => [p[0] / k + x0, p[1] / k + y0]))).join('');
   const sea = draw(`<path d="${back}" fill-rule="evenodd" stroke="#000" stroke-width="${2 * r}" stroke-linejoin="round"/>`); let land = new Uint8Array(W * H); for (let i = 0; i < land.length; i++) land[i] = sea[i] ? 0 : 1;
   // Thin leftovers, such as a line that goes into the sea, are not land.

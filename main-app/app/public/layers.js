@@ -1,6 +1,6 @@
 // What lies behind and on the drawing: Google Maps behind it, lines of modules on it.
-import { $, h, put, icon, toast, store, form, input, btn, ask, clean, safe, closePage, mayLeave, num, api } from './ui.js';
-import { M, setLayer, view, pad, kick, redraw, toScreen, toMap, stop, zoomBy, endLead, turnTo } from './map.js';
+import { $, h, put, icon, toast, store, form, input, btn, ask, clean, safe, closePage, mayLeave, num, api, page } from './ui.js';
+import { M, setLayer, view, pad, kick, redraw, toScreen, toMap, stop, zoomBy, endLead, straight, openShown } from './map.js';
 import { okPlace, toWorld, fromWorld, toLl, llToWorld, metresPerUnit, lengthOf, fit } from './geo.js';
 import { app, call } from './mods.js';
 // busy: someone draws, measures or matches on the map. { id, tap(point), cancel() }
@@ -47,7 +47,16 @@ function sync() {
   if (r !== lastRect) { lastRect = r; Object.assign(frame.style, { left: l + 'px', width: w + 'px', height: hh + 'px' }); }
   if (!live) return; const c = toLl(M.place, ...toMap(l + w / 2, hh / 2)), z = Math.log2(view.k / Math.hypot(M.place.a, M.place.b)); try { frame.contentWindow.fmMove(c.lat, c.lng, z); } catch {}
 }
-M.painted = () => { sync(); app.painted?.(); }; export const resetLayers = () => { drop(); G.busy = null; M.nets = []; M.line = null; M.free = false; M.paintOver = M.grab = M.pinch = M.wheel = null; M.layer = 'my'; closeMenu(); $('mbar')?.remove(); setLayer('my', null); endLead(); turnTo(0); };
+// Who made the open map. The name is on the map as long as the open map is, and leads to its licence.
+function credit() {
+  const on = openShown(), e = $('osm'); if (!on === !e) return; if (!on) return e.remove();
+  $('low').append(h('', { id: 'osm' }, h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap'), h('button', { type: 'button', 'aria-label': 'Who made this map', onclick: safe(async () => { if (await mayLeave()) { clean(); await creditsPage(); } }) }, 'and others')));
+}
+const ext = (u, t) => h('a', { href: u, target: '_blank', rel: 'noopener' }, t);
+export const creditsPage = back => page('Who made this map', { back, sub: 'Open data under the drawings' }, h('.note', { id: 'credits' }, h('span', {}, 'The plots and names of the drawings are from LaamuMaps.')),
+  h('.note', {}, h('span', {}, 'Coast, roads, houses, harbours and airport around the drawings: © ', ext('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ', ', ext('https://overturemaps.org', 'Overture Maps Foundation'), ', Microsoft and ', ext('https://sites.research.google/open-buildings/', 'Google Open Buildings'), '. This part is open for everyone under the ', ext('https://opendatacommons.org/licenses/odbl/1-0/', 'Open Database License'), '. It was made simpler for this map.')),
+  h('.note', {}, h('span', {}, 'Beaches, reef and trees: contains modified Copernicus Sentinel data 2025-2026. They are rough, up to about 10 m.')));
+M.painted = () => { sync(); credit(); app.painted?.(); }; export const resetLayers = () => { drop(); G.busy = null; M.nets = []; M.line = null; M.free = false; M.paintOver = M.grab = M.pinch = M.wheel = null; M.layer = 'my'; closeMenu(); $('mbar')?.remove(); setLayer('my', null); endLead(); straight(); };
 
 /* ---------- matching with Google Maps ---------- */
 let X = null; const mulc = ([a, b], [c, d]) => [a * c - b * d, a * d + b * c];

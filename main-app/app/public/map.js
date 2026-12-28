@@ -1,7 +1,9 @@
 // The map: the drawing's own lines, smooth movement, and finding what was tapped.
 import { $, drawing } from './ui.js';
 import { within, onEdge } from './cut.js';
-export const M = { shapes: [], byId: new Map(), places: new Map(), loose: new Map(), biz: new Map(), roads: [], units: [], cats: [], sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, guest: () => false, dots: false, preview: false, layer: 'my', place: null, maxZoom: 20, nets: [], line: null, z: 1 };
+import { metresPerUnit, fromLl } from './geo.js';
+import { alongDrives } from './measure.js';
+export const M = { shapes: [], driven: [], words: [], byId: new Map(), places: new Map(), loose: new Map(), biz: new Map(), roads: [], units: [], cats: [], sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, guest: () => false, dots: false, preview: false, layer: 'my', place: null, islands: [], maxZoom: 20, nets: [], line: null, z: 1 };
 const cv = $('map'), g = cv.getContext('2d'), off = document.createElement('canvas'), o = off.getContext('2d');
 let W = 0, H = 0, D = 1, lines = [], texts = new Map(), loose = [], plain = false, lim = { x0: 0, x1: 1e4, y0: 0, y1: 9e3 };
 export const view = { x: 5000, y: 5400, k: .3 };
@@ -9,21 +11,26 @@ export const view = { x: 5000, y: 5400, k: .3 };
 let C = 1, S = 0, rot = 0, spin = null, lead = null; const turn = (x, y) => [C * x - S * y, S * x + C * y], unturn = (x, y) => [C * x + S * y, C * y - S * x], over = () => M.layer !== 'my' && !!M.place;
 export const toScreen = (x, y) => { const [a, b] = turn((x - view.x) * view.k, (y - view.y) * view.k); return [a + W / 2, b + H / 2]; }, toMap = (x, y) => { const [a, b] = unturn((x - W / 2) / view.k, (y - H / 2) / view.k); return [view.x + a, view.y + b]; };
 const shift = (dx, dy) => { const [a, b] = unturn(dx / view.k, dy / view.k); view.x -= a; view.y -= b; };
-// On the own map the drawing can be turned freely.
+// On the own map the drawing can be turned freely. "lay" is how it rests: Fonadhoo as it was drawn, the other islands with north on top.
+let lay = 0; export const rest = () => lay, straight = () => turnTo(lay); const north = () => M.place ? Math.atan2(M.place.b, M.place.a) : 0, layOf = id => id === 1 || M.islands.length < 2 ? 0 : north();
+const turnedTo = (a, f) => { const c = [C, S]; if (!over()) [C, S] = [Math.cos(a), Math.sin(a)]; const r = f(); [C, S] = c; return r; };
 const aim = () => { const p = over() ? M.place : null, l = p ? Math.hypot(p.a, p.b) : 1; [C, S] = p ? [p.a / l, p.b / l] : rot ? [Math.cos(rot), Math.sin(rot)] : [1, 0]; };
 M.ang = () => Math.atan2(S, C);
 export const near = a => { a %= 2 * Math.PI; return a > Math.PI ? a - 2 * Math.PI : a <= -Math.PI ? a + 2 * Math.PI : a; }, angle = () => Math.atan2(S, C), canTurn = () => M.turn !== false && !over();
-export const turnTo = a => { if (over()) { rot = 0; return; } spin = { to: near(a) }; kick(); };
+export const turnTo = a => { if (over()) { rot = lay; return; } spin = { to: near(a) }; kick(); };
 const turnAt = (d, x, y) => { const p = toMap(x, y); rot = near(rot + d); aim(); const q = toMap(x, y); view.x += p[0] - q[0]; view.y += p[1] - q[1]; };
 // The map comes along with the blue dot. to is the turn it should have, k the zoom.
 const led = () => lead && !M.still?.();
 export const leading = () => !!lead, startLead = o => { stop(); spin = null; lead = { to: null, k: view.k, ...o }; kick(); }, setLead = o => { if (lead) { Object.assign(lead, o); kick(); } }, endLead = () => { if (lead) { lead = null; M.unled?.(); kick(); } };
 export function setLayer(kind, place = M.place, keep) {
-  M.layer = kind; M.place = place; if (over()) { rot = 0; spin = null; } aim(); cv.classList.toggle('over', over()); if (!keep) view.k = clampK(view.k); redraw();
+  M.layer = kind; M.place = place; if (over()) { rot = lay; spin = null; } aim(); cv.classList.toggle('over', over()); if (!keep) view.k = clampK(view.k); redraw();
 }
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 export const areaOf = P => Math.abs(P.reduce((s, p, i) => { const n = P[(i + 1) % P.length]; return s + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
 const box = (s, P) => { s.x0 = s.y0 = 1e9; s.x1 = s.y1 = -1e9; for (const [x, y] of P) { if (x < s.x0) s.x0 = x; if (x > s.x1) s.x1 = x; if (y < s.y0) s.y0 = y; if (y > s.y1) s.y1 = y; } s.cx = (s.x0 + s.x1) / 2; s.cy = (s.y0 + s.y1) / 2; return s; };
+const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * t + parseInt(b.slice(i, i + 2), 16) * (1 - t)).toString(16).padStart(2, '0')).join('');
+// How wide a plot is along its own text, and the middle of a coast.
+const span = (P, a) => { const c = Math.cos(a), s = Math.sin(a), L = P.map(([x, y]) => x * c + y * s); return Math.max(...L) - Math.min(...L); }, middle = P => { let a = 0, x = 0, y = 0; P.forEach((p, i) => { const n = P[(i + 1) % P.length], c = p[0] * n[1] - n[0] * p[1]; a += c; x += (p[0] + n[0]) * c; y += (p[1] + n[1]) * c; }); return [x / 3 / a, y / 3 / a]; };
 export const nodv = s => s.replace(/[\u07a6-\u07b0]/g, ''), norm = s => (s ?? '').normalize('NFC').toLowerCase().replace(/[\s'’"().,_/-]+/g, '');
 export const title = u => u.en || u.dv || !(u.hush && M.guest()) && u.as || (u.n ? `Plot ${u.n}` : 'No name yet');
 // A tapped area stands for the joined place it belongs to.
@@ -37,33 +44,72 @@ const edges = L => { const e = box({}, L.flatMap(l => { if (l.m || !l.s) return 
 export const LAND = {};
 // What a house can be marked as.
 export const MARK = { live: 'Lived in', build: 'Under construction', empty: 'Empty plot' };
-let coast = null; const tinted = () => !!coast && !over(), isGreen = f => { const m = /^#(..)(..)(..)$/.exec(f ?? ''); if (!m) return false; const [r, g, b] = m.slice(1).map(x => parseInt(x, 16)); return g > r * 1.15 && g > b * 1.15; };
+let coast = null, reef = null, grounds = [], own9 = null; const tinted = () => !!coast && !over(), isGreen = f => { const m = /^#(..)(..)(..)$/.exec(f ?? ''); if (!m) return false; const [r, g, b] = m.slice(1).map(x => parseInt(x, 16)); return g > r * 1.15 && g > b * 1.15; };
+// The open map of the four islands (openmap.js): beach, reef, trees, roads, houses and airport. It lies under the drawings, so a drawing always wins.
+// Where a drawing is, the roads and houses of the open map are covered: every plot has a white edge as wide as half a road.
+let OM = null, laidOM = null, others9 = null, halfRoad = 0, keyOM = '', lateOM = false;
+async function openMap() { if (lateOM) return; lateOM = true; try { OM = (await import('./openmap.js')).OPEN; layOpen(); redraw(); M.opened?.(); } catch { lateOM = false; } }
+function layOpen() {
+  if (!OM || !M.place) { laidOM = null; return; } own9 ??= document.createElement('canvas').getContext('2d'); others9 = new Path2D(); const P = M.shapes.filter(s => s.w); for (const s of P) others9.addPath(s.path); halfRoad = 9 / metresPerUnit(M.place);
+  const key = JSON.stringify(M.place); if (keyOM !== key || !laidOM) {
+    const [a0, b0] = OM.from, at = (u, v) => fromLl(M.place, a0 + v / 1e6, b0 + u / 1e6), u9 = metresPerUnit(M.place), turned = Math.atan2(M.place.b, M.place.a), o = {}; keyOM = key;
+    const ring = (q, s, end) => { let x = 0, y = 0; for (let i = 0; i < s.length; i += 2) { x += s[i]; y += s[i + 1]; const p = at(x, y); if (end) { if (p[0] < end.x0) end.x0 = p[0]; if (p[0] > end.x1) end.x1 = p[0]; if (p[1] < end.y0) end.y0 = p[1]; if (p[1] > end.y1) end.y1 = p[1]; } i ? q.lineTo(...p) : q.moveTo(...p); } if (end) q.closePath(); };
+    for (const k in OM.areas) { o[k] = new Path2D(); const L = o[k + 's'] = []; for (const p of OM.areas[k]) { const path = new Path2D(), b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }; for (const s of p) ring(path, s, b); o[k].addPath(path); L.push({ ...b, path }); } }
+    o.lines = OM.lines.map(l => { const path = new Path2D(); ring(path, l.p); return { path, w: l.w / u9 }; }); o.ways = OM.ways.map(w => { const p = []; let x = 0, y = 0; for (let i = 0; i < w.p.length; i += 2) p.push(at(x += w.p[i], y += w.p[i + 1])); return { p, w: w.w }; }); o.titles = OM.roads.map(([t, u, v, a]) => [t, ...at(u, v), a * Math.PI / 180 - turned]); o.spots = OM.spots.map(([t, u, v]) => [t, ...at(u, v)]); laidOM = o;
+  }
+  // The causeways between the islands. Where someone drove, the drives say how they run.
+  const u = metresPerUnit(M.place); laidOM.strips = laidOM.ways.map(w => { const r = alongDrives(w.p, M.driven.filter(d => !d.h), u), path = new Path2D(); r.p.forEach((q, i) => i ? path.lineTo(...q) : path.moveTo(...q)); return { path, w: Math.max(r.w ?? 0, w.w / u) }; });
+  // A road name only where no drawing is: a drawing has its own names.
+  laidOM.names = laidOM.titles.filter(([, x, y]) => !(coast && own9.isPointInPath(coast, x, y, 'evenodd')) && !P.some(s => x > s.x0 - 40 && x < s.x1 + 40 && y > s.y0 - 40 && y < s.y1 + 40));
+}
+export const openShown = () => !!laidOM && tinted();
+// Close by, only the pieces on the screen are drawn. That is what keeps the map quick.
+function openLand(c, vis) {
+  const t = c.getTransform(), k = Math.hypot(t.a, t.b), O = laidOM, near9 = vis && k > .3, each = (q, f) => { if (near9) { for (const p of O[q + 's']) if (vis(p)) f(p.path); } else f(O[q]); }, f = (q, col) => { c.fillStyle = col; each(q, p => c.fill(p, 'evenodd')); }; const strip = (col, by) => { c.lineCap = 'butt'; c.strokeStyle = col; for (const w of O.strips) { c.lineWidth = w.w + by; c.stroke(w.path); } }; c.lineJoin = 'round'; f('deep', LAND.deep); f('reef', LAND.reef); f('sand', LAND.sand); strip(LAND.sand, 14 / metresPerUnit(M.place)); strip(LAND.line, 1.6 / k); f('base', LAND.road); f('plot', LAND.plot); f('wild', LAND.wild); f('green', LAND.green); f('pitch', mix(LAND.green, LAND.plot, .6));
+  c.strokeStyle = LAND.line; c.lineWidth = .8 / k; if (k > .12) { c.globalAlpha = Math.min(.75, k * 1.6); each('plot', p => c.stroke(p)); c.globalAlpha = 1; } c.lineCap = 'butt'; for (const [col, by] of [[LAND.line, 1.6 / k], ['#e3e7ea', 0]]) { c.strokeStyle = col; for (const l of O.lines) { c.lineWidth = l.w + by; c.stroke(l.path); } }
+  f('pier', LAND.road); c.strokeStyle = LAND.line; c.lineWidth = .8 / k; c.stroke(O.pier); f('road', LAND.road); strip(LAND.road, 0); if (k > .09) { f('house', mix(LAND.line, LAND.plot, .15)); if (k > .5) { c.globalAlpha = .5; each('house', p => c.stroke(p)); c.globalAlpha = 1; } }
+}
+// Names of the open map: roads close by, harbours and the airport from farther away.
+function halo(c, d, t, X, Y, f, a = 0) { c.save(); c.setTransform(d, 0, 0, d, X * d, Y * d); if (a) { a += Math.atan2(S, C); if (Math.cos(a) < -.02) a += Math.PI; c.rotate(a); } c.font = `650 ${f * M.z}px Figtree,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = f * .28; c.strokeStyle = '#ffffffe0'; c.strokeText(t, 0, 0); c.fillStyle = '#33475a'; c.fillText(t, 0, 0); c.restore(); }
+function openNames(c, d, P, k, vis) {
+  const on = (x, y) => vis({ x0: x - 40, x1: x + 40, y0: y - 40, y1: y + 40 }); if (k > .45) for (const [t, x, y, a] of laidOM.names) if (on(x, y)) halo(c, d, t, ...P(x, y), Math.min(14, 8 + 4 * k), a); if (k > .1 && k < 1.4) for (const [t, x, y] of laidOM.spots) if (on(x, y)) halo(c, d, t, ...P(x, y), 13);
+}
 // Sea, sand, land and plots, under everything else. The canvas counts in the numbers of the drawing here.
 function shore(c, vis) {
-  c.lineJoin = 'round'; for (const [col, w] of [[LAND.deep, 520], [LAND.reef, 220], [LAND.sand, 32]]) { c.strokeStyle = col; c.lineWidth = w; c.stroke(coast); } c.fillStyle = LAND.road; c.fill(coast, 'evenodd');
+  if (laidOM) openLand(c, vis); else { c.lineJoin = 'round'; for (const [col, w] of [[LAND.deep, 520], [LAND.reef, 220]]) { c.strokeStyle = col; if (reef) { c.lineWidth = w === 520 ? 380 : 40; c.stroke(reef); if (w === 220) { c.fillStyle = col; c.fill(reef); } } c.lineWidth = w; c.stroke(coast); } }
+  // The real coast. The land outside a drawing is green, with sand along the water.
+  for (const i of M.islands) if (i.path && !(laidOM && i.id <= 4)) { c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(i.path); c.fillStyle = LAND.wild; c.fill(i.path); }
+  c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(coast); c.fillStyle = LAND.road; c.fill(coast, 'evenodd'); if (laidOM) { c.fillStyle = c.strokeStyle = LAND.road; c.lineWidth = halfRoad * 2; if (vis) { for (const s of M.shapes) if (s.w && vis(s)) c.stroke(s.path); } else c.stroke(others9); } else for (const p of grounds) c.fill(p, 'evenodd'); drivenRoads(c);
   c.fillStyle = LAND.plot; for (const s of M.shapes) if (!vis || vis(s)) c.fill(s.path);
 }
+// Roads drawn by driving. A road that a drawing shows already is not drawn a second time.
+function drivenRoads(c) { const t = c.getTransform(), k = Math.hypot(t.a, t.b), L = M.driven.filter(d => !d.h); if (!L.length) return; c.lineJoin = c.lineCap = 'round'; for (const [col, by] of [[LAND.line, 1.6], [LAND.road, 0]]) { c.strokeStyle = col; for (const d of L) { c.lineWidth = Math.max(d.u, 2.4 / k) + by / k; c.stroke(d.path); } } }
+// Is a spot on land that a drawing shows, also away from its plots?
+export const onLand = (x, y) => { own9 ??= document.createElement('canvas').getContext('2d'); return !!coast && own9.isPointInPath(coast, x, y, 'evenodd') || grounds.some(p => own9.isPointInPath(p, x, y, 'evenodd')); };
 // What a business is: its name, icon and colour.
 export const KIND = { shop: ['Shop', 'shop', '#bfe0f0'], cafe: ['Café', 'cup', '#ffd59b'], restaurant: ['Restaurant', 'food', '#ffc9a3'], other: ['Other', 'star', '#dbe4ea'] };
 // The point inside an area that is farthest from its edges.
 const heart = s => { let b = [s.cx, s.cy, -1]; for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const x = s.x0 + (s.x1 - s.x0) * i / 16, y = s.y0 + (s.y1 - s.y0) * j / 16; if (!within(s.p, x, y)) continue; const d = onEdge(s.p, x, y).d - Math.hypot(x - s.cx, y - s.cy) * .16; if (d > b[2]) b = [x, y, d]; } return b; };
 export function setMap(m, preview) {
-  const b = m.background; plain = Array.isArray(b); M.preview = !!preview; if (m.colors) Object.assign(LAND, m.colors); coast = !preview && m.coast ? new Path2D(m.coast) : null;
-  lines = plain ? b.map(l => ({ f: l.fill, path: new Path2D('M' + l.points.map(p => p.join(' ')).join('L') + 'Z') })) : b.lines.map(l => { let path = new Path2D(l.d); if (l.m) { const q = new Path2D(); q.addPath(path, new DOMMatrix(l.m)); path = q; } return { ...l, path }; });
-  texts = new Map(); loose = []; for (const t of plain ? [] : b.texts) if (t.id) texts.set(t.id, [...texts.get(t.id) ?? [], t]); else loose.push(t);
-  M.shapes = m.shapes.map(s => { box(s, s.p); s.path = new Path2D('M' + s.p.map(p => p.join(' ')).join('L') + 'Z'); s.area = areaOf(s.p); return s; }).sort((a, b) => b.area - a.area);
-  M.byId = new Map(M.shapes.map(s => [s.id, s])); M.places = new Map((m.places ?? []).map(p => [p.id, { ...p, h: true, place: true, parts: [] }]));
-  for (const s of M.shapes) M.places.get(s.g)?.parts.push(s); for (const p of M.places.values()) if (p.parts.length) box(p, p.parts.flatMap(s => s.p)); else M.places.delete(p.id);
+  const b = m.background; plain = Array.isArray(b); M.preview = !!preview; if (m.colors) { Object.assign(LAND, m.colors); LAND.wild = mix(LAND.green, LAND.plot, .38); } if (!preview && 'place' in m) M.place = m.place; if (!preview) M.speed = m.speed || null;
+  const line = P => new Path2D('M' + P.map(p => p.join(' ')).join('L') + 'Z'), laid = l => { const q = new Path2D(); q.addPath(new Path2D(l.d), new DOMMatrix(l.m)); return q; }; M.islands = preview ? [] : (m.islands ?? []).map(i => ({ ...i, path: i.c && line(i.c) })); reef = !preview && m.reef ? line(m.reef) : null; grounds = preview ? [] : (m.ground ?? []).map(laid); coast = !preview && m.coast ? new Path2D(m.coast) : null; M.driven = preview || !m.place ? [] : (m.driven ?? []).map(d => ({ ...d, u: d.w / metresPerUnit(m.place), path: bend(d.p) }));
+  lines = plain ? b.map(l => ({ f: l.fill, path: new Path2D('M' + l.points.map(p => p.join(' ')).join('L') + 'Z') })) : b.lines.map(l => { return { ...l, path: l.m ? laid(l) : new Path2D(l.d) }; });
+  texts = new Map(); loose = []; for (const t of plain ? [] : b.texts) if (t.id) texts.set(t.id, [...texts.get(t.id) ?? [], t]); else loose.push(t); M.words = loose;
+  M.shapes = m.shapes.map(s => { box(s, s.p); s.path = new Path2D('M' + s.p.map(p => p.join(' ')).join('L') + 'Z'); s.area = areaOf(s.p); s.i ??= 1; if (s.i > 1) { s.a0 = -north(); s.wd = span(s.p, s.a0); for (const t of texts.get(s.id) ?? []) t.w = span(s.p, t.a) * .9; } return s; }).sort((a, b) => b.area - a.area);
+  M.byId = new Map(M.shapes.map(s => [s.id, s])); M.places = new Map((m.places ?? []).map(p => [p.id, { ...p, i: p.i ?? 1, h: true, place: true, parts: [] }]));
+  for (const s of M.shapes) M.places.get(s.g)?.parts.push(s); for (const p of M.places.values()) if (p.parts.length) box(p, p.parts.flatMap(s => s.p)); else M.places.delete(p.id); for (const p of M.places.values()) p.w = p.parts[0].w;
   M.units = [...M.places.values(), ...M.shapes.filter(s => !M.places.has(s.g))]; for (const u of M.units) { u.kE = norm(u.en); u.kD = norm(u.dv); u.kN = nodv(u.kD); }
-  if (!preview) M.loose = new Map((m.loose ?? []).map(u => [u.id, { ...u, h: true, loose: true, parts: [] }]));
+  if (!preview) M.loose = new Map((m.loose ?? []).map(u => [u.id, { ...u, i: u.i ?? 1, h: true, loose: true, parts: [] }]));
   M.cats = m.categories ?? M.cats; for (const u of M.units) u.kO = (u.o ?? []).map(norm);
   // Businesses stand in a house, but they are found, tapped and shared like a house. A divided block has its lines, so its names go to the middle of each part.
-  M.roads = (m.roads ?? []).map(r => ({ ...r, kE: norm(r.en), kD: norm(r.dv), kN: nodv(norm(r.dv)) })); if (!preview) M.biz = new Map(); for (const b of m.biz ?? []) {
-    const u = M.places.get(b.a) ?? M.byId.get(b.a); if (!u) continue; const e = { id: 'b' + b.id, biz: b, house: u, en: b.en, dv: b.dv, h: true, parts: partsOf(u), kE: norm(b.en), kD: norm(b.dv), kN: nodv(norm(b.dv)), kO: (b.o ?? []).map(norm) }; Object.assign(e, b.x == null ? { x0: u.x0, x1: u.x1, y0: u.y0, y1: u.y1, cx: u.cx, cy: u.cy } : { x0: b.x, x1: b.x, y0: b.y, y1: b.y, cx: b.x, cy: b.y });
+  M.roads = (m.roads ?? []).map(r => ({ ...r, i: r.i ?? 1, kE: norm(r.en), kD: norm(r.dv), kN: nodv(norm(r.dv)) })); if (!preview) M.biz = new Map(); for (const b of m.biz ?? []) {
+    const u = M.places.get(b.a) ?? M.byId.get(b.a); if (!u) continue; const e = { id: 'b' + b.id, biz: b, house: u, i: u.i, w: u.w, en: b.en, dv: b.dv, h: true, parts: partsOf(u), kE: norm(b.en), kD: norm(b.dv), kN: nodv(norm(b.dv)), kO: (b.o ?? []).map(norm) }; Object.assign(e, b.x == null ? { x0: u.x0, x1: u.x1, y0: u.y0, y1: u.y1, cx: u.cx, cy: u.cy } : { x0: b.x, x1: b.x, y0: b.y, y1: b.y, cx: b.x, cy: b.y });
     M.biz.set(e.id, e); (u.b ??= []).push({ ...b, i: KIND[b.t][1] }); if (b.w) { u.whole = b.t; if (b.p) u.hush = true; if (!u.en && !u.dv) u.as ??= b.en || b.dv; }
   }
   for (const l of lines) if (l.cut) { const [a, b, c, d] = l.d.match(/-?[\d.]+/g).map(Number); for (const s of M.shapes) if (onEdge(s.p, (a + c) / 2, (b + d) / 2).d < 1) s.cut = heart(s); }
-  const first = lim.first !== false; lim = { ...box({}, [...M.shapes.flatMap(s => [[s.x0, s.y0], [s.x1, s.y1]]), ...edges(plain ? [] : b.lines)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) start(); if (!preview && 'place' in m) setLayer(M.layer, m.place); redraw();
+  // How far every island reaches, and all of them together.
+  const first = lim.first !== false, ends = L => L.flatMap(s => [[s.x0, s.y0], [s.x1, s.y1]]), own = edges(plain ? [] : b.lines); for (const i of M.islands) { const L = M.shapes.filter(s => s.i === i.id), P = [...ends(L), ...i.id === 1 ? own : [], ...i.c && !L.length ? i.c : []]; i.n = L.length; i.box = P.length ? box({}, P) : null; }
+  lim = { ...box({}, [...ends(M.shapes), ...own, ...M.islands.flatMap(i => i.c ?? []), ...(M.driven ?? []).flatMap(d => d.p)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) start(); if (!preview && 'place' in m) setLayer(M.layer, m.place); if (!preview && M.place && coast) { layOpen(); openMap(); } redraw();
 }
 // Everything that is not a road, for finding the way.
 export const ground = c => { for (const l of lines) if (l.f && !/^#(f{3}|f{6})$/i.test(l.f)) c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); for (const s of M.shapes) c.fill(s.path); };
@@ -88,7 +134,7 @@ function names(c, d, P, k, V, col, only) {
     const t = u.en || u.dv || !(u.hush && M.guest()) && u.as; if (!t) continue; const up = u.b ? stepAside(u) : 0;
     if (u.place) { say(c, d, t, ...P(u.cx, u.cy + up), -Math.atan2(S, C), placeSize(u) * k, (u.x1 - u.x0) * .8 * k, col, true); continue; }
     const q = u.cut ? null : texts.get(u.id), same = q && q.map(z => z.t).join(' ') === t;
-    if (same) for (const z of q) say(c, d, z.t, ...P(z.x, z.y + up), z.a, z.s * k, 0, col); else say(c, d, t, ...P(q ? q[0].x : u.cut?.[0] ?? u.cx, (q ? q[0].y : u.cut?.[1] ?? u.cy) + up), q ? q[0].a : 0, 5.08 * k, (u.x1 - u.x0) * .82 * k, col);
+    if (same) for (const z of q) say(c, d, z.t, ...P(z.x, z.y + up), z.a, z.s * k, (z.w ?? 0) * k, col); else say(c, d, t, ...P(q ? q[0].x : u.cut?.[0] ?? u.cx, (q ? q[0].y : u.cut?.[1] ?? u.cy) + up), q ? q[0].a : u.a0 ?? 0, 5.08 * k, (u.wd ?? u.x1 - u.x0) * .82 * k, col);
   }
 }
 // The name of a house makes room for the sign of a business.
@@ -138,6 +184,7 @@ function render() {
   if (a > 0 && nm) { o.globalAlpha = a; names(o, d, P, k, V.filter(u => !u.place), '#231f20'); o.globalAlpha = 1; }
   if (k > .3 && nm) names(o, d, P, k, V.filter(u => u.place && placeSize(u) * k > 8.5), '#231f20', true);
   if (k > .62 && nm) { o.globalAlpha = Math.min(1, (k - .62) / .25); roadNames(o, d, P, k, vis); o.globalAlpha = 1; }
+  if (laidOM && tinted()) openNames(o, d, P, k, vis);
   if (M.fade && !on) { world(o, d, w, h, view.x, view.y, k); o.fillStyle = '#ffffff9c'; for (const s of M.shapes) if (vis(s) && M.fade(s, unitOf(s))) o.fill(s.path); }
   if (M.nets.length) { world(o, d, w, h, view.x, view.y, k); net(o, k, M.nets); if (k > .45) sampleMarks(o, d, P, k, M.nets); }
   if (M.dots && k > .5) { o.setTransform(d, 0, 0, d, 0, 0); o.fillStyle = '#d98a00'; for (const u of V) if (u.h && !u.en && !u.dv && !u.as) { o.beginPath(); o.arc(...P(u.cx, u.cy), Math.min(3.2, 1.5 * k + 1), 0, 7); o.fill(); } }
@@ -170,7 +217,8 @@ function paint2(q, ox, oy, cover, on, da) {
   if (M.nets.length && (Z || M.picks?.size)) { at0(); net(g, view.k, M.nets); }
   if (M.line) { at0(); net(g, view.k, [M.line], true); if (M.line.sample) sampleMarks(g, D, toScreen, view.k, [M.line]); }
   if (M.way) { at0(); road(g, view.k, M.way); }
-  if (M.signs) { g.setTransform(D, 0, 0, D, 0, 0); M.signs(g); }
+  isleNames(g); if (M.signs) { g.setTransform(D, 0, 0, D, 0, 0); M.signs(g); }
+  if (M.under) { g.setTransform(D, 0, 0, D, 0, 0); M.under(g); }
   if (M.me) { const [x, y] = toScreen(M.me.x, M.me.y), r = M.me.r * view.k; g.setTransform(D, 0, 0, D, 0, 0); if (r > 13) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#0b6fd620'; g.fill(); g.lineWidth = 1.3; g.strokeStyle = '#0b6fd670'; g.stroke(); } if (M.head != null) { const a = M.head + angle() - Math.PI / 2, q = g.createRadialGradient(x, y, 8, x, y, 62); q.addColorStop(0, '#0b6fd6c8'); q.addColorStop(1, '#0b6fd600'); g.beginPath(); g.moveTo(x, y); g.arc(x, y, 62, a - .42, a + .42); g.fillStyle = q; g.fill(); } g.beginPath(); g.arc(x, y, 11.5, 0, 7); g.fillStyle = '#fff'; g.shadowColor = '#0006'; g.shadowBlur = 8 * D; g.shadowOffsetY = 2 * D; g.fill(); g.shadowColor = 'transparent'; g.shadowBlur = g.shadowOffsetY = 0; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fillStyle = '#0b6fd6'; g.fill(); }
   if (M.paintOver) { g.setTransform(D, 0, 0, D, 0, 0); M.paintOver(g); }
   M.painted?.();
@@ -186,9 +234,9 @@ const bend = P => { const o = new Path2D(); o.moveTo(...P[0]); for (let i = 1; i
 
 /* ---------- movement ---------- */
 let vx = 0, vy = 0, zoom = null, fly = null;
-// The smallest zoom shows the whole island in the free space, and no more.
-const fitK = () => { const w = lim.x1 - lim.x0, h = lim.y1 - lim.y0, a = Math.abs(C) * w + Math.abs(S) * h, b = Math.abs(S) * w + Math.abs(C) * h; return Math.max(.005, Math.min(Math.max(150, W - pad.l - pad.r - 28) / a, Math.max(150, H - (W < 900 ? 130 : 104) - pad.b) / b)); };
-const centreAt = k => { const [a, b] = unturn((pad.l - pad.r) / 2 / k, (pad.t - pad.b) / 2 / k); return [lim.cx - a, lim.cy - b]; };
+// The smallest zoom shows all islands in the free space, and no more.
+const fitK = (e = lim) => { const w = e.x1 - e.x0, h = e.y1 - e.y0, a = Math.abs(C) * w + Math.abs(S) * h, b = Math.abs(S) * w + Math.abs(C) * h; return Math.max(.005, Math.min(Math.max(150, W - pad.l - pad.r - 28) / a, Math.max(150, H - (W < 900 ? 130 : 104) - pad.b) / b)); };
+const centreAt = (k, e = lim) => { const [a, b] = unturn((pad.l - pad.r) / 2 / k, (pad.t - pad.b) / 2 / k); return [e.cx - a, e.cy - b]; };
 const top = () => over() ? Math.min(9, Math.hypot(M.place.a, M.place.b) * 2 ** M.maxZoom) : 9, clampK = k => M.free ? Math.min(top(), Math.max(.02, k)) : Math.min(top(), Math.max(fitK(), k));
 const at = (k, cx, cy) => { const p = toMap(cx, cy); view.k = k; const q = toMap(cx, cy); view.x += p[0] - q[0]; view.y += p[1] - q[1]; };
 // The dot slides to its new place, so the map under it moves smoothly.
@@ -220,6 +268,8 @@ function tick(t) {
   if (M.sel ? selA < 1 : selA > 0) { selA = M.sel ? Math.min(1, calm.matches ? 1 : selA + dt / 180) : 0; more = true; }
   paint(more || pts.size > 0); if (more) kick();
 }
+// Someone draws outside of everything that is there: the map can be moved that far too.
+export const wider = P => { for (const [x, y] of P) { lim.x0 = Math.min(lim.x0, x); lim.x1 = Math.max(lim.x1, x); lim.y0 = Math.min(lim.y0, y); lim.y1 = Math.max(lim.y1, y); } };
 export const select = id => { if (M.sel !== id) { M.sel = id; selA = 0; kick(); } };
 export const stop = () => { vx = vy = 0; zoom = fly = null; };
 export function zoomBy(f, x = M.focus?.[0] ?? W / 2, y = M.focus?.[1] ?? H / 2) { if (led()) { lead.k = clampK(lead.k * f); return kick(); } fly = null; vx = vy = 0; zoom = { k: clampK((zoom?.k ?? view.k) * f), x, y }; kick(); }
@@ -231,23 +281,39 @@ export function flyTo(b, end) {
 export const pad = { l: 0, r: 0, t: 0, b: 0 }; // room taken by the cards on the screen
 export function show(u, { min = 1.7, max = 3 } = {}) {
   if (u.loose) return;
-  const w = W - pad.l - pad.r, h = H - pad.t - pad.b, a = u.x1 - u.x0, b = u.y1 - u.y0, fit = Math.min(w * .72 / (Math.abs(C) * a + Math.abs(S) * b || 1), h * .72 / (Math.abs(S) * a + Math.abs(C) * b || 1)), k = clampK(Math.min(fit, Math.max(min, Math.min(max, view.k)))), [x, y] = unturn((pad.l - pad.r) / 2 / k, (pad.t - pad.b) / 2 / k);
-  flyTo({ k, x: u.cx - x, y: u.cy - y });
+  const w = W - pad.l - pad.r, h = H - pad.t - pad.b, a = u.x1 - u.x0, b = u.y1 - u.y0, turned = u.i && M.islands.length > 1 && !over() && !lead && u.i !== M.where() && layOf(u.i) !== rot, go = () => {
+    const fit = Math.min(w * .72 / (Math.abs(C) * a + Math.abs(S) * b || 1), h * .72 / (Math.abs(S) * a + Math.abs(C) * b || 1)), k = clampK(Math.min(fit, Math.max(min, Math.min(max, view.k)))), [x, y] = unturn((pad.l - pad.r) / 2 / k, (pad.t - pad.b) / 2 / k);
+    flyTo({ k, x: u.cx - x, y: u.cy - y }); };
+  // A house on another island: the map turns the way that island rests.
+  if (turned) { lay = layOf(u.i); turnedTo(lay, go); turnTo(lay); } else go();
 }
-export const atFit = () => !M.free && !rot && !lead && view.k < fitK() * 1.02;
+let homed = null; export const atFit = () => !M.free && rot === lay && !lead && !!homed && Math.abs(view.k / homed.k - 1) < .02 && Math.hypot(view.x - homed.x, view.y - homed.y) * view.k < 30;
 export const boxOf = P => box({}, P);
 // The map opens close enough to read the names, in the middle of the houses that have a name.
 export const NEAR = 1.7; let opened = null;
-export const atStart = () => !!opened && !rot && !lead && !M.sel && ['k', 'x', 'y'].every(i => view[i] === opened[i]);
+export const atStart = () => !!opened && rot === lay && !lead && !M.sel && ['k', 'x', 'y'].every(i => view[i] === opened[i]);
 export function start() {
-  const N = M.units.filter(u => u.h && (u.en || u.dv)), L = N.length > 30 ? N : M.shapes, mid = i => L.map(u => u[i]).sort((a, b) => a - b)[L.length >> 1]; if (!L.length) return;
-  Object.assign(view, { k: NEAR, x: mid('cx') - (pad.l - pad.r) / 2 / NEAR, y: mid('cy') - (pad.t - pad.b) / 2 / NEAR }); opened = { ...view }; kick();
+  const is = M.islands.find(i => i.id === M.first && i.n)?.id ?? 1, on = u => M.preview || u.i === is, N = M.units.filter(u => on(u) && u.h && (u.en || u.dv)), L = N.length > 30 ? N : M.shapes.filter(on), mid = i => L.map(u => u[i]).sort((a, b) => a - b)[L.length >> 1]; if (!L.length) return; lay = rot = layOf(is); aim(); const [ox, oy] = unturn((pad.l - pad.r) / 2 / NEAR, (pad.t - pad.b) / 2 / NEAR);
+  Object.assign(view, { k: NEAR, x: mid('cx') - ox, y: mid('cy') - oy }); opened = { ...view }; kick();
 }
-export function home() {
-  // The whole island always shows straight, so its size is taken without the turn.
-  if (rot || spin || lead) { endLead(); const c = [C, S]; [C, S] = [1, 0]; const k = fitK(), [x, y] = centreAt(k); [C, S] = c; stop(); const a = { ...view }; fly = { a, b: { k, x, y }, t: 0, d: 700, dip: 0 }; return turnTo(0); }
-  const [x, y] = centreAt(fitK()); flyTo({ k: fitK(), x, y });
+// Shows a whole island, or all of them with 0. It always rests straight, so its size is taken with that turn.
+export function home(id = homed && atFit() ? homed.id : M.where() || M.last || 1) {
+  const e = M.islands.find(i => i.id === id)?.box ?? lim, to = layOf(id), b = turnedTo(to, () => { const k = fitK(e), [x, y] = centreAt(k, e); return { k, x, y }; }); if (id) M.last = id; homed = { ...b, id }; const turns = near(rot - to) !== 0 || spin || lead; endLead(); lay = to; if (over()) rot = lay; if (!turns || over()) return flyTo(b);
+  stop(); const far = Math.hypot(b.x - view.x, b.y - view.y) * Math.min(b.k, view.k) / Math.max(W, H); fly = { a: { ...view }, b, t: 0, d: Math.min(1500, 700 + far * 150), dip: 0 }; turnTo(lay);
 }
+// The button: first the island, then all of them, then the island again.
+export const homeNext = () => home(M.islands.filter(i => i.n || i.c).length > 1 && homed?.id && atFit() ? 0 : M.where() || M.last || 1);
+// The island in the middle of the screen. 0: so far away that all are seen.
+let whereAt = '', whereIs = 1; M.where = () => {
+  if (M.islands.length < 2) return 1; const [x, y] = toMap((W + pad.l - pad.r) / 2, (H + pad.t - pad.b) / 2), k = `${Math.round(x / 20)} ${Math.round(y / 20)} ${view.k < fitK() * 1.3} ${M.rev}`; if (k === whereAt) return whereIs; whereAt = k; if (view.k < fitK() * 1.3) return whereIs = 0;
+  let b = 1, d = 1e12; for (const i of M.islands) { const e = i.c ? within(i.c, x, y) ? 0 : Math.min(...i.c.map(p => Math.hypot(p[0] - x, p[1] - y))) : i.box ? Math.hypot(Math.max(i.box.x0 - x, 0, x - i.box.x1), Math.max(i.box.y0 - y, 0, y - i.box.y1)) : 1e12; if (e < d) { d = e; b = i.id; } } M.last = b; return whereIs = b;
+};
+// From far away the islands have their names, but not the one that is on the screen already.
+const labels = []; function isleNames(c) {
+  labels.length = 0; if (M.islands.length < 2 || M.preview || view.k > .4) return; const now = M.where(); c.setTransform(D, 0, 0, D, 0, 0); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.direction = 'ltr'; c.font = `700 ${15 * M.z}px Figtree,sans-serif`;
+  for (const i of M.islands) { if (i.id === now || !i.c && !i.box) continue; const e = i.mid ??= i.c ? middle(i.c) : [i.box.cx, i.box.cy], [x, y] = toScreen(...e); if (x < -60 || x > W + 60 || y < -20 || y > H + 20) continue; c.strokeStyle = '#ffffffe0'; c.lineWidth = 5; c.strokeText(i.name, x, y); c.fillStyle = '#2f4858'; c.fillText(i.name, x, y); labels.push([i.id, x, y, c.measureText(i.name).width / 2 + 10]); }
+}
+export const isleAt = (x, y) => labels.find(l => Math.abs(x - l[1]) < l[3] && Math.abs(y - l[2]) < 20)?.[0] ?? null;
 
 /* ---------- touch and mouse ---------- */
 const pts = new Map(); let holdT = null, held = null, twist = 0, twisting = false, moved = 0, trail = [], tapT = null, tapAt = null;
@@ -271,7 +337,7 @@ export const hit = (cx, cy) => { const [x, y] = toMap(cx, cy); let best = null; 
 const inside = (P, x, y) => { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) r = !r; return r; };
 cv.addEventListener('pointerup', e => {
   clearTimeout(holdT); if (!pts.delete(e.pointerId) || pts.size) return; if (held) { const q = held; held = null; q.end?.(moved < 9, [e.clientX, e.clientY]); return kick(); }
-  if (rot && Math.abs(rot) < .13 && !lead) turnTo(0);
+  if (rot !== lay && Math.abs(near(rot - lay)) < .13 && !lead) straight();
   if (moved < 9) {
     const p = [e.clientX, e.clientY]; if (tapT && Math.hypot(p[0] - tapAt[0], p[1] - tapAt[1]) < 34) { clearTimeout(tapT); tapT = null; zoomBy(2.3, ...p); return; }
     tapAt = p; tapT = setTimeout(() => { tapT = null; M.tap?.(hit(...p), p); }, 210); return;

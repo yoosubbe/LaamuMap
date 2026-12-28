@@ -92,7 +92,7 @@ export function createHost({ mods, broken, base, trial }) {
       // New addresses are /api/x/<module>/<path>. The first two modules keep the addresses they had in 1.9.0.
       on: (method, p, right, fn, raw) => { const first = /^[\w-]+/.exec(p)?.[0]; add(method, own.has(first) || own.has(p) ? p : `x/${m.id}/${p}`, right, fn, raw); },
       log: (t, user, action, target, before, after) => log(t, user, action, target, before, after, m.id),
-      location: base.location, houses: base.houses, businesses: base.businesses, can, readSheet, workbook, bareJpeg, geo,
+      location: base.location, islands: base.islands, islandAt: base.islandAt, houses: base.houses, businesses: base.businesses, can, readSheet, workbook, bareJpeg, geo,
       hear: (event, fn) => { ears.set(event, [...ears.get(event) ?? [], fn]); }, tell: (t, event, data) => host.tell(t, `${m.id}.${event}`, data),
       answer: (question, fn) => { answers.set(`${m.id}.${question}`, fn); },
       // undefined: the other module is not here, is switched off, or does not know this question.

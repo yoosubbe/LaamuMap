@@ -20,7 +20,7 @@ export function alikeIn(H, no = new Set()) {
   const O = H.map(h => ({ h, e: norm(h.en), p: plain(h.en), d: norm(h.dv), m: marks(h.dv) })), pairs = new Map(), meet = (key) => { const B = new Map(); O.forEach((o, i) => { for (const k of key(o)) if (k) B.get(k)?.push(i) ?? B.set(k, [i]); }); for (const L of B.values()) if (L.length > 1 && L.length < 40) for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (L[i] !== L[j]) pairs.set(Math.min(L[i], L[j]) * 1e5 + Math.max(L[i], L[j]), 1); };
   meet(o => [o.p]); meet(o => [o.d]); meet(o => o.e.length > 4 ? gaps(o.e, room(o.e)) : []); meet(o => o.d.length > 6 ? gaps(o.d, 1) : []);
   const out = []; for (const k of pairs.keys()) {
-    const a = O[Math.floor(k / 1e5)], b = O[k % 1e5], id = [a.h.id, b.h.id].sort(); if (no.has(id.join())) continue; if (digits(a.e + a.d) !== digits(b.e + b.d) && digits(a.e) !== digits(b.e)) continue;
+    const a = O[Math.floor(k / 1e5)], b = O[k % 1e5], id = [a.h.id, b.h.id].sort(); if (no.has(id.join()) || a.h.i !== b.h.i) continue; if (digits(a.e + a.d) !== digits(b.e + b.d) && digits(a.e) !== digits(b.e)) continue;
     const de = a.e && b.e ? a.e === b.e ? 0 : a.p === b.p ? .5 : far(a.e, b.e) : null, dd = a.d && b.d ? a.d === b.d ? 0 : a.m === b.m ? .5 : far(a.d, b.d) : null;
     // Clearly another name in one of the two languages: two different houses.
     if (de > room(a.e.length < b.e.length ? a.e : b.e) + .4 && !(dd === 0) || dd > 2 || de === null && dd === null || de > 4) continue;
@@ -38,7 +38,8 @@ export function houseTools({ need, str, log, tell, whole }) {
   const others = async (t, from, to) => { for (const f of await t("SELECT c.conrelid::regclass::text tb,a.attname col FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1] WHERE c.contype='f' AND c.confrelid='addresses'::regclass")) if (!['address_details', 'house_names', 'addresses', 'plot_shapes', 'businesses'].includes(f.tb)) await t(`UPDATE ${f.tb} SET ${f.col}=$2 WHERE ${f.col}=$1 AND NOT EXISTS(SELECT 1 FROM ${f.tb} WHERE ${f.col}=$2)`, [from, to]); };
   return {
     norm, far, PLACED, alias,
-    async create(t, name) { const id = await nextId(t); await t('INSERT INTO addresses(id,name_en,is_address,unverified) VALUES($1,$2,true,false)', [id, name]); return id; },
+    // island: the number of its island, Fonadhoo without it.
+    async create(t, name, island = 1) { const id = await nextId(t); await t('INSERT INTO addresses(id,name_en,is_address,unverified,location_id) VALUES($1,$2,true,false,$3)', [id, name, island]); return id; },
     async contact(t, id, tel) {
       const f = (await t("SELECT id FROM detail_fields WHERE lower(label)='contact number' AND NOT hidden LIMIT 1"))[0]?.id ?? (await t("INSERT INTO detail_fields(label,kind,position) SELECT 'Contact number','phone',coalesce(max(position),0)+1 FROM detail_fields RETURNING id"))[0].id;
       await t('INSERT INTO address_details VALUES($1,$2,$3) ON CONFLICT(address_id,field_id) DO UPDATE SET value=$3', [id, f, tel]);
@@ -68,7 +69,7 @@ export function houseTools({ need, str, log, tell, whole }) {
     async contacts(t) { return t(`SELECT DISTINCT ON (d.address_id) d.address_id id,d.value phone FROM address_details d JOIN detail_fields f ON f.id=d.field_id WHERE ${CONTACT} AND d.value<>'' ORDER BY d.address_id,f.hidden,f.position`); },
     async contactOf(t, id) { return (await t(`SELECT d.value FROM address_details d JOIN detail_fields f ON f.id=d.field_id WHERE ${CONTACT} AND d.value<>'' AND d.address_id=$1 ORDER BY f.hidden,f.position LIMIT 1`, [id]))[0]?.value ?? null; },
     async alike(t) {
-      const H = await t(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${PLACED} placed FROM addresses a WHERE a.place_id IS NULL AND (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL) AND (a.is_address OR a.is_place) ORDER BY a.id`);
+      const H = await t(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,a.location_id i,${PLACED} placed FROM addresses a WHERE a.place_id IS NULL AND (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL) AND (a.is_address OR a.is_place) ORDER BY a.id`);
       return alikeIn(H, new Set((await t('SELECT a,b FROM not_same')).map(x => `${x.a},${x.b}`)));
     },
     async different(t, user, a, b) {
@@ -79,9 +80,9 @@ export function houseTools({ need, str, log, tell, whole }) {
     async merge(t, user, o) {
       whole(); need(can(user, 'edit'), 'Your account cannot change names.', 403); need(o.a !== o.b, 'Choose two different houses.');
       const L = await t(`SELECT a.*,${PLACED} placed FROM addresses a WHERE id=ANY($1) ORDER BY id FOR UPDATE`, [[String(o.a), String(o.b)]]); need(L.length === 2 && L.every(a => !a.place_id), 'One of these houses was not found. Look at the list again.', 409);
-      let A = L.find(x => x.id === o.a), B = L.find(x => x.id === o.b); if (!A.placed && B.placed || A.placed === B.placed && B.is_place && !A.is_place) [A, B] = [B, A]; need(!(A.is_place && B.is_place), 'Both are joined places. Split one of them first.', 409);
+      let A = L.find(x => x.id === o.a), B = L.find(x => x.id === o.b); if (!A.placed && B.placed || A.placed === B.placed && B.is_place && !A.is_place) [A, B] = [B, A]; need(!A.placed || !B.placed || A.location_id === B.location_id, 'These houses are on different islands.', 409); need(!(A.is_place && B.is_place), 'Both are joined places. Split one of them first.', 409);
       const en = str(o.en) || null, dv = str(o.dv) || null; need(en || dv, 'Choose the right name.'); const row = ({ placed, ...x }) => x, both = A.placed && B.placed, made = both && !A.is_place;
-      let T = A; if (made) { const id = await nextId(t); [T] = await t('INSERT INTO addresses(id,name_en,name_dv,category_id,plot_number,is_place,unverified,is_address,door_x,door_y) VALUES($1,$2,$3,$4,$5,true,false,true,$6,$7) RETURNING *', [id, en, dv, A.category_id ?? B.category_id, A.plot_number ?? B.plot_number, A.door_x ?? B.door_x, A.door_y ?? B.door_y]); }
+      let T = A; if (made) { const id = await nextId(t); [T] = await t('INSERT INTO addresses(id,name_en,name_dv,category_id,plot_number,is_place,unverified,is_address,door_x,door_y,location_id,drawing_id) VALUES($1,$2,$3,$4,$5,true,false,true,$6,$7,$8,$9) RETURNING *', [id, en, dv, A.category_id ?? B.category_id, A.plot_number ?? B.plot_number, A.door_x ?? B.door_x, A.door_y ?? B.door_y, A.location_id, A.drawing_id]); }
       const [{ id: merge }] = await t("INSERT INTO merges(address_id,saved,made_by) VALUES($1,'{}',$2) RETURNING id", [T.id, user.id]);
       const detailsOf = async id => Object.fromEntries((await t('SELECT field_id,value FROM address_details WHERE address_id=$1', [id])).map(d => [d.field_id, d.value])), kinds = new Map((await t('SELECT id,kind FROM detail_fields')).map(f => [f.id, f.kind]));
       const S = { made, both, was: row(made ? A : T), before: await detailsOf(T.id), from: [] }, D = { ...S.before };
@@ -115,7 +116,7 @@ export function houseTools({ need, str, log, tell, whole }) {
         [to, S.set.en, S.set.dv, S.was.name_en, S.was.name_dv, S.was.also ?? [], S.was.category_id ?? S.from[0].row.category_id, S.was.category_id, S.was.plot_number ?? S.from[0].row.plot_number, S.was.plot_number, S.was.mark ?? S.from[0].row.mark ?? null, S.was.mark ?? null]);
       for (const f of S.from) {
         const id = f.row.id, r = f.row; if (f.row.category_id && !(await t('SELECT 1 FROM categories WHERE id=$1', [r.category_id])).length) r.category_id = null;
-        if (f.gone) await t('INSERT INTO addresses(id,name_en,name_dv,block,plot_number,is_address,unverified,category_id,also,door_x,door_y,mark) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', [id, r.name_en, r.name_dv, r.block, r.plot_number, r.is_address, r.unverified, r.category_id, r.also ?? [], r.door_x, r.door_y, r.mark ?? null]); else await t('UPDATE addresses SET name_en=$2,name_dv=$3,place_id=NULL WHERE id=$1', [id, r.name_en, r.name_dv]);
+        if (f.gone) await t('INSERT INTO addresses(id,name_en,name_dv,block,plot_number,is_address,unverified,category_id,also,door_x,door_y,mark,location_id,drawing_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)', [id, r.name_en, r.name_dv, r.block, r.plot_number, r.is_address, r.unverified, r.category_id, r.also ?? [], r.door_x, r.door_y, r.mark ?? null, r.location_id ?? 1, r.drawing_id ?? null]); else await t('UPDATE addresses SET name_en=$2,name_dv=$3,place_id=NULL WHERE id=$1', [id, r.name_en, r.name_dv]);
         // What was typed on the joined address since then is kept on the first house.
         const D = { ...f.details }; if (S.made && id === first) for (const k in cur) if (cur[k] !== S.after[k]) D[k] = cur[k]; for (const k in D) if (live.has(+k)) await t('INSERT INTO address_details VALUES($1,$2,$3) ON CONFLICT(address_id,field_id) DO UPDATE SET value=$3', [id, +k, D[k]]);
         await tell(t, 'house.unmerged', { merge: m.id, from: id, to, user });

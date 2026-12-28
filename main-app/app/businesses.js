@@ -2,6 +2,7 @@
 import { can } from './rights.js';
 import { within, onEdge } from './public/cut.js';
 import { PLACED } from './houses.js';
+import { SHOWN } from './islands.js';
 export const TYPES = ['shop', 'cafe', 'restaurant', 'other'];
 const named = b => b.name_en || b.name_dv, SEE = "id,address_id house,name_en en,name_dv dv,type,public,whole";
 // Where the areas are on the map in use: at() gives the area under a point, near() how far the closest one is.
@@ -17,7 +18,7 @@ export const businessTools = () => ({
   get: async (t, id) => (await t(`SELECT ${SEE} FROM businesses WHERE id=$1`, [Number(id) || 0]))[0] ?? null,
 });
 // For the map: only what is drawn or searched. People who are not signed in never hear of one that is not public.
-export const onMap = (q, user) => q(`SELECT b.id,b.address_id a,b.name_en en,b.name_dv dv,b.type t,b.whole w,b.x,b.y,CASE WHEN b.also<>'{}' THEN b.also END o${user ? ',CASE WHEN NOT b.public THEN true END p' : ''} FROM businesses b JOIN addresses a ON a.id=b.address_id WHERE ${user ? '' : 'b.public AND '}${PLACED} ORDER BY b.id`).then(L => L.map(b => Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null && v !== false))));
+export const onMap = (q, user) => q(`SELECT b.id,b.address_id a,b.name_en en,b.name_dv dv,b.type t,b.whole w,b.x,b.y,CASE WHEN b.also<>'{}' THEN b.also END o${user ? ',CASE WHEN NOT b.public THEN true END p' : ''} FROM businesses b JOIN addresses a ON a.id=b.address_id WHERE ${user ? '' : `b.public AND ${SHOWN} AND `}${PLACED} ORDER BY b.id`).then(L => L.map(b => Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null && v !== false))));
 export const ofHouse = (q, user, id) => q(`SELECT id,name_en en,name_dv dv,also,type,whole,x,y,phone,week,friday,note,public FROM businesses WHERE address_id=$1 ${user ? '' : 'AND public'} ORDER BY id`, [id]);
 
 export function businessRoutes({ on, need, str, tx, log, changed, host, hours }) {
