@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 28 December 2026. Newest version: **2.2.0**, with Meter reading 1.4.0 and Cables 1.1.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 28 December 2026. Newest version: **2.2.1**, with Meter reading 1.5.0 and Cables 1.2.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -447,7 +447,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.2.0 is in it.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.2.1 is in it, also Meter reading 1.5.0 and Cables 1.2.0 as updates of their own.
 - The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
@@ -472,6 +472,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.0.1 | Moving to a server that still holds an older copy of the map works. That copy is put aside in `before-move-...`, and comes back if the move fails |
 | 2.1.0 | Businesses in a house. Road names. Names from his PDF, which only fill what is empty. Split a block. Same name: merge and undo. Contact numbers on the meters (Meter reading 1.2.0). Module kit 1.1.0: a list beside the map for a mode |
 | 2.2.0 | "View" the same for everyone, small window on phones, opens closer in. Soft map colours, changed in Settings. House marks: lived in, under construction, empty plot. The map as an SVG with layers. Module kit 1.2.0. |
+| 2.2.1 | One tap on the location button: the map follows and turns with you. Meter reading 1.5.0 and Cables 1.2.0 inside |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -498,6 +499,9 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.2.1, as he asked for it
+**The map turns while it follows.** His words, with a picture of the first tap on the location button: "when it follows rotate the map towards the pointing area", then "build". One tap on the location button now follows and turns together, the next tap stops and makes the map straight (`come()` in `turn.js`, `withMe()` in `where.js`). A phone or computer that does not say which way it points only follows. An iPhone is asked for the direction right at the tap. After "no" the app says how to change it. Moving the map by hand stops it, and then the GPS may rest again. The first time someone opens Read, the map still follows straight; one tap turns it. Sample: `design/samples/map-turns-with-you.jpg`. Test: `tests/turn.py`. Offered, he did not take it: keep the house names upright while the map is turned.
 
 ## Built in 2.2.0, as he asked for it
 He said "good" to 1 to 3 as one update, chose "A: soft lines" for 4, and "start the build" for all of it (28 December 2026).

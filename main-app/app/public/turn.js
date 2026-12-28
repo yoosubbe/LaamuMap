@@ -36,6 +36,14 @@ function apply() { const f = facing(), a = f === null ? null : near(f - base());
 let turning = false; export const isTurning = () => turning && leading();
 // The map follows and stays straight.
 export const along = () => { if (!M.me) return false; turning = false; startLead({ k: view.k < .9 ? 1.4 : view.k, to: null }); G.app.look(); return true; };
+// One tap: the map follows at once, and turns as soon as the phone says which way it points.
+// true: it turns. false: it only follows. null: someone moved the map or tapped again before that.
+export async function come() {
+  const asked = askMotion(); if (!along()) return null; if (!G.ok('follow') || !canTurn()) return false; await asked;
+  for (let i = 0; i < 8 && facing() === null && leading() && !turning && state === 'yes'; i++) await new Promise(r => setTimeout(r, 200));
+  if (!leading() || turning) return null; if (facing() === null) return false; turning = true; apply(); G.app.look(); return true;
+}
+export const denied = () => state === 'no';
 export const canFollow = () => G.ok('follow') && canTurn() && (H !== null || facing() !== null || state === 'ask');
 export async function follow(k) {
   await askMotion(); if (facing() === null && path === null) { await new Promise(r => setTimeout(r, 700)); if (facing() === null && path === null) return toast(state === 'yes' ? 'This phone does not say which way it points' : 'Direction is not allowed. Close this page, open it again and choose "Allow".'), false; }

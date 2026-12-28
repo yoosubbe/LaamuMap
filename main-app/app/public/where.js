@@ -4,7 +4,7 @@ import { $, h, put, icon, toast, store, btn } from './ui.js';
 import { M, view, kick, flyTo, toScreen, setMe, leading, atStart, NEAR } from './map.js';
 import { okPlace, fromLl, llToWorld, toWorld, fit, metresPerUnit, distance } from './geo.js';
 import { G } from './layers.js';
-import { compass, course, askMotion, canFollow, follow, unfollow, along, isTurning } from './turn.js';
+import { compass, course, askMotion, canFollow, follow, unfollow, along, come, denied, isTurning } from './turn.js';
 import { step } from './way.js';
 export const able = () => isSecureContext && 'geolocation' in navigator;
 export const HELP = 'Location is turned off for this site.';
@@ -41,20 +41,21 @@ export function draw() {
   const p = place(); if (!p || !fix) return setMe(null); const [x, y] = fromLl(p, fix.lat, fix.lng), u = metresPerUnit(p), b = M.edge, e = 1500 / u, out = b && (x < b.x0 - e || x > b.x1 + e || y < b.y0 - e || y > b.y1 + e);
   G.away = !!out; setMe(out ? null : { x, y, r: Math.min(fix.acc, 400) / u }); step(); if (M.me && G.app.autoFollow()) along(); if (out && wantCentre) { wantCentre = false; toast(`You are not in ${G.app.location} now, so the map cannot show you.`); }
   if (first && (M.me || out)) { first = false; if (M.me && !wantCentre && atStart()) centre(); }
-  if (M.me && wantCentre) { wantCentre = false; wantFol ? along() : centre(); wantFol = false; } if (M.me && fix.acc > 300 && !said) { said = true; toast('Only a rough place. Turn on "Precise Location" for your browser.'); } kick();
+  if (M.me && wantCentre) { wantCentre = false; wantFol ? withMe() : centre(); wantFol = false; } if (M.me && fix.acc > 300 && !said) { said = true; toast('Only a rough place. Turn on "Precise Location" for your browser.'); } kick();
 }
 const centre = () => flyTo({ x: M.me.x, y: M.me.y, k: view.k < .6 ? NEAR : view.k });
 
 /* ---------- the button on the map ---------- */
 let off = 0, back = null; // off: until when a signed-in person switched it off. 1 means until the map is opened again.
 const offNow = () => off === 1 || off > Date.now(), mine = () => G.app.can('map') && !G.app.offline();
-const look = () => { const b = $('locb'); if (!b) return; const T = isTurning(), L = leading(), k = `${want}${L}${T}`; if (b.dataset.k === k) return; b.dataset.k = k; b.classList.toggle('on', want); put(b, icon(T ? 'nav' : L ? 'target' : want ? 'pin' : 'pinoff', 20)); b.setAttribute('aria-label', T ? 'Stop following me' : L ? 'Turn the map with me' : want ? 'Show where I am' : 'Location is off. Turn it on.'); };
+const look = () => { if (busy && !leading() && !document.body.classList.contains('guide')) awake(false); const b = $('locb'); if (!b) return; const T = isTurning(), L = leading(), k = `${want}${L}${T}`; if (b.dataset.k === k) return; b.dataset.k = k; b.classList.toggle('on', want); put(b, icon(T ? 'nav' : L ? 'target' : want ? 'pin' : 'pinoff', 20)); b.setAttribute('aria-label', T ? 'Stop following me' : L ? 'Turn the map with me' : want ? 'Follow me' : 'Location is off. Turn it on.'); };
+const withMe = async () => { const t = await come(); if (t === null) return; if (t) awake(true); toast(t ? 'The map turns with you' : denied() ? 'The map follows you. To let it turn, close this page, open it again and choose "Allow".' : 'The map follows you'); };
 export const locButton = () => h('button', { type: 'button', id: 'locb', hidden: true, onclick: async () => {
-  if (!okPlace(G.place)) return mine() ? G.app.mode('place') : null; if (!want) { off = 0; store.set('locoff', ''); wantCentre = wantFol = true; return (await state()) === 'granted' ? go() : question(); }
-  if (!M.me) { wantCentre = wantFol = true; again(); return fix ? draw() : toast('Looking for your place. Go outside if it takes long.'); }
-  // First tap: the map follows me. Second: it also turns with me. Third: it stops.
+  if (!okPlace(G.place)) return mine() ? G.app.mode('place') : null; if (!want) { off = 0; store.set('locoff', ''); wantCentre = wantFol = true; if (store.get('loc') === 'yes') askMotion(); return (await state()) === 'granted' ? go() : question(); }
+  if (!M.me) { wantCentre = wantFol = true; askMotion(); again(); return fix ? draw() : toast('Looking for your place. Go outside if it takes long.'); }
+  // One tap: the map follows and turns with me. The next one stops it. A phone that does not say which way it points only follows.
   const guide = document.body.classList.contains('guide'); if (isTurning()) { awake(false); return unfollow(); } again();
-  if (!leading() && !guide) { askMotion(); along(); return toast('The map follows you'); }
+  if (!leading() && !guide) return withMe();
   if (guide || canFollow()) { if (await follow()) { awake(true); if (!guide) toast('The map turns with you'); return; } }
   unfollow(); toast('The map stays here');
 } });
