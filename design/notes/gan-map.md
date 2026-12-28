@@ -26,3 +26,10 @@ Three PDFs, not SVG: Thundi, Mathimaradhoo, Mukurimagu. CorelDRAW, A3, dated Apr
 
 ## The points
 Nine, three for each ward, are marked in `1 Points to send.jpg`. Not from Google Maps: its platform terms (3.2.3 c) forbid making content from its map, and whether that covers single points is unclear. He stands at each spot and the app measures it, as for Fonadhoo. So the app must hold a second island first. Proposed to the main app chat on 28 December 2026: it builds that part, also needed for "Collect map data"; this chat prepares the drawings. Positions on the sheet (sheet = 2000 wide) are in `source/draw.py`, `PINS`.
+
+## Ready for the build
+In the project files, `gan-map/` (not here, this repository is public):
+- `ready/<ward> clean.svg`: one for each ward, 5952.76 x 4209.45. `mapscan.js` reads 794, 766 and 369 areas and all names land in their area (439, 200 and 173, checked against the list). Words that may be names of people are left out, and so are sizes and numbers.
+- `PRIVATE Gan names.xlsx`: the list for him to check. 180 pieces were read by eye. Six may be names of people and wait for his yes.
+- `source/names.py` makes both, after `clean.py` and one run of `mapscan.js`.
+- Sample of the islands screens, by the main app chat: `islands/islands-sample.png`. That chat builds when he writes "build Gan".
