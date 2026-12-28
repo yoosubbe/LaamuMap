@@ -1,5 +1,5 @@
 // Meter readings on the phone: photo, location, number, and a waiting list for work without internet.
-import { $, h, put, icon, api, toast, form, input, card, item, tag, btn, page, closePage, ask, when, monthName, num, clean, mayLeave, shrink, uuid, seg, find, title, redraw, run, keep, app } from '../../kit.js';
+import { $, h, put, icon, api, toast, form, input, card, item, tag, btn, page, closePage, ask, when, monthName, num, clean, mayLeave, shrink, uuid, seg, find, title, norm, redraw, run, keep, app } from '../../kit.js';
 import { between } from './bill.js';
 export const R = { month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'given', colors: {}, all: false, left: [], people: [], open: false, changed: () => {} };
 export const listOn = () => !!R.mine, mineOf = id => !!R.by.get(id)?.some(m => m.mine);
@@ -14,7 +14,7 @@ const mName = m => m.k === 'water' ? 'Water' : 'Electricity', full = m => { cons
 
 function arrange() {
   R.by = new Map(); const mine = R.queue.filter(q => q.user === app.me()?.username && !q.error && q.month === R.month), wait = new Map(mine.filter(q => !q.way).map(q => [q.meter, q])), later = new Map(mine.filter(q => q.way).map(q => [q.meter, q]));
-  const list = R.mine && new Set(R.mine.ids); for (const m of R.meters) { const q = wait.get(m.id); m.w = !!q; m.mine = !!list?.has(m.id); m.q = q ?? null; const v = later.get(m.id); if (m.sv === undefined) m.sv = m.vis ?? null; m.vis = v ? { id: v.id, kind: v.way === 'access' ? 'access' : 'photo', at: v.at, photo: !!v.photo, value: v.value ? +v.value : null, reason: v.reason, note: v.note, by: v.user, me: true, q: v } : m.sv; const L = R.by.get(m.a); if (L) L.push(m); else R.by.set(m.a, [m]); }
+  const list = R.mine && new Set(R.mine.ids); for (const m of R.meters) { const q = wait.get(m.id); m.w = !!q; m.mine = !!list?.has(m.id); m.q = q ?? null; const v = later.get(m.id); if (m.sv === undefined) m.sv = m.vis ?? null; m.vis = v ? { id: v.id, kind: v.way === 'access' ? 'access' : 'photo', at: v.at, photo: !!v.photo, value: v.value ? +v.value : null, back: v.back ? +v.back : null, reason: v.reason, note: v.note, by: v.user, me: true, q: v } : m.sv; const L = R.by.get(m.a); if (L) L.push(m); else R.by.set(m.a, [m]); }
   redraw(); R.changed();
 }
 export const isDone = m => m.r || m.w;
@@ -22,12 +22,14 @@ export const isDone = m => m.r || m.w;
 export const stateOf = m => isDone(m) ? 'done' : m.vis ? m.vis.kind === 'access' ? 'access' : 'confirm' : 'todo';
 export const STATES = [['todo', 'To read'], ['confirm', 'To confirm'], ['access', 'No access'], ['done', 'Done']], stateName = Object.fromEntries(STATES), stateTone = { todo: 'td', confirm: 'wn', access: 'na9', done: 'ok' };
 export const WHY = { locked: 'Door locked', nobody: 'Nobody home', blocked: 'Meter blocked', other: 'Other' }, whyOf = v => v.reason === 'other' && v.note ? v.note : [WHY[v.reason], v.note].filter(Boolean).join(', ');
+// The name on the printed list, when the house is called something else.
+export const listName = (m, u = find(m.a)) => m.ln && ![u?.en, u?.dv].some(t => t && norm(t) === norm(m.ln)) ? `on the list ${m.ln}` : '';
 export const status = id => { let L = R.by.get(id); if (!L) return null; if (R.mine) { L = L.filter(m => m.mine); if (!L.length) L = R.by.get(id); } return together9(L); };
 export const together9 = L => { const S = new Set(L.map(stateOf)); return ['todo', 'confirm', 'access', 'done'].find(k => S.has(k)); };
 export const needsCheck = id => R.by.get(id)?.some(m => m.s === 'check' || m.lt > 0);
 export async function loadMonth() {
   try { const j = await api('GET', 'month'); R.month = j.month; R.meters = j.meters; setLists(j); keep.set('month', { user: app.me().username, ...j }); }
-  catch (e) { if (e.status) throw e; if (!R.meters.length) { const j = await keep.get('month'); if (j?.user === app.me().username) { R.month = j.month; R.meters = j.meters; setLists(j); if (j.month !== thisMonth()) { R.month = thisMonth(); setLists(null); for (const m of R.meters) { if (m.r) { m.lv = m.v; m.lm = j.month; m.la = m.ra; } m.r = m.v = m.s = m.vis = m.sv = null; } } } } }
+  catch (e) { if (e.status) throw e; if (!R.meters.length) { const j = await keep.get('month'); if (j?.user === app.me().username) { R.month = j.month; R.meters = j.meters; setLists(j); if (j.month !== thisMonth()) { R.month = thisMonth(); setLists(null); for (const m of R.meters) { if (m.r) { m.lv = m.v; m.lb = m.b; m.lm = j.month; m.la = m.ra; } m.b = m.r = m.v = m.s = m.vis = m.sv = null; } } } } }
   await loadQueue();
 }
 export async function loadQueue() { try { R.queue = await run('queue', 'readonly', s => s.getAll()); R.queue = R.queue.filter(q => !q.module || q.module === 'meter-reading'); R.queue.sort((a, b) => a.at < b.at ? -1 : 1); } catch { } arrange(); }
@@ -38,7 +40,7 @@ export const flush = () => sending ??= (async () => {
   try {
     for (const q of waiting()) {
       if (q.error && !q.again) continue;
-      try { await (q.way ? api('POST', 'readings/visits', { ...q, kind: q.way === 'access' ? 'access' : 'photo' }, { silent: true }) : api('POST', 'readings', q, { silent: true })); await run('queue', 'readwrite', s => s.delete(q.id)); sent++; late ||= Date.now() - Date.parse(q.at) > 60000; const m = R.meters.find(m => m.id === q.meter); if (m && q.month === R.month) q.way ? m.sv = { id: q.id, kind: q.way === 'access' ? 'access' : 'photo', at: q.at, photo: !!q.photo, value: q.value ? +q.value : null, reason: q.reason, note: q.note, by: q.user, me: true } : Object.assign(m, { r: q.id, v: +q.value, ra: q.at, me: true, ck: false, was: null, ea: null }); }
+      try { await (q.way ? api('POST', 'readings/visits', { ...q, kind: q.way === 'access' ? 'access' : 'photo' }, { silent: true }) : api('POST', 'readings', q, { silent: true })); await run('queue', 'readwrite', s => s.delete(q.id)); sent++; late ||= Date.now() - Date.parse(q.at) > 60000; const m = R.meters.find(m => m.id === q.meter); if (m && q.month === R.month) q.way ? m.sv = { id: q.id, kind: q.way === 'access' ? 'access' : 'photo', at: q.at, photo: !!q.photo, value: q.value ? +q.value : null, back: q.back ? +q.back : null, reason: q.reason, note: q.note, by: q.user, me: true } : Object.assign(m, { r: q.id, v: +q.value, b: q.back ? +q.back : null, ra: q.at, me: true, ck: false, was: null, ea: null }); }
       catch (e) { if (!e.status || e.status === 401 || e.status === 429 || e.status >= 500) break; await run('queue', 'readwrite', s => s.put({ ...q, again: false, error: e.message })); }
     }
   } finally { sending = null; }
@@ -49,23 +51,34 @@ const mayRead = () => R.open && app.can('read');
 addEventListener('online', () => mayRead() && flush()); document.addEventListener('visibilitychange', () => { if (!document.hidden && mayRead() && waiting().length) flush(); }); setInterval(() => { if (mayRead() && !document.hidden && waiting().some(q => !q.error)) flush(); }, 45000);
 
 // What this month's reading of a meter says, also while it still waits on the phone.
-export const said = m => m.q ? { v: +m.q.value, at: m.q.at } : m.r ? { v: m.v, at: m.ra } : null;
+export const said = m => m.q ? { v: +m.q.value, b: m.q.back ? +m.q.back : null, at: m.q.at } : m.r ? { v: m.v, b: m.b ?? null, at: m.ra } : null;
+// A net meter counts two things: the power that was used, and the power that was sent back.
+export const sentOf = m => { const s = said(m); return m.net && s?.b != null && m.lb != null ? Math.round((s.b - m.lb) * 1e4) / 1e4 : null; };
 export const usedOf = m => { const s = said(m); return s && m.lv != null ? Math.round((s.v - m.lv) * 1e4) / 1e4 : null; };
-export const costOf = m => { const s = said(m); return s && m.k !== 'water' && m.lv != null && s.v >= m.lv ? between({ m: m.lm, v: m.lv, at: m.la }, { m: R.month, v: s.v, at: s.at }, R.prices, m.fee)?.bill?.total ?? null : null; };
+export const costOf = m => { const s = said(m); return s && m.k !== 'water' && !m.net && m.lv != null && s.v >= m.lv ? between({ m: m.lm, v: m.lv, at: m.la }, { m: R.month, v: s.v, at: s.at }, R.prices, m.fee)?.bill?.total ?? null : null; };
 export const totalOf = L => { const T = L.map(costOf).filter(x => x != null); return T.length ? { sum: Math.round(T.reduce((s, x) => s + x, 0) * 100) / 100, n: T.length } : null; };
 // Only the person who read it, in the same month, and before anyone checked it.
 export const mayFix = m => m.w || !!m.r && m.me && !m.ck && R.month === thisMonth();
+const USED = 'Power used, kWh', backIn = v => { v = String(v).trim().replace(',', '.'); return /^\d{1,11}(\.\d{1,4})?$/.test(v) ? v : null; };
+// The second box of a net meter. say(): what the number means. need(): the number, or it says that it is missing.
+export function second(m, now) {
+  if (!m.net) return null; const field = input('Power sent back, kWh', 'back', now ?? '', { inputMode: 'decimal', maxLength: 16, autocomplete: 'off' }), inp = field.querySelector('input'), tile = (a, b) => h('.tile', {}, h('small', {}, a), h('b', {}, b)); inp.classList.add('big'); const value = () => backIn(inp.value);
+  return { field, value, need() { const v = value(); if (v === null) { inp.focus(); throw Error('Write the power sent back too. It is the second number on a net meter.'); } return v; }, typed() { if (inp.value.trim() && value() === null) this.need(); return value(); },
+    say: () => { const v = value(), used = v !== null && m.lb != null ? Math.round((v - m.lb) * 1e4) / 1e4 : null; return v === null ? null : [h('.tiles', {}, tile('Sent back, last time', m.lb != null ? `${num(m.lb)} kWh` : 'None yet'), tile('Sent back', used !== null ? `${num(used)} kWh` : '-')), used < 0 && h('.note.bad', {}, icon('warn', 21), h('span', {}, 'The power sent back is lower than last time. If you save it, someone checks it.'))]; } };
+}
+// Its boxes say which number is which.
+export const valueName = (m, else9) => m.net ? USED : else9;
 export function fixPage(m, { show, back }, after) {
-  const now = said(m), field = input(`Reading in ${unit(m)}`, 'value', String(now.v), { inputMode: 'decimal', required: true, maxLength: 16 }), inp = field.querySelector('input'), out = h('div'), tile = (a, b) => h('.tile', {}, h('small', {}, a), h('b', {}, b)); inp.classList.add('big'); let photo = null;
+  const now = said(m), two = second(m, now.b), field = input(m.net ? USED : `Reading in ${unit(m)}`, 'value', String(now.v), { inputMode: 'decimal', required: true, maxLength: 16 }), inp = field.querySelector('input'), out = h('div'), tile = (a, b) => h('.tile', {}, h('small', {}, a), h('b', {}, b)); inp.classList.add('big'); let photo = null;
   const val = () => { const v = inp.value.trim().replace(',', '.'); return /^\d{1,11}(\.\d{1,4})?$/.test(v) ? v : null; }, file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true }), shot = h('div');
-  const draw = () => { const v = val(), used = v !== null && m.lv != null ? Math.round((v - m.lv) * 1e4) / 1e4 : null, low = used !== null && used < 0, high = !low && used !== null && m.avg > 0 && used > m.avg * 3, c = v !== null && !low && m.k !== 'water' && m.lv != null ? between({ m: m.lm, v: m.lv, at: m.la }, { m: R.month, v: +v, at: now.at }, R.prices, m.fee)?.bill?.total : null; put(out, h('.tiles', {}, tile('Used now', used !== null ? `${num(used)} ${unit(m)}` : '-'), m.k !== 'water' && tile('Amount now', c != null ? money(c) : '-')), (low || high) && h('.note.bad', {}, icon('warn', 21), h('span', {}, `${low ? 'This is lower than last time.' : 'This is much higher than usual.'} It goes to checking.`))); };
+  const draw = () => { const v = val(), used = v !== null && m.lv != null ? Math.round((v - m.lv) * 1e4) / 1e4 : null, low = used !== null && used < 0, high = !low && used !== null && m.avg > 0 && used > m.avg * 3, c = v !== null && !low && m.k !== 'water' && !m.net && m.lv != null ? between({ m: m.lm, v: m.lv, at: m.la }, { m: R.month, v: +v, at: now.at }, R.prices, m.fee)?.bill?.total : null; put(out, h('.tiles', {}, tile('Used now', used !== null ? `${num(used)} ${unit(m)}` : '-'), m.k !== 'water' && !m.net && tile('Amount now', c != null ? money(c) : '-')), two?.say(), (low || high) && h('.note.bad', {}, icon('warn', 21), h('span', {}, `${low ? 'This is lower than last time.' : 'This is much higher than usual.'} It goes to checking.`))); };
   const pic = () => put(shot, photo && h('.ph', {}, h('button.full', { type: 'button', 'aria-label': 'Show the whole photo', onclick: e => e.currentTarget.classList.toggle('on') }, h('img', { src: photo, alt: 'New photo of the meter' })))); file.addEventListener('change', async () => { const p = file.files[0]; file.value = ''; if (!p) return; try { photo = await shrink(p); pic(); f.dispatchEvent(new Event('input')); } catch (e) { toast(e.message); } });
-  field.addEventListener('input', draw); const f = form('Save the change', async () => {
-    const v = val(); if (v === null) throw Error('Write the number on the meter, such as 4512.7.'); const b64 = photo && photo.slice(photo.indexOf(',') + 1);
-    if (m.w) { await sending; const q = (await run('queue', 'readonly', s => s.get(m.q?.id))) ?? null; if (q) { await run('queue', 'readwrite', s => s.put({ ...q, value: v, ...(b64 && { photo: b64 }), error: undefined })); clean(); await loadQueue(); flush(); toast('Changed'); return after(); } }
-    const r = await api('PUT', `readings/${m.r ?? m.q?.id}/fix`, { value: v, ...(b64 && { photo: b64 }) }); clean(); await loadMonth(); toast(r.status === 'check' ? 'Changed. Someone will check it.' : 'Changed'); after();
-  }, field, out, shot, file); f.lastChild.prepend(icon('check')); draw();
-  show([h('.hd', {}, h('i.bub.' + (m.k === 'water' ? 'drop' : 'bolt'), { style: 'width:56px;height:56px' }, icon(m.k === 'water' ? 'drop' : 'bolt', 26)), h('div', {}, h('h2', {}, 'Fix the reading'), h('p.sub', { dir: 'auto' }, `${title(find(m.a))}, ${full(m)}`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Back to the house', onclick: async () => { if (await mayLeave()) { clean(); back(); } } }, icon('x', 19))), h('.tiles', {}, tile('You wrote', `${num(now.v)} ${unit(m)}`), tile(m.lm ? monthName(m.lm) : 'Before', m.lv != null ? `${num(m.lv)} ${unit(m)}` : 'None')), f, btn('Take a new photo', 'cam', () => file.click(), '.soft')]); clean();
+  field.addEventListener('input', draw); two?.field.addEventListener('input', draw); const f = form('Save the change', async () => {
+    const v = val(); if (v === null) throw Error('Write the number on the meter, such as 4512.7.'); const b = two?.need(); const b64 = photo && photo.slice(photo.indexOf(',') + 1);
+    if (m.w) { await sending; const q = (await run('queue', 'readonly', s => s.get(m.q?.id))) ?? null; if (q) { await run('queue', 'readwrite', s => s.put({ ...q, value: v, ...(two && { back: b }), ...(b64 && { photo: b64 }), error: undefined })); clean(); await loadQueue(); flush(); toast('Changed'); return after(); } }
+    const r = await api('PUT', `readings/${m.r ?? m.q?.id}/fix`, { value: v, ...(two && { back: b }), ...(b64 && { photo: b64 }) }); clean(); await loadMonth(); toast(r.status === 'check' ? 'Changed. Someone will check it.' : 'Changed'); after();
+  }, field, two?.field, out, shot, file); f.lastChild.prepend(icon('check')); draw();
+  show([h('.hd', {}, h('i.bub.' + (m.k === 'water' ? 'drop' : 'bolt'), { style: 'width:56px;height:56px' }, icon(m.k === 'water' ? 'drop' : 'bolt', 26)), h('div', {}, h('h2', {}, 'Fix the reading'), h('p.sub', { dir: 'auto' }, `${title(find(m.a))}, ${full(m)}`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Back to the house', onclick: async () => { if (await mayLeave()) { clean(); back(); } } }, icon('x', 19))), h('.tiles', {}, tile('You wrote', `${num(now.v)} ${unit(m)}${m.net && now.b != null ? `, sent back ${num(now.b)}` : ''}`), tile(m.lm ? monthName(m.lm) : 'Before', m.lv != null ? `${num(m.lv)} ${unit(m)}` : 'None')), f, btn('Take a new photo', 'cam', () => file.click(), '.soft')]); clean();
 }
 
 // The amount of the electricity bill, with how it is counted behind a tap.
@@ -108,14 +121,14 @@ export const lookAt = (m, photo) => api('POST', m ? 'readings/look?meter=' + m.i
 // What a number means: used, the amount, and a warning when it looks strange.
 export function meaning(m, v, at, month, before) {
   const tile = (a, b) => h('.tile', {}, h('small', {}, a), h('b', {}, b)), lv = before?.v ?? m.lv, p = before ?? (m.lm && m.la ? { m: m.lm, v: m.lv, at: m.la } : null), used = v === null || lv == null ? null : Math.round((v - lv) * 1e4) / 1e4, j = used === null ? '' : used < 0 ? 'lower' : m.avg > 0 && used > m.avg * 3 ? 'high' : 'ok';
-  return { j, parts: v === null ? null : [h('.tiles', {}, tile(p ? monthName(p.m) : 'Last reading', lv != null ? `${num(lv)} ${unit(m)}` : 'None yet'), tile('Used', used != null ? `${num(used)} ${unit(m)}${j === 'ok' && m.avg > 0 ? ', normal' : ''}` : '-')), p && m.k !== 'water' && +v >= p.v ? amount(between(p, { m: month, v: +v, at }, R.prices, m.fee), !!before) : null, (j === 'lower' || j === 'high') && h('.note.bad', {}, icon('warn', 21), h('span', {}, `${j === 'lower' ? 'This is lower than last time.' : 'This is much higher than usual.'} Look at the meter again. If you save it, someone checks it.`))] };
+  return { j, parts: v === null ? null : [h('.tiles', {}, tile(p ? monthName(p.m) : 'Last reading', lv != null ? `${num(lv)} ${unit(m)}` : 'None yet'), tile('Used', used != null ? `${num(used)} ${unit(m)}${j === 'ok' && m.avg > 0 ? ', normal' : ''}` : '-')), p && m.k !== 'water' && !m.net && +v >= p.v ? amount(between(p, { m: month, v: +v, at }, R.prices, m.fee), !!before) : null, (j === 'lower' || j === 'high') && h('.note.bad', {}, icon('warn', 21), h('span', {}, `${j === 'lower' ? 'This is lower than last time.' : 'This is much higher than usual.'} Look at the meter again. If you save it, someone checks it.`))] };
 }
 // One meter. The number is what counts. The photo helps, and "Confirm later" keeps it for the office.
 export function readPage(m, { show, back, nth, pic, access }, after) {
   const u = find(m.a), again9 = !!m.r; let at = null, photo = null, kept = null;
   const place = h('.note.warn', { hidden: true }), spot = h('span.pill.l'), shot = h('.ph'), file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true }), say = h('div');
   const showLoc = () => { place.hidden = !!L9.loc || L9.wait(); if (!place.hidden) put(place, icon('warn', 21), h('span', {}, L9.why)); spot.hidden = !place.hidden; put(spot, icon('pin', 17), L9.loc ? `Location found, ${Math.round(L9.loc.acc)} m` : 'Finding location'); }, L9 = locate(showLoc);
-  const field = input(`Number on the meter, ${unit(m)}`, 'value', '', { inputMode: 'decimal', maxLength: 16, autocomplete: 'off' }), inp = field.querySelector('input'), help = helper(inp); inp.classList.add('big');
+  const two = second(m), field = input(valueName(m, `Number on the meter, ${unit(m)}`), 'value', '', { inputMode: 'decimal', maxLength: 16, autocomplete: 'off' }), inp = field.querySelector('input'), help = helper(inp); inp.classList.add('big');
   const drawShot = () => put(shot, photo ? [h('button.full', { type: 'button', 'aria-label': 'Show the whole photo', onclick: e => e.currentTarget.classList.toggle('on') }, h('img', { src: photo, alt: 'Photo of the meter' })), h('button.pill.r', { type: 'button', onclick: () => file.click() }, icon('cam', 17), 'Retake')] : h('button.take', { type: 'button', onclick: () => file.click() }, icon('cam', 32), h('b', {}, 'Take the photo')), spot);
   const take = async p => { if (!p) return; try { photo = await shrink(p); if (!shot.isConnected) return; at = new Date().toISOString(); kept = L9.loc && { ...L9.loc }; if (!kept) setTimeout(() => { if (!kept && L9.loc) kept = { ...L9.loc }; }, 15000); drawShot(); f.dispatchEvent(new Event('input')); help.look(() => lookAt(m, photo)); } catch (e) { toast(e.message); } };
   file.addEventListener('change', () => { const p = file.files[0]; file.value = ''; take(p); }); drawShot(); showLoc();
@@ -123,16 +136,16 @@ export function readPage(m, { show, back, nth, pic, access }, after) {
   const before = () => { const v = numberIn(pv.querySelector('input').value), d = pd.querySelector('input').value; return first && v && /^\d{4}-\d\d-\d\d$/.test(d) ? { m: d.slice(0, 7), v: +v, at: d + 'T12:00:00+05:00', raw: v, date: d } : null; };
   // For the first time only: what the meter showed before, behind a tap.
   const ask9 = first && h('button.link.pvl9', { type: 'button', hidden: true, onclick: () => { prev.hidden = false; ask9.hidden = true; pv.querySelector('input').focus(); } }, 'Add the previous reading, if you know it');
-  const draw = () => { const v = numberIn(inp.value); if (ask9) ask9.hidden = v === null || !prev.hidden; put(say, meaning(m, v, at ?? new Date().toISOString(), thisMonth(), before()).parts); }; field.addEventListener('input', draw); if (prev) prev.addEventListener('input', draw);
+  const draw = () => { const v = numberIn(inp.value); if (ask9) ask9.hidden = v === null || !prev.hidden; put(say, meaning(m, v, at ?? new Date().toISOString(), thisMonth(), before()).parts, two?.say()); }; field.addEventListener('input', draw); two?.field.addEventListener('input', draw); if (prev) prev.addEventListener('input', draw);
   const save = async (later) => {
-    const typed = inp.value.trim(), v = numberIn(typed); if (typed && v === null || !later && v === null) { inp.focus(); throw Error('Write the number on the meter, such as 4512.7.'); } if (later && !photo && v === null) throw Error('Take a photo first, or write the number.');
+    const typed = inp.value.trim(), v = numberIn(typed); if (typed && v === null || !later && v === null) { inp.focus(); throw Error('Write the number on the meter, such as 4512.7.'); } if (later && !photo && v === null) throw Error('Take a photo first, or write the number.'); const b = two && (later ? two.typed() : two.need());
     const old = pv.querySelector('input').value.trim(), was = before(); if (!later && first && old && !was) throw Error('Write the previous reading as a number, such as 4512.7, with its date.'); if (!later && was && was.v > +v) throw Error('The previous reading cannot be higher than this one.');
-    const q = { ...work(m, at ?? new Date().toISOString(), kept ?? L9.loc, L9.why), ...(!later && was && { prev: { id: uuid(), value: was.raw, date: was.date } }), value: v ?? '', photo: photo ? photo.slice(photo.indexOf(',') + 1) : '', ...(later && { way: 'later' }) };
+    const q = { ...work(m, at ?? new Date().toISOString(), kept ?? L9.loc, L9.why), ...(!later && was && { prev: { id: uuid(), value: was.raw, date: was.date } }), value: v ?? '', ...(two && { back: b ?? '' }), photo: photo ? photo.slice(photo.indexOf(',') + 1) : '', ...(later && { way: 'later' }) };
     try { await keepWork(q); } catch { await (later ? api('POST', 'readings/visits', { ...q, kind: 'photo' }) : api('POST', 'readings', q)); await loadMonth(); } L9.stop(); clean(); R.last = m.a; after(later ? 'confirm' : 'done');
   };
-  const f = form('Confirm', () => save(false), field, help.box, ask9, prev, say); f.lastChild.prepend(icon('check'));
+  const f = form('Confirm', () => save(false), field, help.box, two?.field, ask9, prev, say); f.lastChild.prepend(icon('check'));
   if (!again9) f.append(h('button.btn.yel9', { type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { await save(true); } catch (x) { toast(x.message); } finally { b.disabled = false; } } }, icon('clock'), 'Confirm later'));
-  show([headOf(m, title(u), [nth, full(m), m.lv != null && `last ${num(m.lv)}`].filter(Boolean).join(', '), back), file, shot, place, f, access && !again9 && h('button.link.ctr9', { type: 'button', onclick: async () => { if (await mayLeave()) { clean(); L9.stop(); access(); } } }, icon('lock', 17), 'No access')]);
+  show([headOf(m, title(u), [nth, full(m), m.net && 'net meter', m.lv != null && !m.net && `last ${num(m.lv)}`, listName(m, u)].filter(Boolean).join(', '), back), file, shot, place, f, access && !again9 && h('button.link.ctr9', { type: 'button', onclick: async () => { if (await mayLeave()) { clean(); L9.stop(); access(); } } }, icon('lock', 17), 'No access')]);
   clean(); whenGone(f, L9.stop); if (pic) pic.then(take);
 }
 // Nobody could get to the meter. It stays open, and a photo or a number later in the month takes its place.

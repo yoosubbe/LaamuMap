@@ -1,6 +1,7 @@
 // The meters of a house, and what happens to them when a house moves.
 import { monthOf, hidden } from './readings.js';
 import { can, houses, businesses } from './kit.js';
+import { CODE, CODE_COLS } from './codes.js';
 // A contact number is personal: only people who may see the details of houses get it, and only they can change it.
 export const phoneOf = v => { const t = String(v ?? '').trim(); return /^\+?[\d\s-]{3,20}$/.test(t) ? t.replace(/[\s-]/g, '') : t ? null : ''; };
 // Every right has its own switch. The right to add is `addmeters`, from before there were four.
@@ -41,8 +42,8 @@ export function meterRoutes({ on, need, str, q, tx, log, hear, saveSetting }) {
   const may = (user, right) => need(can(user, right), 'Your account does not have the right to do this.', 403);
   const saveMeters = async (t, user, id, L, add, only = null) => {
     const before = {}, after = {}, made = [], body = { meters: L }; need(L.length <= 60, 'That is too many meters.');
-    const have = new Map((await t('SELECT id::int,kind,label,meter_number,fee,sub,phone,business::int FROM meters WHERE active AND (address_id=$1 OR $1::text IS NULL AND address_id IS NULL AND id=$2)', [id, only])).map(x => [x.id, x]));
-    const show = x => `${x.kind}, ${x.label}, ${x.meter_number}${x.fee ? ', monthly fee' : ''}${x.sub ? `, Sub ${x.sub}` : ''}${S.has(x.business) ? `, for ${S.get(x.business)}` : ''}`, S = new Map((id ? await businesses.list(t, id) : []).map(b => [Number(b.id), b.en || b.dv])), tel = can(user, 'details');
+    const have = new Map((await t('SELECT id::int,kind,label,meter_number,fee,sub,phone,net,business::int FROM meters WHERE active AND (address_id=$1 OR $1::text IS NULL AND address_id IS NULL AND id=$2)', [id, only])).map(x => [x.id, x]));
+    const show = x => `${x.kind}, ${x.label}, ${x.meter_number}${x.net ? ', net meter' : ''}${x.fee ? ', monthly fee' : ''}${x.sub ? `, Sub ${x.sub}` : ''}${S.has(x.business) ? `, for ${S.get(x.business)}` : ''}`, S = new Map((id ? await businesses.list(t, id) : []).map(b => [Number(b.id), b.en || b.dv])), tel = can(user, 'details');
     if (!add) for (const o of have.values()) {
       if (body.meters.some(x => Number(x.id) === o.id)) continue;
       may(user, DELETE); const used = (await t('SELECT 1 FROM readings WHERE meter_id=$1 UNION ALL SELECT 1 FROM meter_reading_visits WHERE meter_id=$1 LIMIT 1', [o.id])).length;
@@ -58,16 +59,17 @@ export function meterRoutes({ on, need, str, q, tx, log, hear, saveSetting }) {
       // What a screen does not send stays as it is. An older phone knows nothing about the Sub, the contact number and the business.
       n.sub = x.sub === undefined ? o?.sub ?? null : str(x.sub, 20).replace(/\D/g, '') || null; n.phone = x.phone === undefined || !tel ? o?.phone ?? null : phoneOf(x.phone); need(n.phone !== null || x.phone === undefined || !tel, 'Write the contact number with digits only, such as 7000000.'); n.phone ||= null;
       n.business = x.business === undefined ? o?.business ?? null : Number(x.business) || null; need(!n.business || n.business === o?.business || S.has(n.business), 'This business is no longer in this house.', 409);
+      n.net = n.kind === 'electricity' && (x.net === undefined ? o?.net ?? false : !!x.net);
       if (o) {
         const called = (o.phone ?? null) !== n.phone;
-        if (show(o) !== show(n) || called) { may(user, EDIT); await t('UPDATE meters SET kind=$2,label=$3,meter_number=$4,fee=$5,sub=$6,phone=$7,business=$8 WHERE id=$1', [o.id, n.kind, n.label, n.meter_number, n.fee, n.sub, n.phone, n.business]); before['meter ' + o.id] = show(o); after['meter ' + o.id] = show(n) + (called ? ', contact number changed' : ''); }
+        if (show(o) !== show(n) || called) { may(user, EDIT); await t('UPDATE meters SET kind=$2,label=$3,meter_number=$4,fee=$5,sub=$6,phone=$7,business=$8,net=$9,look=CASE WHEN meter_number=$4 AND sub IS NOT DISTINCT FROM $6 THEN look END WHERE id=$1', [o.id, n.kind, n.label, n.meter_number, n.fee, n.sub, n.phone, n.business, n.net]); before['meter ' + o.id] = show(o); after['meter ' + o.id] = show(n) + (called ? ', contact number changed' : ''); }
       } else {
         may(user, 'addmeters');
         // The number that the house had before meters had their own goes to its first meter. Who sees the number has it in the form already.
         if (id && !tel && !have.size && !made.length) n.phone = phoneOf(await houses.contactOf(t, id)) || null;
         // A second one without a name gets the next number, as on the printed list.
         if (!str(x.label, 80)) { const same = (await t('SELECT count(*)::int n FROM meters WHERE address_id=$1 AND active AND kind=$2 AND business IS NOT DISTINCT FROM $3::bigint', [id, n.kind, n.business]))[0].n; if (same) n.label = `Meter ${same + 1}`; }
-        const [r] = await t('INSERT INTO meters(address_id,kind,label,meter_number,fee,sub,phone,business) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [id, n.kind, n.label, n.meter_number, n.fee, n.sub, n.phone, n.business]);
+        const [r] = await t('INSERT INTO meters(address_id,kind,label,meter_number,fee,sub,phone,business,net) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [id, n.kind, n.label, n.meter_number, n.fee, n.sub, n.phone, n.business, n.net]);
         after['meter ' + r.id] = show(n); made.push(Number(r.id));
       }
     }
@@ -86,7 +88,7 @@ export function meterRoutes({ on, need, str, q, tx, log, hear, saveSetting }) {
   // One meter, from its own form. The other meters of the house stay as they are.
   on('PUT', 'meters/(\\d+)', [EDIT, DELETE], ({ user, m, body }) => tx(async t => {
     const [x] = await t('SELECT address_id a FROM meters WHERE id=$1 AND active', [m[1]]); need(x, 'This meter is no longer in the list.', 404); const a = x.a ? await houseOf(t, x.a) : { id: null, name_en: 'No house' }, id = Number(m[1]);
-    const L = (await t('SELECT id::int,kind,label,meter_number number,fee FROM meters WHERE active AND (address_id=$1 OR $1::text IS NULL AND id=$2) ORDER BY id', [a.id, id])).filter(y => !body.remove || y.id !== id).map(y => y.id === id ? { kind: body.kind, label: body.label, number: body.number, fee: body.fee, sub: body.sub, phone: body.phone, business: body.business, id } : y);
+    const L = (await t('SELECT id::int,kind,label,meter_number number,fee FROM meters WHERE active AND (address_id=$1 OR $1::text IS NULL AND id=$2) ORDER BY id', [a.id, id])).filter(y => !body.remove || y.id !== id).map(y => y.id === id ? { kind: body.kind, label: body.label, number: body.number, fee: body.fee, sub: body.sub, phone: body.phone, business: body.business, net: body.net, id } : y);
     const r = await saveMeters(t, user, a.id, L, false, id); if (Object.keys(r.after).length || Object.keys(r.before).length) await log(t, user, body.remove ? 'Meter removed' : 'Meters changed', a.name_en || a.name_dv || a.id, r.before, r.after); return {};
   }));
   // Which meters of the house are for a business. The others of the house stay as they are.
@@ -116,8 +118,8 @@ export function meterRoutes({ on, need, str, q, tx, log, hear, saveSetting }) {
     await log(t, user, L.length === 1 ? 'Meter removed' : 'Meters removed', L.length === 1 ? L[0].house ?? 'No house' : `${L.length} meters`, Object.fromEntries(L.map(x => ['meter ' + x.id, `${x.kind}, ${x.label}, ${x.no}, ${x.house ?? 'No house'}`])), {}); return { removed: L.length };
   }));
   // Every meter with its last reading that counts, for the lists of meters. The screen knows the names of the houses.
-  on('GET', 'meters', 'meters', ({ user }) => q(`SELECT m.id::int,m.address_id a,m.kind,m.label,m.meter_number number,m.sub,m.fee,m.business::int,${can(user, 'details') ? 'm.phone,' : ''}${hidden(user)} hid,CASE WHEN ${hidden(user)} THEN NULL ELSE r.value::float END v,CASE WHEN ${hidden(user)} THEN NULL ELSE to_char(r.month,'YYYY-MM') END AS month FROM meters m
-    LEFT JOIN LATERAL (SELECT value,month FROM counted WHERE meter_id=m.id ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) r ON true WHERE m.active ORDER BY m.address_id,m.kind,m.id`));
+  on('GET', 'meters', 'meters', ({ user }) => q(`SELECT m.id::int,m.address_id a,m.kind,m.label,m.meter_number number,m.sub,m.fee,m.ctype,${CODE_COLS},(m.code_name IS NOT NULL OR m.code_category IS NOT NULL) AS own,m.net,m.look,m.list_name ln,m.business::int,${can(user, 'details') ? 'm.phone,' : ''}${hidden(user)} hid,CASE WHEN ${hidden(user)} THEN NULL ELSE r.value::float END v,CASE WHEN ${hidden(user)} THEN NULL ELSE r.back::float END back,CASE WHEN ${hidden(user)} THEN NULL ELSE to_char(r.month,'YYYY-MM') END AS month FROM meters m ${CODE}
+    LEFT JOIN LATERAL (SELECT value,month,back FROM counted WHERE meter_id=m.id ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) r ON true WHERE m.active ORDER BY m.address_id,m.kind,m.id`));
   on('GET', 'metered', ['addmeters', 'assign', 'read'], () => q('SELECT address_id a,array_agg(id::int ORDER BY id) m FROM meters WHERE active AND address_id IS NOT NULL GROUP BY 1').then(r => Object.fromEntries(r.map(x => [x.a, x.m]))));
 
   // Another part of the app moves, joins or removes houses. Everything here runs inside the same change.

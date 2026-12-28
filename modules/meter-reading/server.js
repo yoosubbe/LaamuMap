@@ -4,17 +4,19 @@ import { meterRoutes } from './meters.js';
 import { readingRoutes, historySql, hidden } from './readings.js';
 import { listRoutes } from './lists.js';
 import { prelistRoutes } from './prelist.js';
+import { codeRoutes, CODE, CODE_COLS } from './codes.js';
+import { printedRoutes } from './printed.js';
 
 export default function start(app) {
-  setKit(app); const { on, need, str, q, tx, log, changed, setting, saveSetting, can } = app;
-  meterRoutes(app); readingRoutes(app); listRoutes(app); prelistRoutes(app);
+  setKit(app); codeRoutes(app); const { on, need, str, q, tx, log, changed, setting, saveSetting, can } = app;
+  meterRoutes(app); readingRoutes(app); listRoutes(app); prelistRoutes(app, printedRoutes(app));
   const hex = v => { v = str(v, 9).toLowerCase(); if (/^[0-9a-f]{6}$/.test(v)) v = '#' + v; need(/^#[0-9a-f]{6}$/.test(v), 'Write the colour as a code, such as #CFE0FF.'); return v; };
   on('PUT', 'readingcolors', ['check', 'fields'], ({ user, body }) => tx(async t => {
     const was = colors(await setting('reading_colors')), v = Object.fromEntries(['done', 'todo', 'confirm', 'access'].map(k => [k, body[k] === undefined ? was[k] : hex(body[k])])); v.partly = v.confirm; await saveSetting(t, 'reading_colors', v); await log(t, user, 'Reading colours changed', null, null, v); return {};
   }).then(r => { changed(); return r; }));
   // What was the colour of "Partly" is now the colour of "To confirm".
   const colors = v => ({ access: '#f3b8a4', confirm: v?.partly ?? '#ffd873', ...v });
-  const meters = (id, user) => q(`SELECT m.id::int,${can(user, 'details') ? 'm.phone,' : ''}m.kind,m.label,m.meter_number number,m.fee,m.sub,m.business::int,m.phases ph,m.ctype,${hidden(user)} hid,(${historySql(14, user)}) h FROM meters m WHERE m.address_id=$1 AND m.active ORDER BY m.kind,m.id`, [id]);
+  const meters = (id, user) => q(`SELECT m.id::int,${can(user, 'details') ? 'm.phone,' : ''}m.kind,m.label,m.meter_number number,m.fee,m.sub,m.business::int,m.phases ph,m.ctype,${CODE_COLS},m.net,m.look,m.list_name ln,${hidden(user)} hid,(${historySql(14, user)}) h FROM meters m ${CODE} WHERE m.address_id=$1 AND m.active ORDER BY m.kind,m.id`, [id]);
   return {
     house: async ({ user, id }) => can(user, 'meters') ? { meters: await meters(id, user) } : null,
     map: async ({ user }) => user ? { readingColors: colors(await setting('reading_colors')), ...(can(user, 'meters') && { prices: await setting('prices') }) } : null,

@@ -88,7 +88,7 @@ His words: "create a meter list, and filters: not binded to house, binded to hou
 - The rights are `addmeters` (Add meters), `meter-reading.edit`, `meter-reading.move`, `meter-reading.delete`. The server checks them on the older addresses too. Removing a whole house from Houses now also needs Delete meters.
 - In the menu it is "All meters", because "Meters" is the mode on the map.
 
-## 9. The list of all meters as a PDF, and the Reading list name (28 December 2026): waits for "build"
+## 9. The list of all meters as a PDF, and the Reading list name (28 December 2026): built in 1.7.0
 His words: "i have the pdf list of all the meters now, there is one difference in address in the meter list. so if a house name matches the meter list name that becomes the actual address, if not that address should be added as a note or Reading list name and bind to that block, do not show meter reading address in public view. it should only show in meter reading module".
 
 - The name matches a house: the meter goes to that house.
@@ -104,7 +104,7 @@ His words: "i have the pdf list of all the meters now, there is one difference i
 - **The water list** (a second PDF, the same day): 14 pages, 557 rows, the same columns, no phase, readings with 4 decimals, meter numbers with letters. Every AC No. on it is on the electricity list too, with the same name. So a water meter goes to the house of its AC No., and nobody has to choose twice. One water meter number is there two times, so the app must ask which one is right instead of failing.
 - Both PDFs can be uploaded, in any order. A house chosen for an AC No. counts for its other meter too.
 
-## 10. Net meters (28 December 2026): waits for "build"
+## 10. Net meters (28 December 2026): built in 1.7.0
 His words: "there are net meters in included in the list", then a third PDF, "net meter list (electricity)".
 
 - The net meter list has 1 page, 28 rows, the same columns, no phase. All 28 AC numbers are on the electricity list too. The meter number is the same (one is different, asked), but the reading is another one. So a net meter has two numbers each month: power used (electricity list) and, as we understand it, power sent back (net meter list). He has not confirmed the second one yet.
@@ -113,3 +113,20 @@ His words: "there are net meters in included in the list", then a third PDF, "ne
 - Asked: how the bill is counted. Until he says it, no bill estimate for net meters.
 - The "DM-" numbers on the electricity list (19) are no net meters. All of them have reading 0. Probably disconnected, because the lists end with "DC: Disconnected". Asked.
 - Sample: `pdf-meter-list`, "Net meters".
+
+## 11. Codes on the lists: name and category (28 December 2026): built in 1.7.0
+His words: "keep bs as bs and msq as maq etc… keep DM as dm and i will decide write its names select and catogery for it i think there are stelco names on it too", then "show me first where i select catogery and names it". This took the place of "msq is mosques (Government)", which he wrote ten minutes before.
+
+- Every code stays as it is printed: D, B, BS, G, MSQ, SL, STELCO, and DM for numbers that start with DM. The app gives no meaning to BS, MSQ, SL, STELCO and DM by itself.
+- He writes a name and chooses a category for a code, or only for some meters with that code.
+- Only for people who may see meters.
+- Sample in the project files, `pdf-meter-list`, "Codes - name and category". He said "good now build".
+- Codes can get their name in All meters, "Codes on the lists". D and B are named Domestic and Business from the start.
+
+## 12. New house names take their meters (28 December 2026): built in 1.7.0
+His words: "when we add house names make it auto bind to the addresses".
+
+- When a house on the map gets the name of meters that wait, they go there by themselves, within some seconds. The module looks at it whenever something new is in the history, because the kit has no message for a changed name.
+- More than one house with the name, or only almost the same: a person looks, under "Names without a house".
+- A block that someone chose keeps no name, or its own. The name from the list is never put on the map.
+- Still open: whether the second number of a net meter is power sent back, and how its bill is counted. One net meter has two numbers on the two lists, and one water meter number is there twice. They wait under "To check".

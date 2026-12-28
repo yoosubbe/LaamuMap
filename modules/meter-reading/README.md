@@ -11,3 +11,7 @@ A photo to confirm later, and "No access", are rows in `meter_reading_visits`. T
 Tests, on a new test map after `setup_fresh.py` and `t18.py`: `tests/business.py`, then `tests/sheets.py` and `node tests/screens.cjs` for the screens. `tests/visits.py` and `node tests/flow.cjs` go through the whole way of a reading: own houses only, photo, Confirm, Confirm later, No access, the office, the manager.
 
 `tests/meterlist.py` and `node tests/meterlist.cjs` go through the list of all meters: without a house, moving, deleting, and a right for each.
+
+`printed.js` takes the printed lists of all meters as PDF (electricity, water, net meters). `pdf/` reads the PDF in its own process, `match.js` finds the house for a name on the list. A name without a house waits as a house without a place ("loose"). `settle` moves its meters when a house on the map gets that name. `list_name` of a meter is the "Reading list name": never send it to someone who may not see meters. `codes.js` holds what the codes of the lists are called. A net meter has a second number, `back`, next to the reading.
+
+`tests/printed.py` makes its own invented PDFs (`make_pdf.py`). `python3 printed.py FOLDER` only writes them, for `node tests/printed.cjs FOLDER`.

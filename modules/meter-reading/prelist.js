@@ -6,15 +6,18 @@ import { randomUUID } from 'node:crypto';
 import { readSheet, can, workbook, norm, far, PLACED, houses, businesses } from './kit.js';
 import { monthOf } from './readings.js';
 import { phoneOf, moveTo, DELETE } from './meters.js';
+import { readPrinted } from './printed.js';
 const close = (a, b) => a.length > 3 && b.length > 3 && far(a, b) <= Math.min(2, Math.floor(Math.min(a.length, b.length) / 3));
-const mnum = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''), TYPES = ['D', 'B', 'BS', 'G'];
-const nice = s => s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/\s+/g, ' ').trim();
+export const mnum = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// The codes as they are printed. What they mean is for the owner to say.
+export const TYPES = ['D', 'B', 'BS', 'G', 'MSQ', 'SL', 'STELCO'];
+const nice = s => s.toLowerCase().replace(/(^|[\s(./-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/\s+/g, ' ').trim();
 const mixed = s => /[a-z]/.test(s) && /[A-Z]/.test(s);
 
 // "SEA VIEW 2 (1.PH) 7000000" is a name, the phases of an electricity meter, and a phone number.
 export function splitAddress(s) {
   s = String(s ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim(); const o = {}; let m = /\(?\s*([1-3])\s*[.,]?\s*P\s*\.?\s*H\s*\.?\s*\)?/i.exec(s); if (m) { o.ph = m[1] === '3' ? 3 : 1; s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length); }
-  m = /(?:^|\D)([3679](?:[ -]?\d){6})\s*$/.exec(s); if (m) { o.phone = m[1].replace(/\D/g, ''); s = s.slice(0, m.index + (m[0].length - m[0].trimStart().length)).concat(/\d/.test(m[0][0]) ? '' : m[0][0] === '(' ? '' : m[0][0]); }
+  m = /(?:^|\D)([3679](?:[ -]?\d){6})\s*\/?\s*$/.exec(s); if (m) { o.phone = m[1].replace(/\D/g, ''); s = s.slice(0, m.index + (m[0].length - m[0].trimStart().length)).concat(/\d/.test(m[0][0]) ? '' : m[0][0] === '(' ? '' : m[0][0]); }
   s = s.trim().replace(/([A-Za-z])(\d+)$/, '$1 $2').replace(/\s*\(\s*$/, '').replace(/\s+/g, ' ').trim(); o.name = mixed(s) ? s : nice(s); return o;
 }
 // The year on the paper is cut off ("20-11-20"). It means the last day like that before today.
@@ -22,7 +25,7 @@ export function dateOf(v, now = new Date()) {
   if (v instanceof Date) return isNaN(v) ? null : v.toISOString().slice(0, 10); const s = String(v ?? '').trim(); let m = /^(20\d\d)-(\d\d)-(\d\d)/.exec(s), y, mo, d; if (m) [y, mo, d] = [+m[1], +m[2], +m[3]]; else { m = /^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2,4})\b/.exec(s); if (!m) return null; [d, mo, y] = [+m[1], +m[2], +m[3]]; if (m[3].length === 2 && y !== 20) y += 2000; else if (m[3].length !== 4) y = 0; }
   const f = Y => { const t = new Date(Date.UTC(Y, mo - 1, d)); return t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? t : null; }, today = now.getTime() + 5 * 36e5; if (!y) { y = new Date(today).getUTCFullYear(); const t = f(y); if (!t || t.getTime() > today) y--; } return f(y)?.toISOString().slice(0, 10) ?? null;
 }
-const reading = v => { if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? String(Math.round(v * 1e4) / 1e4) : null; const s = String(v ?? '').replace(/\s/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.'); return /^\d{1,11}(\.\d{1,4})?$/.test(s) ? s : null; };
+export const reading = v => { if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? String(Math.round(v * 1e4) / 1e4) : null; const s = String(v ?? '').replace(/\s/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.'); return /^\d{1,11}(\.\d{1,4})?$/.test(s) ? s : null; };
 const heading = L => { L = L.map(s => String(s).trim()).filter(s => s && !/pre\W*read|list$/i.test(s)); return { title: L[0] ?? '', who: L.length > 1 ? L.at(-1).replace(/^.*:\s*/, '') : '' }; };
 
 /* ---------- Excel ---------- */
@@ -59,19 +62,20 @@ export const readPhotoFile = (jpg, dir) => { const go = async () => {
   try { return await new Promise((ok, no) => { const c = fork(path.join(import.meta.dirname, 'ocr', 'read.mjs'), [a, b], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [] }), t = setTimeout(() => c.kill('SIGKILL'), 85000); c.on('error', () => { clearTimeout(t); no(Error('start')); }); c.on('exit', () => { clearTimeout(t); try { const r = JSON.parse(fs.readFileSync(b, 'utf8')); r.words ? ok(r.words) : no(Error(r.error)); } catch { no(Error('stopped')); } }); }); } finally { for (const f of [a, b]) fs.rmSync(f, { force: true }); }
 }; const p = line.then(go, go); line = p.catch(() => {}); return p; };
 
-export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
+export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }, printed) {
   const dir = path.join(dataDir, 'tmp'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const full = u => can(u, 'prelist') && can(u, 'addmeters'), title = a => a.en || a.dv || (a.n ? `Plot ${a.n}` : 'No name yet'), readers = () => q("SELECT id::int,username FROM users WHERE may(id,'read') ORDER BY lower(username)");
   // Whatever arrives is made clean again. Nothing is trusted because it looked right on the phone.
-  const tidy = R => { need(Array.isArray(R) && R.length && R.length <= 3000, 'No rows were found in this list.'); return R.map((r, i) => ({ n: Number.isSafeInteger(+r.n) && r.n > 0 ? +r.n : i + 1, sub: str(r.sub, 20).replace(/\D/g, ''), name: str(r.name, 200), phone: str(r.phone, 20).replace(/\D/g, '').slice(0, 12), ph: [1, 3].includes(+r.ph) ? +r.ph : null, type: TYPES.includes(str(r.type, 3).toUpperCase()) ? str(r.type, 3).toUpperCase() : '', no: mnum(str(r.no, 40)), date: dateOf(str(r.date, 12)), last: reading(str(r.last, 20)), ...(r.alt && typeof r.alt === 'object' && { alt: { no: r.alt.no ? mnum(str(r.alt.no, 40)) : undefined, last: r.alt.last ? reading(str(r.alt.last, 20)) : undefined } }), doubt: (Array.isArray(r.doubt) ? r.doubt : []).filter(x => ['name', 'sub', 'type', 'no', 'last'].includes(x)), ...(Array.isArray(r.box) && r.box.length === 5 && r.box.every(Number.isFinite) && { box: r.box, p: +r.p || 0 }) })); };
+  const tidy = R => { need(Array.isArray(R) && R.length && R.length <= 3000, 'No rows were found in this list.'); return R.map((r, i) => ({ n: Number.isSafeInteger(+r.n) && r.n > 0 ? +r.n : i + 1, sub: str(r.sub, 20).replace(/\D/g, ''), name: str(r.name, 200), phone: str(r.phone, 20).replace(/\D/g, '').slice(0, 12), ph: [1, 3].includes(+r.ph) ? +r.ph : null, type: TYPES.includes(str(r.type, 6).toUpperCase()) ? str(r.type, 6).toUpperCase() : '', no: mnum(str(r.no, 40)), date: dateOf(str(r.date, 12)), last: reading(str(r.last, 20)), ...(r.alt && typeof r.alt === 'object' && { alt: { no: r.alt.no ? mnum(str(r.alt.no, 40)) : undefined, last: r.alt.last ? reading(str(r.alt.last, 20)) : undefined } }), doubt: (Array.isArray(r.doubt) ? r.doubt : []).filter(x => ['name', 'sub', 'type', 'no', 'last'].includes(x)), ...(Array.isArray(r.box) && r.box.length === 5 && r.box.every(Number.isFinite) && { box: r.box, p: +r.p || 0 }) })); };
   // A list with last readings of this month is for the next one. Someone who gives out lists can choose a later month.
   const after = m => { const d = new Date(m + '-15'); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 7); };
   const monthFor = (rows, want) => { const now = monthOf(), last = rows.reduce((s, r) => r.date && r.date > s ? r.date : s, '').slice(0, 7), m = last >= now ? after(last) : now; return want === after(now) && want > m ? want : m; };
   const kind = r => r.ph ? 'electricity' : 'water';
 
-  on('POST', 'prelist/read', ['read', 'prelist', 'assign'], async ({ body }) => {
+  on('POST', 'prelist/read', ['read', 'prelist', 'assign'], async ({ user, body }) => {
+    if (body.subarray(0, 1024).includes('%PDF-')) { need(full(user), 'Only someone who can add houses and meters can upload this PDF.', 403); return readPrinted(body, dir, need); }
     if (body[0] === 0xff && body[1] === 0xd8) { let W; try { W = await readPhotoFile(body, dir); } catch (e) { console.error('Photo of a list:', e.message); need(false, 'This photo could not be read. Take it again, straight from above and in good light.'); } const r = fromWords(W); need(r.rows.length, 'No rows were found in this photo. Take it again, straight from above and in good light.'); return { ...r, photo: true }; }
-    let G; try { G = await readSheet(body); } catch { need(false, 'This file could not be read. Use an Excel workbook (.xlsx) or a photo.'); } const r = fromSheet(G); if (!r) return { names: true }; // Another kind of Excel: house names, maybe with a reader. See lists/preview.
+    let G; try { G = await readSheet(body); } catch { need(false, 'This file could not be read. Use a PDF, an Excel workbook (.xlsx) or a photo.'); } const r = fromSheet(G); if (!r) return { names: true }; // Another kind of Excel: house names, maybe with a reader. See lists/preview.
     need(r.rows.length, 'No rows were found in this list.'); return r;
   }, 30e6);
 
@@ -147,7 +151,7 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
   /* ---------- the houses panel ---------- */
   on('GET', 'houses', 'meters', async ({ user }) => ({
     shops: (await businesses.list(q)).map(b => ({ house: b.house, en: b.en, dv: b.dv, whole: b.whole })),
-    houses: await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${PLACED} placed,coalesce(m.e,0) e,coalesce(m.w,0) w,m.nos FROM addresses a LEFT JOIN (SELECT address_id,count(*) FILTER (WHERE kind='electricity')::int e,count(*) FILTER (WHERE kind='water')::int w,array_agg(meter_number||' '||coalesce(sub,'') ORDER BY id) nos FROM meters WHERE active GROUP BY 1) m ON m.address_id=a.id
+    houses: await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${PLACED} placed,coalesce(m.e,0) e,coalesce(m.w,0) w,m.nos,m.ln FROM addresses a LEFT JOIN (SELECT address_id,array_agg(DISTINCT list_name) FILTER (WHERE list_name IS NOT NULL) ln,count(*) FILTER (WHERE kind='electricity')::int e,count(*) FILTER (WHERE kind='water')::int w,array_agg(meter_number||' '||coalesce(sub,'') ORDER BY id) nos FROM meters WHERE active GROUP BY 1) m ON m.address_id=a.id
       WHERE a.place_id IS NULL AND (m.address_id IS NOT NULL OR (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL) AND NOT ${PLACED}) ORDER BY lower(coalesce(a.name_en,a.name_dv)) NULLS LAST,a.id`),
     waiting: full(user) ? await q('SELECT w.id,w.name,w.who,jsonb_array_length(w.rows) n,u.username by,w.added_at at FROM list_waiting w JOIN users u ON u.id=w.added_by ORDER BY w.id') : [] }));
   on('GET', 'prelist/waiting/(\\d+)', 'prelist', async ({ user, m }) => { need(full(user), 'Your account does not have the right to do this.', 403); const [w] = await q('SELECT name,who,rows FROM list_waiting WHERE id=$1', [m[1]]); need(w, 'These meters were already added.', 409); return w; });
@@ -157,7 +161,11 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
     need(full(user) && can(user, DELETE), 'Your account does not have the right to do this.', 403); need(body.remove, 'Bad request.'); await houses.remove(t, user, m[1]); return {};
   }).then(r => { changed(); return r; }));
   // A house from a list goes to its plot. Its meters go along, see "house.moved" in meters.js.
-  on('POST', 'houses/(p\\d+)/assign', 'addmeters', ({ user, m, body }) => tx(async t => { const [{ n }] = await t('SELECT count(*)::int n FROM meters WHERE address_id=$1 AND active', [m[1]]), id = await houses.assign(t, user, m[1], body.to, body.name); return { id, meters: n }; }).then(r => { changed(); return r; }));
+  on('POST', 'houses/(p\\d+)/assign', 'addmeters', ({ user, m, body }) => tx(async t => {
+    const [{ n }] = await t('SELECT count(*)::int n FROM meters WHERE address_id=$1 AND active', [m[1]]);
+    // A name from a printed list is only for this module. The plot does not take it, unless someone who may change names says so.
+    const w = body.name !== 'new' && await printed.isListed(t, m[1]), id = w ? await printed.place(t, user, w.id, body.to, w.name) : await houses.assign(t, user, m[1], body.to, body.name); return { id, meters: n };
+  }).then(r => { changed(); return r; }));
 
   /* ---------- a named list: remove it, or take it back to paper ---------- */
   on('PUT', 'lists/named', ['read', 'assign'], ({ user, body }) => tx(async t => {

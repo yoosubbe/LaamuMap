@@ -21,7 +21,7 @@ const addTo = (u, kind) => { preset = { id: u.id, kind }; app.open(u); };
 const addAny = h('button.btn.ad9', { type: 'button', onclick: () => { const u = M.sel && find(M.sel); if (u && !u.biz) return addTo(u, null); app.pickOne('Tap the house of the new meter', u => u.loose ? 'This house has no place on the map yet' : '', u => addTo(u, null), () => app.base()); } }, icon('plus'), 'Add a meter');
 export function metersPanel() {
   if (!all) return { title: 'Meters', sub: 'Loading the meters', ids: [], empty: 'Loading the meters' }; const wide = app.wide(), H = [...byMeter.keys()].map(id => find(id)).filter(Boolean), E = empty(), line = m => h('.wlk', {}, h('i.' + ic(m), {}, icon(ic(m), 19)), h('div', {}, h('b', { dir: 'auto' }, named(m)), h('small', {}, `No. ${m.number}`)));
-  const hit = u => !words || [u.en, u.dv, u.n, ...(u.b ?? []).flatMap(b => [b.en, b.dv]), ...(byMeter.get(u.id) ?? []).flatMap(m => [m.number, m.sub])].some(t => norm(t).includes(words)), V = (tab === 'yes' ? H : E).filter(hit), name = u => u.en || u.dv || u.n, byName = V => V.sort((a, b) => title(a).localeCompare(title(b), 'en', { numeric: true }));
+  const hit = u => !words || [u.en, u.dv, u.n, ...(u.b ?? []).flatMap(b => [b.en, b.dv]), ...(byMeter.get(u.id) ?? []).flatMap(m => [m.number, m.sub, m.ln])].some(t => norm(t).includes(words)), V = (tab === 'yes' ? H : E).filter(hit), name = u => u.en || u.dv || u.n, byName = V => V.sort((a, b) => title(a).localeCompare(title(b), 'en', { numeric: true }));
   // By name on a computer, with the houses that have no name yet at the end. On a phone the nearest comes first.
   const L = wide ? [...byName(V.filter(name)), ...near.sort(V.filter(u => !name(u)), last)] : near.sort(V, last);
   return {

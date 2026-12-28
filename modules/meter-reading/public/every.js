@@ -18,7 +18,7 @@ export function everyPanel(month) {
   if (!R.month) return { title: 'Everyone', sub: 'Loading the meters', ids: [], empty: 'Loading the meters' };
   const U = [...R.by.keys()].map(id => find(id)).filter(u => u && of(u.id).length), all = U.flatMap(u => of(u.id)), done = all.filter(isDone).length, C = U.filter(u => needsCheck(u.id)), N = { all: U.length, check: C.length }; for (const [k] of STATES) N[k] = U.filter(u => has(of(u.id), k)).length;
   if (tab === 'check' && !C.length) tab = 'all';
-  const L = (tab === 'check' ? C : U.filter(u => has(of(u.id), tab))).filter(u => !words || [u.en, u.dv, u.n, ...of(u.id).flatMap(m => [m.no, m.sub])].some(t => norm(t).includes(words))).sort((a, b) => title(a).localeCompare(title(b), 'en', { numeric: true })), name = who && R.people.find(p => p.id === who)?.name;
+  const L = (tab === 'check' ? C : U.filter(u => has(of(u.id), tab))).filter(u => !words || [u.en, u.dv, u.n, ...of(u.id).flatMap(m => [m.no, m.sub, m.ln])].some(t => norm(t).includes(words))).sort((a, b) => title(a).localeCompare(title(b), 'en', { numeric: true })), name = who && R.people.find(p => p.id === who)?.name;
   return {
     title: `${name ?? 'Everyone'}, ${monthName(R.month)}`, sub: `${num(done)} of ${num(all.length)} meters done`, short: `${name ? `${name}, ` : ''}${num(done)} of ${num(all.length)}${C.length && !name ? `, ${num(C.length)} to check` : ''}`, bar: all.length ? done / all.length : 0, tool: month && { icon: 'file', name: 'Months and Excel', go: () => month() },
     top: [people(), flt9(N, tab, C.length ? [['check', 'To check']] : []), app.wide() && find9], ids: L.map(u => u.id),

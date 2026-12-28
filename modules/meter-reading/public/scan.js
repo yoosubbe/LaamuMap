@@ -3,7 +3,8 @@ import { $, h, icon, api, toast, page, clean, ask, safe, shrink, monthName, num 
 import { check } from './houses.js';
 import { checkList } from './lists.js';
 import { thisMonth } from './read.js';
-const MAX = 12, bytes = u => new Blob([Uint8Array.from(atob(u.slice(u.indexOf(',') + 1)), c => c.charCodeAt(0))]), isPhoto = f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name);
+import { printedPage, readPdfs } from './printed.js';
+const FILE = 'PDF or Excel', isPdf = f => /pdf$/i.test(f.type || f.name), MAX = 12, bytes = u => new Blob([Uint8Array.from(atob(u.slice(u.indexOf(',') + 1)), c => c.charCodeAt(0))]), isPhoto = f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name);
 // A computer with a mouse has no camera for paper. Its large button chooses photos.
 const mouse = () => matchMedia('(hover:hover) and (pointer:fine)').matches;
 
@@ -23,20 +24,21 @@ const paper = n => h('.pap', { 'aria-hidden': 'true' }, h('.t'), Array.from({ le
 // o: { back, month, own: only for the person who is signed in, user: for this person, done }
 export function scanCard(o, title, text, small) {
   const pick = (f, a) => { const i = h('input', { type: 'file', hidden: true, onchange: () => { const F = [...i.files]; i.value = ''; if (F.length) f(F); }, ...a }); return i; }, st = () => ({ o, back: o.back, name: '', who: '', rows: [], photos: [], pages: [] });
-  const cam = pick(F => addPages(st(), F), { accept: 'image/*', capture: 'environment' }), pics = pick(F => addPages(st(), F), { accept: 'image/*', multiple: true }), file = pick(F => readExcel(st(), F[0], xl), { accept: '.xlsx' });
-  const xl = h('button', { type: 'button', onclick: () => file.click() }, icon('file', 20), h('span', {}, 'Excel')), ph = (c, t) => h('button' + c, { type: 'button', onclick: () => pics.click() }, icon('image', 20), t);
+  const cam = pick(F => addPages(st(), F), { accept: 'image/*', capture: 'environment' }), pics = pick(F => addPages(st(), F), { accept: 'image/*', multiple: true }), file = pick(F => readFiles(st(), F, xl), { accept: '.pdf,.xlsx,application/pdf', multiple: true });
+  const xl = h('button', { type: 'button', onclick: () => file.click() }, icon('file', 20), h('span', {}, FILE)), ph = (c, t) => h('button' + c, { type: 'button', onclick: () => pics.click() }, icon('image', 20), t);
   return h('.hero' + (small ? '.sml9' : ''), {}, h('.vf', {}, paper(small ? 5 : 11), h('.cnr', {}, h('i'), h('i'), h('i'), h('i')), h('.ray')), h('.htx', {}, h('h2', {}, title), h('p', {}, text), mouse() ? [ph('.bigb', 'Choose photos'), h('.par.solo9', {}, xl)] : [h('button.bigb', { type: 'button', onclick: () => cam.click() }, icon('cam', 21), 'Open the camera'), h('.par', {}, ph('', 'Photos'), xl)]), cam, pics, file);
 }
-export const scanPage = o => { scene('Scan a reading list', { back: o.back, sub: o.user ? `For ${o.user.username}, ${monthName(o.month, true)}` : monthName(o.month ?? thisMonth(), true) }, scanCard(o, 'Scan a reading list', 'From paper, a photo or Excel')); };
+export const scanPage = o => { scene('Scan a reading list', { back: o.back, sub: o.user ? `For ${o.user.username}, ${monthName(o.month, true)}` : monthName(o.month ?? thisMonth(), true) }, scanCard(o, 'Scan a reading list', 'From paper, a photo, PDF or Excel')); };
 
-// The app sees by itself which Excel it is: the printed list, houses with their reader, or only house names.
-async function readExcel(st, f, b) {
-  const o = st.o, t = b.lastChild; if (isPhoto(f)) return addPages(st, [f]); b.disabled = true; t.textContent = 'Reading';
+// The app sees by itself which file it is: the PDF of all meters, the printed list as Excel, houses with their reader, or only house names.
+async function readFiles(st, F, b) {
+  const o = st.o, t = b.lastChild, f = F[0]; if (F.every(isPhoto)) return addPages(st, F); b.disabled = true; t.textContent = 'Reading';
   try {
-    const r = await api('POST', 'prelist/read', f, { raw: true }); if (!b.isConnected) return;
+    if (F.length > 1) { if (!F.every(isPdf)) throw Error('Choose one Excel file, or only PDF files.'); return await readPdfs({ back: st.back }, F); }
+    const r = await api('POST', 'prelist/read', f, { raw: true }); if (!b.isConnected) return; if (r.pdf) return await printedPage({ back: st.back }, r);
     if (!r.names) { Object.assign(st, { name: r.title, who: r.who, rows: r.rows.map(x => ({ ...x, p: -1 })) }); return await check(st); }
     const v = await api('POST', 'lists/preview' + (o.own ? '?u=me' : o.user ? '?u=' + o.user.id : ''), f, { raw: true }); if (b.isConnected) checkList(v, { ...o, month: o.month ?? thisMonth(), name: f.name.replace(/\.xlsx$/i, ''), done: o.done ?? o.back });
-  } catch (e) { toast(e.message); } finally { b.disabled = false; t.textContent = 'Excel'; }
+  } catch (e) { toast(e.message); } finally { b.disabled = false; t.textContent = FILE; }
 }
 
 /* ---------- the pages ---------- */

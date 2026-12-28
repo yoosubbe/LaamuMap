@@ -17,7 +17,7 @@ const nothing = h('.nol9', {}, h('p', {}, 'You have no list yet. Scan your list,
 export function walkPanel() {
   if (!R.month) return { title: 'Read', sub: 'Loading the meters', ids: [], empty: 'Loading the meters' };
   const U = [...R.by.keys()].map(id => find(id)).filter(u => u && of(u).length), { all, done } = tally(), W = waiting().length, wide = app.wide(), none = !R.all && !R.given && !R.own, N = { all: U.length }; for (const [k] of STATES) N[k] = U.filter(u => has(of(u), k)).length;
-  const L = near.sort(U.filter(u => has(of(u), tab) && (!words || [u.en, u.dv, u.n, ...(u.b ?? []).flatMap(b => [b.en, b.dv]), ...of(u).flatMap(m => [m.no, m.sub])].some(t => norm(t).includes(words)))), R.last);
+  const L = near.sort(U.filter(u => has(of(u), tab) && (!words || [u.en, u.dv, u.n, ...(u.b ?? []).flatMap(b => [b.en, b.dv]), ...of(u).flatMap(m => [m.no, m.sub, m.ln])].some(t => norm(t).includes(words)))), R.last);
   if (!W) note = null; else if (!note || noted !== W) { noted = W; note = h('button.note.warn.nt9', { type: 'button', onclick: () => waitPage() }, icon('off', 20), h('span', {}, `${W} waiting to send`), icon('arrow', 18)); }
   return {
     title: `${none ? 'Read' : listOn() || !R.all ? 'My list' : 'Read'}, ${monthName(R.month)}`, sub: all ? `${num(done)} of ${num(all)} meters done` : none ? 'You have no list yet' : 'No meters yet', short: none ? 'No list yet' : `${num(done)} of ${num(all)}${N.confirm ? `, ${num(N.confirm)} to confirm` : ''}${W ? `, ${W} to send` : ''}`, bar: none ? null : all ? done / all : 0, tool: { icon: 'list', name: 'The list, with photos', go: () => listPage() },
