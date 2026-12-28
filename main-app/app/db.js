@@ -99,6 +99,8 @@ export async function open(opts) {
     await t("INSERT INTO settings VALUES('reef',$1) ON CONFLICT DO NOTHING", [JSON.stringify(S.reef)]);
     await t("INSERT INTO migrations(name) VALUES('013')"); if (before) nothingLost(before, await countAll(t));
   });
+  // 014: roads drawn by driving.
+  if (!had.has('014')) await tx(async t => { await t(fs.readFileSync(here('014.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('014')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

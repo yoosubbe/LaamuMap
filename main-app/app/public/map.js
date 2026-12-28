@@ -1,7 +1,8 @@
 // The map: the drawing's own lines, smooth movement, and finding what was tapped.
 import { $, drawing } from './ui.js';
 import { within, onEdge } from './cut.js';
-export const M = { shapes: [], byId: new Map(), places: new Map(), loose: new Map(), biz: new Map(), roads: [], units: [], cats: [], sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, guest: () => false, dots: false, preview: false, layer: 'my', place: null, islands: [], maxZoom: 20, nets: [], line: null, z: 1 };
+import { metresPerUnit } from './geo.js';
+export const M = { shapes: [], driven: [], words: [], byId: new Map(), places: new Map(), loose: new Map(), biz: new Map(), roads: [], units: [], cats: [], sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, guest: () => false, dots: false, preview: false, layer: 'my', place: null, islands: [], maxZoom: 20, nets: [], line: null, z: 1 };
 const cv = $('map'), g = cv.getContext('2d'), off = document.createElement('canvas'), o = off.getContext('2d');
 let W = 0, H = 0, D = 1, lines = [], texts = new Map(), loose = [], plain = false, lim = { x0: 0, x1: 1e4, y0: 0, y1: 9e3 };
 export const view = { x: 5000, y: 5400, k: .3 };
@@ -42,24 +43,28 @@ const edges = L => { const e = box({}, L.flatMap(l => { if (l.m || !l.s) return 
 export const LAND = {};
 // What a house can be marked as.
 export const MARK = { live: 'Lived in', build: 'Under construction', empty: 'Empty plot' };
-let coast = null, reef = null, grounds = []; const tinted = () => !!coast && !over(), isGreen = f => { const m = /^#(..)(..)(..)$/.exec(f ?? ''); if (!m) return false; const [r, g, b] = m.slice(1).map(x => parseInt(x, 16)); return g > r * 1.15 && g > b * 1.15; };
+let coast = null, reef = null, grounds = [], own9 = null; const tinted = () => !!coast && !over(), isGreen = f => { const m = /^#(..)(..)(..)$/.exec(f ?? ''); if (!m) return false; const [r, g, b] = m.slice(1).map(x => parseInt(x, 16)); return g > r * 1.15 && g > b * 1.15; };
 // Sea, sand, land and plots, under everything else. The canvas counts in the numbers of the drawing here.
 function shore(c, vis) {
   c.lineJoin = 'round'; for (const [col, w] of [[LAND.deep, 520], [LAND.reef, 220]]) { c.strokeStyle = col; if (reef) { c.lineWidth = w === 520 ? 380 : 40; c.stroke(reef); if (w === 220) { c.fillStyle = col; c.fill(reef); } } c.lineWidth = w; c.stroke(coast); }
   // The real coast. The land outside a drawing is green, with sand along the water.
   for (const i of M.islands) if (i.path) { c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(i.path); c.fillStyle = LAND.wild; c.fill(i.path); }
-  c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(coast); c.fillStyle = LAND.road; c.fill(coast, 'evenodd'); for (const p of grounds) c.fill(p, 'evenodd');
+  c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(coast); c.fillStyle = LAND.road; c.fill(coast, 'evenodd'); for (const p of grounds) c.fill(p, 'evenodd'); drivenRoads(c);
   c.fillStyle = LAND.plot; for (const s of M.shapes) if (!vis || vis(s)) c.fill(s.path);
 }
+// Roads drawn by driving. A road that a drawing shows already is not drawn a second time.
+function drivenRoads(c) { const t = c.getTransform(), k = Math.hypot(t.a, t.b), L = M.driven.filter(d => !d.h); if (!L.length) return; c.lineJoin = c.lineCap = 'round'; for (const [col, by] of [[LAND.line, 1.6], [LAND.road, 0]]) { c.strokeStyle = col; for (const d of L) { c.lineWidth = Math.max(d.u, 2.4 / k) + by / k; c.stroke(d.path); } } }
+// Is a spot on land that a drawing shows, also away from its plots?
+export const onLand = (x, y) => { own9 ??= document.createElement('canvas').getContext('2d'); return !!coast && own9.isPointInPath(coast, x, y, 'evenodd') || grounds.some(p => own9.isPointInPath(p, x, y, 'evenodd')); };
 // What a business is: its name, icon and colour.
 export const KIND = { shop: ['Shop', 'shop', '#bfe0f0'], cafe: ['Café', 'cup', '#ffd59b'], restaurant: ['Restaurant', 'food', '#ffc9a3'], other: ['Other', 'star', '#dbe4ea'] };
 // The point inside an area that is farthest from its edges.
 const heart = s => { let b = [s.cx, s.cy, -1]; for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const x = s.x0 + (s.x1 - s.x0) * i / 16, y = s.y0 + (s.y1 - s.y0) * j / 16; if (!within(s.p, x, y)) continue; const d = onEdge(s.p, x, y).d - Math.hypot(x - s.cx, y - s.cy) * .16; if (d > b[2]) b = [x, y, d]; } return b; };
 export function setMap(m, preview) {
   const b = m.background; plain = Array.isArray(b); M.preview = !!preview; if (m.colors) { Object.assign(LAND, m.colors); LAND.wild = mix(LAND.green, LAND.plot, .38); } if (!preview && 'place' in m) M.place = m.place;
-  const line = P => new Path2D('M' + P.map(p => p.join(' ')).join('L') + 'Z'), laid = l => { const q = new Path2D(); q.addPath(new Path2D(l.d), new DOMMatrix(l.m)); return q; }; M.islands = preview ? [] : (m.islands ?? []).map(i => ({ ...i, path: i.c && line(i.c) })); reef = !preview && m.reef ? line(m.reef) : null; grounds = preview ? [] : (m.ground ?? []).map(laid); coast = !preview && m.coast ? new Path2D(m.coast) : null;
+  const line = P => new Path2D('M' + P.map(p => p.join(' ')).join('L') + 'Z'), laid = l => { const q = new Path2D(); q.addPath(new Path2D(l.d), new DOMMatrix(l.m)); return q; }; M.islands = preview ? [] : (m.islands ?? []).map(i => ({ ...i, path: i.c && line(i.c) })); reef = !preview && m.reef ? line(m.reef) : null; grounds = preview ? [] : (m.ground ?? []).map(laid); coast = !preview && m.coast ? new Path2D(m.coast) : null; M.driven = preview || !m.place ? [] : (m.driven ?? []).map(d => ({ ...d, u: d.w / metresPerUnit(m.place), path: bend(d.p) }));
   lines = plain ? b.map(l => ({ f: l.fill, path: new Path2D('M' + l.points.map(p => p.join(' ')).join('L') + 'Z') })) : b.lines.map(l => { return { ...l, path: l.m ? laid(l) : new Path2D(l.d) }; });
-  texts = new Map(); loose = []; for (const t of plain ? [] : b.texts) if (t.id) texts.set(t.id, [...texts.get(t.id) ?? [], t]); else loose.push(t);
+  texts = new Map(); loose = []; for (const t of plain ? [] : b.texts) if (t.id) texts.set(t.id, [...texts.get(t.id) ?? [], t]); else loose.push(t); M.words = loose;
   M.shapes = m.shapes.map(s => { box(s, s.p); s.path = new Path2D('M' + s.p.map(p => p.join(' ')).join('L') + 'Z'); s.area = areaOf(s.p); s.i ??= 1; if (s.i > 1) { s.a0 = -north(); s.wd = span(s.p, s.a0); for (const t of texts.get(s.id) ?? []) t.w = span(s.p, t.a) * .9; } return s; }).sort((a, b) => b.area - a.area);
   M.byId = new Map(M.shapes.map(s => [s.id, s])); M.places = new Map((m.places ?? []).map(p => [p.id, { ...p, i: p.i ?? 1, h: true, place: true, parts: [] }]));
   for (const s of M.shapes) M.places.get(s.g)?.parts.push(s); for (const p of M.places.values()) if (p.parts.length) box(p, p.parts.flatMap(s => s.p)); else M.places.delete(p.id); for (const p of M.places.values()) p.w = p.parts[0].w;
