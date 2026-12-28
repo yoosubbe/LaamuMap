@@ -8,7 +8,7 @@ const short = (m, y) => monthName(m).slice(0, 3) + (y ? ` ${m.slice(2, 4)}` : ''
 function rowsOf(m) {
   const counts = r => r.s === 'accepted' || r.s === 'check' && !r.late, by = new Map(); for (const r of m.h) { const o = by.get(r.m); if (!o || counts(r) && (!counts(o) || o.s !== 'accepted' && r.s === 'accepted')) by.set(r.m, r); }
   const L = [...by.values()].sort((a, b) => a.m < b.m ? 1 : -1), C = L.filter(counts), out = [];
-  for (const r of L) { const p = counts(r) && C.find(x => x.m < r.m), b = p && between({ m: p.m, v: p.v, at: p.at }, { m: r.m, v: r.v, at: r.at }, m.net ? null : R.prices, m.fee && m.kind === 'electricity'); out.push({ ...r, ok: counts(r), b, last: p }); }
+  for (const r of L) { const p = counts(r) && C.find(x => x.m < r.m), b = p && between({ m: p.m, v: p.v, at: p.at }, { m: r.m, v: r.v, at: r.at }, m.net ? null : R.prices, m.fee && m.kind === 'electricity', m.kind === 'electricity'); out.push({ ...r, ok: counts(r), b, last: p }); }
   const all = []; let above = thisMonth(); if (L[0]) for (let k = step(above, -1), i = 0; k > L[0].m && i < 6; k = step(k, -1), i++) all.push({ m: k, gap: true });
   out.forEach((r, i) => { all.push(r); const next = out[i + 1]; if (next) for (let k = step(r.m, -1), n = 0; k > next.m && n < 12; k = step(k, -1), n++) all.push({ m: k, gap: true }); });
   return { rows: all, C, one: C.length > 0 && L.length === C.length && C.length === 1 };

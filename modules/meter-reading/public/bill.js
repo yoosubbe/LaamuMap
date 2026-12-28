@@ -14,5 +14,7 @@ export function bill(kwh, days, p, { fee = false, months = 1 } = {}) {
 const day = t => Math.floor((new Date(t).getTime() + 5 * 36e5) / 864e5);
 export const daysBetween = (a, b) => Math.max(1, day(b) - day(a));
 export const monthsBetween = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
-// Use and bill between a reading and the one before it. last and now: { m, v, at }
-export const between = (last, now, prices, fee) => { if (!last) return null; const used = Math.round((now.v - last.v) * 1e4) / 1e4, days = daysBetween(last.at, now.at), months = Math.max(1, monthsBetween(last.m, now.m)); return { used, days, months, bill: used >= 0 ? bill(used, days, priceFor(prices, now.m), { fee, months }) : null }; };
+// Electricity counts whole units: what stands after the dot is cut off.
+export const units = (m, v) => v == null || (m.k ?? m.kind) !== 'electricity' ? v : typeof v === 'number' ? Math.trunc(v) : String(v).replace(/\..*$/, '');
+// Use and bill between a reading and the one before it. last and now: { m, v, at }. cut: only whole units, for electricity.
+export const between = (last, now, prices, fee, cut) => { if (!last) return null; const used = cut ? Math.trunc(now.v) - Math.trunc(last.v) : Math.round((now.v - last.v) * 1e4) / 1e4, days = daysBetween(last.at, now.at), months = Math.max(1, monthsBetween(last.m, now.m)); return { used, days, months, bill: used >= 0 ? bill(used, days, priceFor(prices, now.m), { fee, months }) : null }; };

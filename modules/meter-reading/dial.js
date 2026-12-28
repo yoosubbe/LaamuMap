@@ -22,3 +22,22 @@ export function serialOf(words, usual = []) {
   }
   C.sort((a, b) => b.n - a.n); return C[0]?.n > 3.6 ? C[0].v : null;
 }
+// The number in the frame. says: [{ t, p }] from ocr/meter.mjs. The reading before and the usual use help to choose between numbers that were seen in the photo.
+// They never make a number that was not seen. null: not clear enough, so a person types it.
+export function choose(says, { last = null, avg = null, months = 0, water = false } = {}) {
+  const V = new Map(), put = (v, p, t) => { const k = Math.trunc(v), o = V.get(k) ?? { v: k, p: 0, as: new Map() }; o.p += p; o.as.set(t, (o.as.get(t) ?? 0) + p); V.set(k, o); };
+  for (const { t, p } of says) put(+t, p, t);
+  const usual = months >= 3 && avg > 0, from = last == null ? null : Math.trunc(last), most = last == null ? null : from + (usual ? Math.max(avg * 4, water ? 8 : 60) : Math.max((avg ?? 0) * 6, water ? 150 : 2500));
+  // The dot is small and gets lost first. With the reading before it is clear where it was.
+  if (last != null) for (const { t, p } of says) if (!t.includes('.')) for (const [d, w] of water ? [[1e3, .7], [1e2, .4]] : [[10, .7]]) { const v = +t / d; if (v >= from && v <= most && !(+t <= most)) put(v, p * w, v.toFixed(Math.log10(d))); }
+  const L = [...V.values()], all = L.reduce((s, o) => s + o.p, 0); if (!L.length) return null;
+  for (const o of L) { o.fits = last == null || o.v >= from && o.v <= most; o.n = o.p * (last == null ? 1 : !o.fits ? .12 : usual && Math.abs(o.v - from - avg) <= avg ? 1.5 : 1); }
+  L.sort((a, b) => b.n - a.n); const [a, b] = L, clear = a.n > 1.6 * (b?.n ?? 0);
+  if (!clear || a.p < (last != null && a.fits ? CLEAR.fits : CLEAR.alone) || !(last != null && a.fits) && a.p < .5 * all) return null;
+  return water ? String(+[...a.as].sort((x, y) => y[1] - x[1])[0][0]) : String(a.v);
+}
+// A number that the reader for printed text found counts only when the small reader saw it too.
+export const agreed = (says, v, water) => v != null && says.slice(0, 8).some(s => water ? +s.t === +v : Math.trunc(+s.t) === Math.trunc(+v)) ? String(v) : null;
+const CLEAR = { fits: .008, alone: .02 };
+// Electricity counts whole units: what stands after the dot is cut off, never rounded. Water keeps it.
+export const whole = (v, kind) => v == null || kind !== 'electricity' ? v : typeof v === 'number' ? Math.trunc(v) : String(v).replace(/\..*$/, '');
