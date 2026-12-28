@@ -18,6 +18,13 @@ Now: every point is tapped by hand, lines cut across plots, and the finger hides
 7. **Continue, Cut, Join:** go on with a line, make two of one, or one of two.
 8. On a computer: the next piece and its length follow the mouse. Double-click finishes, Esc stops.
 
+Added after the owner's own drawing (28 December 2026):
+- Distance from the plots and depth in feet, set while drawing and written on the line. Depth is needed; the owner's file has none.
+- Two sizes of line: main cable, and the thin lines to houses that end just inside the plot.
+- Points on the lines: cabinet (CAB), distribution point (DP, existing or planned) and junction, with their number.
+- Bring in the owner's Illustrator file (layers Main Cables, Customer Cable, Cable Junction, Existing CAB & DP, Planned DP). It has another scale. Fitted by house names it lay within about one drawing unit of the plots for most edges. The file and its positions never go into this repository.
+- To ask: which kind of cable the file shows.
+
 Needed from the main app chat, only after "build":
 - The road finder (`main-app/app/public/road.js`: `roads`, `reach`, `roadNear`, `wayFrom`) in `kit.js`, for 1 and 2.
 - Icons: magnet, right angle, beside, cut, continue.
