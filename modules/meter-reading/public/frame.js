@@ -16,12 +16,14 @@ export async function frame(src, { was = null, title = 'Put the number in the fr
     const fit = () => { const a = stage.getBoundingClientRect(), b = hole.getBoundingClientRect(), old = F; if (!b.width) return; F = { w: b.width, h: b.height, x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2 }; if (!S) S = was ? { x: was.x * F.w, y: was.y * F.w, s: was.s * F.w, a: was.a } : { x: 0, y: 0, s: a.width / nw, a: 0 }; else if (old) for (const k of ['x', 'y', 's']) S[k] *= F.w / old.w; draw(); };
     // Moves, turns and zooms around one spot, so what is under the fingers stays there.
     const turn = (px, py, qx, qy, k, a) => { const wide = F.w * .7 / nw, most = F.w * 16 / nw; k = Math.max(Math.min(wide, most), Math.min(most, S.s * k)) / S.s; const c = Math.cos(a) * k, n = Math.sin(a) * k, x = S.x - px, y = S.y - py; S = { x: qx + x * c - y * n, y: qy + x * n + y * c, s: S.s * k, a: S.a + a }; draw(); }, P = new Map(), spot = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left - F.x, e.clientY - r.top - F.y]; };
-    stage.addEventListener('pointerdown', e => { e.preventDefault(); if (P.size < 2) { P.set(e.pointerId, spot(e)); try { stage.setPointerCapture(e.pointerId); } catch { } } });
+    stage.addEventListener('pointerdown', e => { e.preventDefault(); if (e.isPrimary) P.clear(); if (P.size < 2) { P.set(e.pointerId, spot(e)); try { stage.setPointerCapture(e.pointerId); } catch { } } });
     stage.addEventListener('pointermove', e => {
       const p = P.get(e.pointerId); if (!p) return; const q = spot(e), o = [...P].find(([i]) => i !== e.pointerId)?.[1]; P.set(e.pointerId, q);
       if (!o) return turn(...p, ...q, 1, 0); const l = Math.hypot(p[0] - o[0], p[1] - o[1]), m = Math.hypot(q[0] - o[0], q[1] - o[1]); if (l < 12 || m < 12) return; let a = Math.atan2(q[1] - o[1], q[0] - o[0]) - Math.atan2(p[1] - o[1], p[0] - o[0]); if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; turn(...o, ...o, m / l, a);
     });
     for (const k of ['pointerup', 'pointercancel']) stage.addEventListener(k, e => P.delete(e.pointerId));
+    // An iPhone can take a finger away without a word. A finger from before must not stay, or the next one zooms instead of moving the photo.
+    for (const k of ['touchstart', 'touchend', 'touchcancel']) stage.addEventListener(k, e => { if (e.touches.length < P.size) for (const i of [...P.keys()].slice(0, P.size - e.touches.length)) P.delete(i); }, { passive: true });
     stage.addEventListener('wheel', e => { e.preventDefault(); const p = spot(e); turn(...p, ...p, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) / 300), 0); }, { passive: false });
     const by = (k, a) => () => turn(0, 0, 0, 0, k, a), tool = (label, text, f) => h('button', { type: 'button', 'aria-label': label, title: label, onclick: f }, text);
     const end = v => { look.disconnect(); page.remove(); free(); before?.isConnected && before.focus?.({ preventScroll: true }); done(v); };
