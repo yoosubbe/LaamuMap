@@ -167,3 +167,13 @@ His words: "menu names should be self explanatory, or keep a small description u
 - New names: Reading, Upload my list, Progress of everyone, Add meters, All meters, Houses, Give out lists, Monthly report, Waiting to send. Each has a short line (`about`) and a fixed `id`. Never change an id: his own words are saved under it.
 - The line under the name, and the page where he changes both, are in the main app (2.3.0, module kit 1.3.0).
 - Sample: `menu-names/Menu names.png` in the project files.
+
+## 17. Read digital screens from the photo (28 December 2026): waiting for "build"
+His words: "how do i train it to what to look for from a photo?", then photos of two electricity meters with the reading circled.
+
+- The old wheel meter is read right already. The red wheel after the comma is left out.
+- The digital screen (seven bars per digit) is read wrong: a 1 becomes a 7 and the dot is lost. A second reader looks at the bars themselves, straightens the slant, and finds the dot. Tried on his photo and on 7 harder copies of it: the whole number was right every time, the part after the dot was missing once.
+- It is only tried on one kind of screen. It may only offer a number, the person still checks it before saving. When the two readers do not agree and it is not sure, offer nothing.
+- The first version is `photo-reading/seg.mjs` in the project files. His photos and their numbers never go into the repository: the tests draw their own screens.
+- Still wanted from him: more photos with the right number, of net meters, water meters, and photos with sun or glare.
+- Bring `kit` in `module.json` up to 1.3.0 with this change.
