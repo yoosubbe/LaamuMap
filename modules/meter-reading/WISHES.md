@@ -130,3 +130,13 @@ His words: "when we add house names make it auto bind to the addresses".
 - More than one house with the name, or only almost the same: a person looks, under "Names without a house".
 - A block that someone chose keeps no name, or its own. The name from the list is never put on the map.
 - Still open: whether the second number of a net meter is power sent back, and how its bill is counted. One net meter has two numbers on the two lists, and one water meter number is there twice. They wait under "To check".
+
+## 13. Test mode (28 December 2026): waits for "build"
+His words: "keep a test mode i settings as test mode, so we can test it in the field, when test is on no previous reading to show so we can do the reading".
+
+- A line "Test mode" under Meter reading in Settings, for people with the Settings right. One switch, for everyone who reads.
+- While it is on: every meter starts as To read, also when it is already read this month. No previous reading, no "used", no amount and no "lower than last time". The word Test shows in Read and on the page of the meter.
+- Test readings, photos to confirm and No access are kept apart from the real ones. The server must keep them out of history, checking, bills, Excel and the reading colours after the test. The real readings are never changed or hidden for good.
+- What waits on a phone keeps the mark from the moment it was read. A test reading that is sent after the switch is off is still a test reading, and the other way round. Only add to `queue`.
+- Test readings can be looked at, with photos, and deleted together. Switching off deletes nothing.
+- Sample: `test-mode/Test mode.png` in the project files.
