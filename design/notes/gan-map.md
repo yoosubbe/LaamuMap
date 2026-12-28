@@ -53,3 +53,5 @@ So, for every island and every drawing, all inside the app and without a chat:
 - Fonadhoo and Gan must then be seen together, on one shared world, not as two maps that never meet. The road belongs to no single island.
 - Directions go from a house on one island to a house on the other, over that road.
 - It needs both islands in their right place first. Sample: project files, `gan-map/5 Drive between the islands.jpg` (the place of Gan and the road are invented).
+
+**Corrected by him the same day:** "no it is not a causeway from gan to fonadhoo, let me show you some photos from google maps. its 4 island (Fonadhoo - Kahdhoo - Maandhoo - Gan)". So four islands in a row, joined by road. Kahdhoo and Maandhoo have no drawing yet: they are islands of their own that can begin with only the driven road. Sample 5 shows one long causeway and is wrong; a new one follows after his photos. The photos are only for understanding, nothing is traced from them.
