@@ -140,3 +140,12 @@ His words: "keep a test mode i settings as test mode, so we can test it in the f
 - What waits on a phone keeps the mark from the moment it was read. A test reading that is sent after the switch is off is still a test reading, and the other way round. Only add to `queue`.
 - Test readings can be looked at, with photos, and deleted together. Switching off deletes nothing.
 - Sample: `test-mode/Test mode.png` in the project files.
+
+## 14. Photo from the gallery when reading (28 December 2026): waits for "build"
+His words, with a picture of the reading page: "there should be an upload button to upload a photo from gallery".
+
+- Next to "Take the photo" a second button "From gallery". The same where the photo of a reading is changed, for No access, and for a new meter.
+- The number is read from the photo in the same way.
+- The date and time come from the photo when it holds them, otherwise it is the moment of choosing. The place of the phone is not the place of an older photo, so it is not saved as such. The photo keeps the mark "From gallery", so the one who checks sees it.
+- A photo from another month: say it, and do not put it in this month without asking.
+- Sample: `photo-from-gallery/Photo from gallery.png` in the project files.
