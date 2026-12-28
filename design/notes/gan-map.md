@@ -55,3 +55,14 @@ So, for every island and every drawing, all inside the app and without a chat:
 - It needs both islands in their right place first. Sample: project files, `gan-map/5 Drive between the islands.jpg` (the place of Gan and the road are invented).
 
 **Corrected by him the same day:** "no it is not a causeway from gan to fonadhoo, let me show you some photos from google maps. its 4 island (Fonadhoo - Kahdhoo - Maandhoo - Gan)". So four islands in a row, joined by road. Kahdhoo and Maandhoo have no drawing yet: they are islands of their own that can begin with only the driven road. Sample 5 shows one long causeway and is wrong; a new one follows after his photos. The photos are only for understanding, nothing is traced from them.
+
+## Kahdhoo and Maandhoo, from an open satellite picture (28 December 2026)
+"i need you to draw a rough shape of kahdhoo and maandhoo but you can use the data when i drive with draw mode, do you have any idea how else i can improve the map?" His photo 1 marks the north tip of Fonadhoo, where the causeway starts.
+
+- The shapes come from Sentinel-2 (10 m for one dot), not from Google. Its licence allows changing and sharing. The map must then say "Contains modified Copernicus Sentinel data 2025-2026" somewhere, such as in About.
+- Project files, `gan-map/satellite/islands.geojson`: the coast of all four islands in latitude and longitude. The borders between Maandhoo, Kahdhoo and Gan are cut by hand where the land is narrow.
+- Checked: his Fonadhoo drawing, laid on the picture with the place measured by phone, agrees to about one dot by eye.
+- `satellite/wards-place.json`: a first place for the three Gan drawings, k and t as complex numbers on the dots of the picture (EPSG:32643, 10 m, top left 331480 east). Thundi fits by eye, Mathimaradhoo is some 10 to 20 m off in parts, Mukurimagu is not sure. His phone points must replace them.
+- Sample: `gan-map/6 Four islands.jpg`. Sample 5 is removed, it was wrong.
+- Ideas given to him: the real coast and reef on the map, trees and roads of the empty areas, driving for roads, names from people, places by category on the new islands.
+- His spelling is Kahdhoo; Google and the airport write Kadhdhoo. To ask.
