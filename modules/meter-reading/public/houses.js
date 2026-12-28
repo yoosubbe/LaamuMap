@@ -1,6 +1,7 @@
 // The houses panel, and the reading list from paper: check it, choose who reads it, save it.
 import { $, h, put, icon, api, toast, form, input, select, card, row, item, tag, seg, btn, page, closePage, clean, ask, safe, when, monthName, num, M, find, title, norm, pinStart, app } from '../../kit.js';
-import { R, loadMonth, pickList, listPage } from './read.js';
+import { R, loadMonth, pickList } from './read.js';
+import { listPage } from './list.js';
 import { tel as nice } from './meters.js';
 import { scene, stat, dock, go, line, scanPage, whoPage } from './scan.js';
 import { oneList } from './lists.js';

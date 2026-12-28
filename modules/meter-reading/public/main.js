@@ -1,6 +1,8 @@
 // Meter reading: the three ways to use the map (Read, Check, Meters), the pages, and what a house shows.
-import { h, icon, api, toast, form, input, select, card, row, item, tag, btn, page, closePage, ask, clean, safe, when, monthName, num, colorField, M, view, find, title, app } from '../../kit.js';
-import { R, said, usedOf, costOf, totalOf, mayFix, fixPage, money, loadMonth, loadQueue, flush, waiting, status, needsCheck, isDone, readPage, waitPage, meterName, meterUnit, thisMonth, mineOf, listOn, tally, listPage } from './read.js';
+import { h, icon, api, toast, form, input, select, card, row, item, tag, btn, page, closePage, ask, clean, safe, when, monthName, num, colorField, sees, M, view, find, show, boxOf, toScreen, pad, title, app } from '../../kit.js';
+import { R, STATES, stateOf, stateName, stateTone, whyOf, accessPage, kindOf9, said, usedOf, costOf, totalOf, mayFix, fixPage, money, loadMonth, loadQueue, flush, waiting, status, needsCheck, isDone, readPage, waitPage, meterName, meterUnit, thisMonth, mineOf, listOn} from './read.js';
+import { toConfirm, confirmPage, photoOf } from './list.js';
+import { everyPanel, enterEvery, mineNow, checking } from './every.js';
 import { metered, loadMetered, enterMeters, forgetMeters, metersPanel, meterCard, missing, houseRows, named } from './meters.js';
 import { walkPanel, startWalk, goStraight } from './walk.js';
 import { between } from './bill.js';
@@ -11,46 +13,54 @@ import { pricesPage } from './prices.js';
 const can = r => app.can(r), on = r => can(r) && !app.offline();
 
 /* ---------- colours on the map ---------- */
-// Houses on a person's own list always stand out, also when "To read" has no colour of its own.
 // White is drawn too, because the land has a colour of its own.
-const colorOf = t => R.colors[t] === '#ffffff' && listOn() ? '#c9deec' : R.colors[t] ?? null;
+const colorOf = t => R.colors[t] ?? null, sees9 = () => can('meter-reading.all') || can('check') || can('assign');
 const readFill = u => { const t = listOn() && !mineOf(u.id) ? null : status(u.id); return t ? colorOf(t) : null; }, key = (c, t) => h('span', {}, h('i', { style: `background:${c}` }), t);
 function readChips() {
-  const mine = on('check') || on('fields'), leg = [['done', 'Done'], ['partly', 'Partly'], ['todo', 'To read']].map(([k, t]) => key(colorOf(k) ?? R.colors[k], t));
-  return [h((mine ? 'button' : '') + '.legend', mine ? { type: 'button', onclick: readingColors, 'aria-label': 'Done, partly, to read. Change the reading colours' } : {}, leg, mine && icon('pen', 15)), app.offline() && h('.legend.off', {}, icon('off', 18), 'No internet')];
+  const mine = on('check') || on('fields'), leg = STATES.map(([k, t]) => key(colorOf(k), t));
+  return [h((mine ? 'button' : '') + '.legend', mine ? { type: 'button', onclick: readingColors, 'aria-label': 'What the colours mean. Change the reading colours' } : {}, leg, mine && icon('pen', 15)), app.offline() && h('.legend.off', {}, icon('off', 18), 'No internet')];
 }
 const openHistory = safe(async (u, id, back) => { const at = M.sel, a = await api('GET', 'address/' + u.id); if (M.sel !== at) return; clean(); historyCard(u, a.meters, id, { sheet: k => app.sheet(k), back: back ?? (() => app.open(u, false, true)), again: x => openHistory(u, x, back), can, offline: app.offline() }); });
 
 /* ---------- Read ---------- */
-const ring = p => {
-  const el = (t, a, ...k) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const n in a) e.setAttribute(n, a[n]); e.append(...k); return e; }, L = 2 * Math.PI * 33, c = { cx: 42, cy: 42, r: 33, fill: 'none', 'stroke-width': 9 };
-  return h('span.ring', {}, el('svg', { width: 80, height: 80, viewBox: '0 0 84 84', 'aria-hidden': 'true' }, el('circle', { ...c, stroke: '#dde6ec' }), el('circle', { ...c, stroke: '#435d70', 'stroke-linecap': 'round', 'stroke-dasharray': `${p ? Math.max(.5, L * p) : 0} ${L}`, transform: 'rotate(-90 42 42)' })), h('b', {}, `${Math.floor(p * 100)}%`));
-};
+// The own houses come into view, when none of them is.
+function toMine() {
+  if (!listOn() && R.all || M.sel) return; const U = [...R.by.keys()].filter(id => !listOn() || mineOf(id)).map(id => find(id)).filter(u => u && !u.loose); if (!U.length) return; const at = !app.wide() && find(app.front()), inside = u => { const [x, y] = toScreen(u.cx, u.cy); return x > pad.l && y > pad.t && x < innerWidth - pad.r && y < innerHeight - pad.b; };
+  if (at && !at.loose) { if (!inside(at)) show(at, { min: 1.2, max: 2.2 }); } else if (!U.some(inside)) show(boxOf(U.map(u => [u.cx, u.cy])), { min: .2, max: 2.2 });
+}
 function readCard(u) {
-  const L = R.by.get(u.id) ?? [], next = L.find(m => !isDone(m) && m.mine) ?? L.find(m => !isDone(m)), one = L.length === 1, go = m => readPage(m, { nth: L.length > 1 ? `Meter ${L.indexOf(m) + 1} of ${L.length}` : '', show: k => app.sheet(k), back: () => { if (M.sel !== u.id) return; one ? app.shut() : readCard(u); } }, async () => { if (M.sel !== u.id) return; const N = R.by.get(u.id) ?? [], left = N.find(x => !isDone(x) && (!listOn() || x.mine || !N.some(y => y.mine))); app.select(u.id); if (left) { toast('Saved. Now the next meter.'); go(left); } else { toast('This house is done'); await app.shut(true); app.base(); } });
+  const L = R.by.get(u.id) ?? [], open9 = m => ['todo', 'access'].includes(stateOf(m)), next = L.find(m => open9(m) && m.mine) ?? L.find(open9), one = L.length === 1, home = () => { if (M.sel !== u.id) return; one ? app.shut() : readCard(u); }, way = goStraight(u), on9 = x => !listOn() || x.mine || !(R.by.get(u.id) ?? []).some(y => y.mine);
+  const ended = async () => { if (M.sel !== u.id) return; const left = (R.by.get(u.id) ?? []).find(x => stateOf(x) === 'todo' && on9(x)); app.select(u.id); if (left) { toast('Saved. Now the next meter.'); go(left); } else { await app.shut(true); app.base(); } };
+  const shut9 = () => accessPage(L.filter(m => stateOf(m) === 'todo' && on9(m)), { show: k => app.sheet(k), back: home }, ended), go = (m, pic) => readPage(m, { pic, access: stateOf(m) === 'todo' && shut9, nth: L.length > 1 ? `Meter ${L.indexOf(m) + 1} of ${L.length}` : '', show: k => app.sheet(k), back: home }, ended);
   if (listOn() && L.length && !L.some(m => m.mine)) toast('This house is not on your list'); 
-  if (app.front() !== u.id) app.front(u.id); if (goStraight(u) && next) return go(next);
+  if (app.front() !== u.id) app.front(u.id); if (way?.access && L.some(m => stateOf(m) === 'todo')) return shut9(); if (way && next) return go(next, way.pic); const wait = L.filter(m => stateOf(m) === 'confirm'), sure = m => confirmPage(toConfirm(m ? [m] : wait).filter(x => x.month === R.month), async () => { await closePage(true); app.open(u); });
   const T = totalOf(L), D = L.filter(isDone), fix = m => fixPage(m, { show: k => app.sheet(k), back: () => { if (M.sel === u.id) readCard(u); } }, () => { if (M.sel === u.id) readCard(u); });
   const line = m => { const s = said(m), w = usedOf(m), c = costOf(m), un = meterUnit(m); return h('.ed9', {}, h('i.' + (m.k === 'water' ? 'drop' : 'bolt'), {}, icon(m.k === 'water' ? 'drop' : 'bolt', 19)), h('div', {}, h('b', { dir: 'auto' }, meterName(m)), h('small', {}, `${num(s.v)} ${un}${w != null ? `, used ${num(w)}` : ''}`), c != null && h('small', {}, money(c)), m.was != null && !m.w && h('small', {}, `Changed ${when(m.ea)}. It was ${num(m.was)}.`), m.w && h('small', {}, 'Waiting to be sent')), mayFix(m) && (m.w || !app.offline()) ? h('button.edb', { type: 'button', onclick: () => fix(m) }, icon('pen', 16), 'Edit') : m.ck ? h('span.ckd', {}, icon('lock', 15), 'Checked') : tag('Done', 'ok')); };
-  app.sheet([app.head(u, h('p.sub', {}, L.length ? `${D.length} of ${L.length} read in ${monthName(R.month)}` : '')), u.loose && h('.note.warn', {}, icon('pinoff', 20), h('span', {}, 'This house has no place on the map yet.')), !L.length && h('p.none', {}, 'This house has no meters yet.' + (can('addmeters') ? '' : ' Ask someone who adds meters.')),
+  app.sheet([app.head(u, h('p.sub', {}, L.length ? `${D.length} of ${L.length} read in ${monthName(R.month)}` : '')), u.loose && h('.note.warn', {}, icon('pinoff', 20), h('span', {}, 'This house has no place on the map yet.')), !L.length && h('p.none', {}, !R.all ? 'This house is not on your list.' : 'This house has no meters yet.' + (can('addmeters') ? '' : ' Ask someone who adds meters.')),
     T && h('.tot9', {}, h('div', {}, `Total for ${monthName(R.month)}`, h('small', {}, `${T.n} ${T.n === 1 ? 'meter' : 'meters'}, estimate`)), h('b', {}, money(T.sum))), D.length > 0 && h('.card.eds', {}, D.map(line)),
-    L.length > D.length && card(L.filter(m => !isDone(m)).map(m => item(m.k === 'water' ? 'drop' : 'bolt', meterName(m), m.no, tag('To read'), () => go(m), m.k === 'water' ? 'drop' : 'bolt'))),
-    next && btn('Enter reading', 'cam', () => go(next)), h('.lks', {}, D.some(m => !mayFix(m)) && h('button.link', { type: 'button', onclick: async () => { const m = D.find(m => !mayFix(m)); if (await ask('Read this meter again?', `${meterName(m)} already has a reading this month. The new one goes to checking.`, 'Read again')) go(m); } }, 'Read a meter again'), L.length > 0 && !app.offline() && h('button.link', { type: 'button', onclick: () => openHistory(u, L[0].id, () => readCard(u)) }, 'Older readings'), can('addmeters') && !app.offline() && h('button.link', { type: 'button', onclick: () => missing(u) }, 'A meter is missing here'))]);
+    L.length > D.length && card(L.filter(m => !isDone(m)).map(m => item(m.k === 'water' ? 'drop' : 'bolt', meterName(m), stateOf(m) === 'access' ? whyOf(m.vis) : m.no, tag(stateName[stateOf(m)], stateTone[stateOf(m)]), () => stateOf(m) === 'confirm' ? sure(m) : go(m), m.k === 'water' ? 'drop' : 'bolt'))),
+    next ? btn(next.vis ? 'Read it now' : 'Enter the reading', 'cam', () => go(next)) : wait.length > 0 && btn('Confirm the number', 'check', () => sure()), h('.lks', {}, D.some(m => !mayFix(m)) && h('button.link', { type: 'button', onclick: async () => { const m = D.find(m => !mayFix(m)); if (await ask('Read this meter again?', `${meterName(m)} already has a reading this month. The new one goes to checking.`, 'Read again')) go(m); } }, 'Read a meter again'), L.length > 0 && !app.offline() && h('button.link', { type: 'button', onclick: () => openHistory(u, L[0].id, () => readCard(u)) }, 'Older readings'), can('addmeters') && !app.offline() && h('button.link', { type: 'button', onclick: () => missing(u) }, 'A meter is missing here'))]);
 }
-const readingColors = back => page('Reading colours', { back: typeof back === 'function' ? back : null, sub: 'Only used in Read mode, the same for everyone' }, form('Save colours', async f => { await api('PUT', 'readingcolors', { done: f.get('done'), partly: f.get('partly'), todo: f.get('todo') }); clean(); await app.reload(); typeof back === 'function' ? back() : closePage(true); toast('Saved'); }, [['done', 'Done'], ['partly', 'Partly done'], ['todo', 'To read']].map(([k, t]) => colorField(t, k, R.colors[k]))));
-/* ---------- check mode ---------- */
+const readingColors = back => page('Reading colours', { back: typeof back === 'function' ? back : null, sub: 'Only used while reading, the same for everyone' }, form('Save colours', async f => { await api('PUT', 'readingcolors', Object.fromEntries(STATES.map(([k]) => [k, f.get(k)]))); clean(); await app.reload(); typeof back === 'function' ? back() : closePage(true); toast('Saved'); }, STATES.map(([k, t]) => colorField(t, k, R.colors[k]))));
+/* ---------- Everyone: for the manager, and for the people who were chosen ---------- */
+async function everyCard(u) {
+  let a = null; if (!app.offline()) try { a = await api('GET', 'address/' + u.id); } catch (e) { toast(e.message); } if (M.sel !== u.id || app.now() !== 'check') return;
+  const L = R.by.get(u.id) ?? [], tile = (t, v) => h('.tile', {}, h('small', {}, t), h('b', {}, v)), readers = m => R.people.filter(p => p.ids.includes(m.id)).map(p => p.name).join(', ');
+  app.sheet([app.head(u, h('p.sub', {}, L.length ? `${L.length} ${L.length === 1 ? 'meter' : 'meters'}, ${monthName(R.month)}` : 'No meters here')), L.map(m => {
+    const s = stateOf(m), v = m.vis, x = said(m), src = s === 'done' ? m.ph && m.r ? `/api/readings/${m.r}/photo` : null : v ? photoOf(v) : null, used = usedOf(m), c = costOf(m), who = s === 'done' ? m.rb : v?.by ?? readers(m), old = (a?.meters?.find(y => y.id === m.id)?.h ?? []).filter(r => r.m < R.month).slice(0, 2);
+    return h('.card.ev9', {}, h('.wlk', {}, h('i.' + (m.k === 'water' ? 'drop' : 'bolt'), {}, icon(m.k === 'water' ? 'drop' : 'bolt', 19)), h('div', {}, h('b', { dir: 'auto' }, meterName(m)), h('small', { dir: 'auto' }, who || 'On nobody\'s list')), tag(stateName[s], stateTone[s])),
+      src && h('button.evp9', { type: 'button', 'aria-label': 'Show the whole photo', onclick: () => sees('Photo of the meter', src) }, h('img', { src, alt: 'Photo of the meter', loading: 'lazy' })), s !== 'todo' && h('p.hn', { dir: 'auto' }, [s === 'access' && whyOf(v), when(s === 'done' ? x.at : v.at), !src && 'no photo'].filter(Boolean).join(', ')),
+      h('.tiles', {}, tile(m.lm ? monthName(m.lm) : 'Before', m.lv != null ? num(m.lv) : 'None'), tile(s === 'done' ? 'This month' : 'Number', x ? num(x.v) : v?.value != null ? `${num(v.value)}?` : 'Not yet')), used != null && row('Used', `${num(used)} ${meterUnit(m)}${c != null ? `, ${money(c)}` : ''}`), old.map(r => row(`${monthName(r.m)}, ${r.by}`, num(r.v))),
+      s === 'confirm' && can('check') && btn('Confirm the number', 'check', () => confirmPage(toConfirm([m]).filter(y => y.month === R.month), async () => { await closePage(true); app.open(u); })), a && h('button.link', { type: 'button', onclick: () => openHistory(u, m.id, () => everyCard(u)) }, 'Older readings')); })]);
+}
+/* ---------- checking ---------- */
 let checks = [];
 const billLine = r => { if (r.kind !== 'electricity' || !r.last) return null; const b = between(r.last, { m: r.month, v: r.value, at: r.at }, R.prices, r.fee); return b && row('Used', `${num(b.used)} kWh in ${b.days} days${b.bill?.total != null ? `, MVR ${b.bill.total.toLocaleString('en', { minimumFractionDigits: 2 })}` : ''}`); };
-async function checkSummary() {
-  const N = R.meters.filter(m => m.s === 'check' || m.lt > 0), done = R.meters.filter(m => m.r).length, all = R.meters.length;
-  app.sheet([h('.pr', {}, ring(all ? done / all : 0), h('div', {}, h('h2', {}, R.month ? monthName(R.month) : 'Loading'), h('p.sub', {}, N.length ? `${N.length} ${N.length === 1 ? 'reading needs' : 'readings need'} checking` : 'Nothing to check'))),
-    app.more() && [N.slice(0, app.wide() ? 8 : 3).map(m => { const u = find(m.a); return u && h('button.nx', { type: 'button', onclick: () => app.open(u) }, h('i.red', {}, icon('warn', 20)), h('div', {}, h('b', { dir: 'auto' }, title(u)), h('small', {}, meterName(m) + (m.lt > 0 ? ', added later' : ''))), icon('next', 17)); }), btn('Months and Excel', 'file', () => monthPage(), '.soft')]], 'sum');
-}
 async function checkCard(u) {
   try { checks = await api('GET', 'checks'); } catch (e) { return toast(e.message); } if (M.sel !== u.id) return;
   const L = checks.filter(r => r.a === u.id), F = { lower: 'Lower than last time', high: 'Much higher than usual', nolocation: 'No location was saved', second: 'This meter has two readings this month', far: 'The reader was far from this house' };
   const after = async t => { clean(); toast(t); await loadMonth().catch(() => {}); if (M.sel === u.id) { await checkCard(u); if (!checks.some(r => r.a === u.id)) { await app.shut(true); app.base(); } } };
-  if (!L.length) return app.sheet([app.head(u, h('p.sub', {}, 'Nothing to check here')), (R.by.get(u.id) ?? []).length > 0 && card(R.by.get(u.id).map(m => item(m.k === 'water' ? 'drop' : 'bolt', meterName(m), m.no, m.r ? tag(num(m.v), 'ok') : tag('To read'), () => openHistory(u, m.id, () => checkCard(u)), m.k === 'water' ? 'drop' : 'bolt')))]);
+  if (!L.length) return everyCard(u);
   const nb = (t, x) => h('.tile', {}, h('small', {}, x ? monthName(x.m) : t), h('b', {}, x ? num(x.v) : 'None'));
   app.sheet([app.head(u), L.map(r => h('.card.ck', {}, h('b.t', {}, `${named(r)}, ${r.number}`), r.late && h('.note.warn', {}, icon('clock', 20), h('span', {}, h('b', {}, `Added later for ${monthName(r.month, true)}`), h('small', {}, `By ${r.by}, ${when(r.added)}${r.reason ? `. ${r.reason}` : ''}`))), r.flags.map(f => h('.note.bad', {}, icon('warn', 20), h('span', {}, F[f] ?? f))), r.photo ? h('img.photo', { src: `/api/readings/${r.id}/photo`, alt: 'Photo of the meter' }) : h('p.none', {}, 'No photo was added'),
     h('.tiles.t3', {}, nb('Before', r.last), h('.tile.me2', {}, h('small', {}, 'This one'), h('b', {}, num(r.value))), nb('After', r.next)), billLine(r), row(r.late ? 'Date of the reading' : 'Read by', r.late ? new Date(r.at).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : `${r.by}, ${when(r.at)}`), r.lat != null && h('a.link', { href: `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`, target: '_blank', rel: 'noopener' }, `Open the place in Google Maps (${Math.round(r.acc)} m)`),
@@ -66,25 +76,25 @@ const monthPage = safe(async (m = thisMonth()) => {
 /* ---------- what the map gets from this module ---------- */
 export default function start() {
   Object.assign(R, { open: true, month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'given', colors: {} }); forgetMeters();
-  R.changed = () => { app.chips(); if (['read', 'check'].includes(app.now())) app.base(); app.badges(); };
+  R.changed = () => { app.chips(); if (['read', 'check'].includes(app.now())) { app.base(); app.panel(); } app.badges(); };
   return {
     modes: [
-      { id: 'read', name: 'Read', icon: 'gauge', can: () => can('read'), offline: true, follow: true, fill: readFill, fade: u => listOn() && !mineOf(u.id), chips: readChips, panel: walkPanel, card: readCard, enter: () => { startWalk(); return loadMonth(); } },
-      { id: 'check', name: 'Check', icon: 'check', can: () => can('check'), fill: u => needsCheck(u.id) ? '#ffb4a8' : null, chips: () => h('.legend', {}, key('#ffb4a8', 'Needs checking')), summary: checkSummary, card: checkCard, enter: loadMonth },
+      { id: 'read', name: 'Read', icon: 'gauge', can: () => can('read'), offline: true, follow: true, fill: readFill, fade: u => listOn() && !mineOf(u.id), chips: readChips, panel: walkPanel, card: readCard, enter: async () => { startWalk(); await loadMonth(); if (app.now() === 'read') toMine(); } },
+      { id: 'check', name: 'Everyone', icon: 'people', can: sees9, fill: u => { const t = mineNow(u.id); return t === 'check' ? '#ffb4a8' : t && colorOf(t); }, chips: () => checking() ? h('.legend', {}, key('#ffb4a8', 'Needs checking')) : readChips(), panel: () => everyPanel(can('check') && monthPage), card: u => can('check') && needsCheck(u.id) ? checkCard(u) : everyCard(u), enter: () => { enterEvery(); return loadMonth(); } },
       { id: 'meters', name: 'Meters', icon: 'bolt', can: () => can('addmeters'), fill: u => metered[u.id] ? '#c9deec' : u.h ? '#fff3d6' : null, chips: () => h('.legend', {}, key('#c9deec', 'Has a meter'), key('#fff3d6', 'No meter yet')), panel: metersPanel, card: meterCard, enter: enterMeters }],
     pages: [
       { icon: 'home', name: 'Houses', can: () => can('meters'), open: () => housesPage() },
       { icon: 'people', name: 'Reading lists', can: () => can('assign'), open: () => listsPage() },
       { icon: 'list', name: 'All readings', can: () => can('check'), open: () => monthPage() },
       { icon: 'up', name: 'Waiting to send', can: () => can('read'), open: () => waitPage(), badge: () => waiting().length }],
-    settings: [{ icon: 'money', name: 'Electricity prices', text: 'For the bill amount of a reading', can: () => can('settings'), open: pricesPage }, { icon: 'colors', name: 'Reading colours', text: 'Done, partly and to read', can: () => can('check') || can('fields'), open: back => readingColors(back) }],
-    quick: (u, a) => [can('read') && a?.meters?.length > 0 && { name: 'New reading', icon: 'cam', main: true, mode: 'read' }, on('addmeters') && { name: 'Meters', icon: 'bolt', mode: 'meters' }].filter(Boolean),
+    settings: [{ icon: 'money', name: 'Electricity prices', text: 'For the bill amount of a reading', can: () => can('settings'), open: pricesPage }, { icon: 'colors', name: 'Reading colours', text: 'To read, to confirm, no access and done', can: () => can('check') || can('fields'), open: back => readingColors(back) }],
+    quick: (u, a) => [can('read') && a?.meters?.some(m => !m.hid) && { name: 'New reading', icon: 'cam', main: true, mode: 'read' }, on('addmeters') && { name: 'Meters', icon: 'bolt', mode: 'meters' }].filter(Boolean),
     rows: (u, a, b) => houseRows(u, a, b, (id, back) => openHistory(u, id, back)),
     house: (u, a) => a.meters?.length > 1 && together(a.meters),
     map: m => { R.prices = m.prices ?? null; R.colors = m.readingColors ?? {}; },
     details: () => item('gauge', 'Meter numbers', 'Come from the meter list of each house'),
     async boot(mode) {
-      if (mode === 'meters') return enterMeters(); if (!can('read') && !can('check')) return; const first = mode === 'read' || mode === 'check'; await (first ? loadMonth() : loadQueue());
+      if (mode === 'meters') return enterMeters(); if (!can('read') && !sees9()) return; const first = mode === 'read' || mode === 'check'; await (first ? loadMonth() : loadQueue());
       if (on('read')) { if (!first) loadMonth().catch(() => {}); flush(); }
     },
     // Readings that are not sent yet stay on the phone.

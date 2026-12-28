@@ -3,7 +3,7 @@
   "name": "Meter reading",
   "icon": "bolt",
   "about": "Meters, monthly readings, checking and reading lists",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "kit": "1.2.0",
   "needs": "2.2.0",
   "see": "meters",
@@ -41,6 +41,14 @@
       "key": "assign",
       "name": "Give out reading lists",
       "text": "Who reads which houses",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.all",
+      "name": "See everyone's readings",
+      "text": "All readers and houses, with status and photos",
       "needs": [
         "meters"
       ]

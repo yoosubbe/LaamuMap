@@ -16,7 +16,7 @@ function rowsOf(m) {
 export const latest = m => { const { rows } = rowsOf(m), r = rows.find(x => x.ok); return r && { ...r, used: r.b?.used, sum: m.kind === 'water' ? null : r.b?.bill?.total ?? null }; };
 
 // What stands with a meter in the window of its house: the last reading, and its amount.
-export const rowText = m => { const l = latest(m); return [m.number, l ? `${num(l.v)} in ${short(l.m)}` : 'No readings yet'].join(', '); };
+export const rowText = m => { const l = latest(m); return m.hid && !l ? m.number : [m.number, l ? `${num(l.v)} in ${short(l.m)}` : 'No readings yet'].join(', '); };
 export const rowEnd = m => { const l = latest(m), used = l?.used != null && `${num(l.used)} ${unit(m)}`; return used ? h('.rt', {}, h('b', {}, l.sum != null ? money(l.sum) : used), l.sum != null && h('small', {}, used)) : null; };
 // All bills of the newest month together, when a house has several.
 export function together(M2) {
@@ -27,7 +27,7 @@ export function together(M2) {
 const FL = { lower: 'Lower than before', high: 'Unusually high', nolocation: 'No location', second: 'Second reading', far: 'Far from the house' };
 const colour = n => ['#435d70', '#7a5200', '#0b6b57', '#8c3a2b', '#0a4fa8', '#5c5145', '#4d6b1f'][[...n].reduce((s, c) => s + c.charCodeAt(0), 0) % 7];
 export function historyCard(u, meters, id, ctx) {
-  const m = meters.find(x => x.id === id) ?? meters[0]; if (!m) return ctx.back(); const mayAdd = (ctx.can('read') || ctx.can('check')) && !ctx.offline, { rows, one, C } = rowsOf(m), water = m.kind === 'water', body = h('tbody'), first = rows.slice(0, 7), redo = () => ctx.again(m.id);
+  const m = meters.find(x => x.id === id) ?? meters[0]; if (!m) return ctx.back(); const mayAdd = !m.hid && (ctx.can('read') || ctx.can('check')) && !ctx.offline, { rows, one, C } = rowsOf(m), water = m.kind === 'water', body = h('tbody'), first = rows.slice(0, 7), redo = () => ctx.again(m.id);
   const several = meters.length > 1, tabs = several && h('.seg.mt2', { role: 'tablist' }, meters.map(x => h('button' + (x === m ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(x === m), onclick: () => historyCard(u, meters, x.id, ctx) }, icon(x.kind === 'water' ? 'drop' : 'bolt', 14), [shopOf(x, u), (!x.business || meters.some(y => y !== x && y.business === x.business && y.kind === x.kind)) && nm(x)].filter(Boolean).join(', ') || nm(x))));
   const line = r => {
     if (r.gap) return h('tr.ms1', {}, h('th', { scope: 'row' }, short(r.m)), h('td', { colSpan: water ? 3 : 4 }, h('div', {}, h('span.mi', {}, icon('warn', 14), 'Missing'), mayAdd && h('button.ad', { type: 'button', onclick: e => addForm(e.currentTarget.closest('tr'), r.m) }, icon('plus', 13), 'Add'))));
@@ -49,5 +49,5 @@ export function historyCard(u, meters, id, ctx) {
   const fill = L => put(body, L.map(line)); fill(first);
   const more = m.h.length >= 14 || rows.length > first.length;
   ctx.sheet([h('.hd.c', {}, h('div', {}, h('h2', { dir: 'auto' }, title(u)), h('small', {}, several ? [shopOf(m, u) && nm(m), m.number].filter(Boolean).join(', ') : `${nm(m)}, ${m.number}`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Back', onclick: ctx.back }, icon('left', 18))), tabs,
-    rows.length ? h('.card.tbc', {}, h('table.tb.h', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Month'), h('th', {}, 'Reading'), h('th', {}, unit(m)), !water && h('th', {}, 'MVR'), h('th.w', {}, 'Read by'))), body), more && h('button.all', { type: 'button', onclick: safe(async e => { const b = e.currentTarget; const f = await api('GET', 'meters/' + m.id); m.h = f.h; b.remove(); fill(rowsOf(m).rows); }) }, 'All readings', icon('arrow', 15)), one && mayAdd && h('button.all', { type: 'button', onclick: e => { e.currentTarget.remove(); addForm(null, null); } }, icon('plus', 15), 'Add the previous reading')) : h('p.none', {}, 'No readings yet.')]);
+    rows.length ? h('.card.tbc', {}, h('table.tb.h', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Month'), h('th', {}, 'Reading'), h('th', {}, unit(m)), !water && h('th', {}, 'MVR'), h('th.w', {}, 'Read by'))), body), more && h('button.all', { type: 'button', onclick: safe(async e => { const b = e.currentTarget; const f = await api('GET', 'meters/' + m.id); m.h = f.h; b.remove(); fill(rowsOf(m).rows); }) }, 'All readings', icon('arrow', 15)), one && mayAdd && h('button.all', { type: 'button', onclick: e => { e.currentTarget.remove(); addForm(null, null); } }, icon('plus', 15), 'Add the previous reading')) : h('p.none', {}, m.hid ? 'Only the person who reads this house sees its readings.' : 'No readings yet.')]);
 }
