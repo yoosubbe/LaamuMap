@@ -95,7 +95,12 @@ His words: "i have the pdf list of all the meters now, there is one difference i
 - It does not match: the name becomes the "Reading list name" of the house. Someone chooses the block once, and the app remembers it.
 - The Reading list name shows only inside this module. The server never sends it to people who are not signed in.
 - The app takes photos and Excel today, not PDF. He sends the PDF in the chat first. Nothing from it goes into code, tests or notes.
-- No sample picture yet.
+- "AC No." on the list is the subscription number, our Sub. This list has only electricity meters.
+- **What the PDF is like:** 28 pages, 1,138 rows, real text, so no photo reading is needed. Columns: VO #, AC No., Consumer Address, Cat, Meter No, Previous date and read, New date and read. The address has the name, the phase and the contact number, and can go on in a second line. The year of the date is cut off, as on the paper. Cat is D, B, BS, G, and also MSQ, SL and STELCO. With STELCO the meter number, date and reading are one line lower. Some meter numbers have letters. No meter or AC number is there twice.
+- **Compared with the names that come with the app:** 486 the same (also with a number behind the name), 208 almost the same or more than one house, 444 without a house of that name. His own map can differ a little.
+- A house with another name keeps its name. A house from the list without a place stays "Not on the map" until someone chooses the block, so readers can read it already.
+- Sample in the project files, `pdf-meter-list`.
+- Asked: what the meter numbers with "DM-" are (19 of them).
 
 ## 10. Net meters (28 December 2026): waits for his photo
 His words: "there are net meters in included in the list", then "i will show you how to identify net meters later with a photo". Still to ask: one number or two (used, and sent back). Idea: a switch "Net meter" on the meter, a tag and a filter in All meters.
