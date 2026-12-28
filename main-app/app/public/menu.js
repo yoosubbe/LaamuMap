@@ -5,9 +5,8 @@ let own = {};
 export const setNames = o => { own = o ?? {}; };
 // { name, about } to show for one line. first: what the app or the module calls it.
 export const called = (key, first) => { const o = own[key]; return { name: o?.name ?? first.name, about: o?.hide ? null : o?.about ?? first.about ?? null, mine: !!o?.name }; };
-// A page of a module without an id gets one from its name. Meter reading before 1.8.0 has none: it gets the ids of 1.8.0, so written names stay when it is updated.
-const OLD = { 'meter-reading/All meters': 'all', 'meter-reading/Reading lists': 'lists', 'meter-reading/All readings': 'report', 'meter-reading/Waiting to send': 'waiting' };
-export const keyOf = (m, x) => `${m.id}/${x.id ?? OLD[`${m.id}/${x.name}`] ?? x.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}`;
+// A page of a module without an id gets one from its name.
+export const keyOf = (m, x) => `${m.id}/${x.id ?? x.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}`;
 // The line of a module itself. It has no description until someone writes one.
 export const groupOf = m => called(m.id, { name: m.name });
 

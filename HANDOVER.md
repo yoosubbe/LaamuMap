@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 28 December 2026. Newest version: **2.3.0**, with Meter reading 1.7.0 and Cables 1.2.1 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 28 December 2026. Newest version: **2.3.0**, with Meter reading 1.8.0 and Cables 1.2.1 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -448,7 +448,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.3.0 is in it, also Meter reading 1.7.0 and Cables 1.2.0 as updates of their own.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.3.0 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
 - The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
@@ -474,7 +474,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.1.0 | Businesses in a house. Road names. Names from his PDF, which only fill what is empty. Split a block. Same name: merge and undo. Contact numbers on the meters (Meter reading 1.2.0). Module kit 1.1.0: a list beside the map for a mode |
 | 2.2.0 | "View" the same for everyone, small window on phones, opens closer in. Soft map colours, changed in Settings. House marks: lived in, under construction, empty plot. The map as an SVG with layers. Module kit 1.2.0. |
 | 2.2.1 | One tap on the location button: the map follows and turns with you. Meter reading 1.5.0 and Cables 1.2.0 inside |
-| 2.3.0 | A small line under each name in the menu, and Settings, Menu names. "Names" is "House details". New rights of a module now always reach the admins. Module kit 1.3.0. Meter reading 1.7.0 and Cables 1.2.1 inside |
+| 2.3.0 | A small line under each name in the menu, and Settings, Menu names. "Names" is "House details". New rights of a module now always reach the admins. Module kit 1.3.0. Meter reading 1.8.0 and Cables 1.2.1 inside |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -504,7 +504,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 
 ## Built in 2.3.0, as he asked for it
 **Clear names in the menu.** His words: "menu names should be self explanatory, or keep a small description under the tab name. but i should be able to change the description and what name it shows", then "now build". Every line of the menu has a small description under it. Settings, Menu names (right `settings`): tap a line, write another name or description, hide the description, or go back to the first ones. "Names" became "House details", because people who may not edit can open it too.
-How it works: `public/menu.js` (`called`, `keyOf`) and `menu.js` on the server, setting `menu_names`, kept by `<module>/<id>`. Modules bring `about` and `id` (module kit 1.3.0). People who are not signed in get only the words of the lines they have, never those of a module. Test: `tests/menu.py`. The names of Meter reading come with its version 1.8.0.
+How it works: `public/menu.js` (`called`, `keyOf`) and `menu.js` on the server, setting `menu_names`, kept by `<module>/<id>`. Modules bring `about` and `id` (module kit 1.3.0). People who are not signed in get only the words of the lines they have, never those of a module. Test: `tests/menu.py`.
 
 ## Built in 2.2.1, as he asked for it
 **The map turns while it follows.** His words, with a picture of the first tap on the location button: "when it follows rotate the map towards the pointing area", then "build". One tap on the location button now follows and turns together, the next tap stops and makes the map straight (`come()` in `turn.js`, `withMe()` in `where.js`). A phone or computer that does not say which way it points only follows. An iPhone is asked for the direction right at the tap. After "no" the app says how to change it. Moving the map by hand stops it, and then the GPS may rest again. The first time someone opens Read, the map still follows straight; one tap turns it. Sample: `design/samples/map-turns-with-you.jpg`. Test: `tests/turn.py`. Offered, he did not take it: keep the house names upright while the map is turned.

@@ -46,7 +46,7 @@ async function pdfList(st, F, b) {
   const o = st.o, all = !o.own && !o.user && !o.month && app.can('prelist') && app.can('addmeters'), L = [], P = [];
   for (const f of F) { const r = await api('POST', 'prelist/read', f, { raw: true }); if (!b.isConnected) return; if (r.pages) P.push(...r.pages); else if (r.pdf) L.push(r); else throw Error(`${f.name} is not a list of meters.`); }
   // Paper that was scanned to a PDF is the same as photos of it.
-  if (P.length) { if (L.length) throw Error('Upload the scanned PDF and the other PDF one after the other.'); return await addPages(st, await Promise.all(P.map(p => fetch('data:image/jpeg;base64,' + p).then(r => r.blob())))); }
+  if (P.length) { if (L.length) throw Error('Upload the scanned PDF and the other PDF one after the other.'); return await addPages(st, P.map(p => new Blob([bytes(',' + p)], { type: 'image/jpeg' }))); }
   if (all) { for (const r of L.slice(0, -1)) st.lists = [...(st.lists ?? []).filter(l => l.kind !== r.pdf), { kind: r.pdf, title: r.title, rows: r.rows, missing: r.missing }]; return await printedPage({ back: st.back, lists: st.lists }, L.at(-1)); }
   // The net list has the same meters as the electricity list, and its number is the power sent back: it is no last reading.
   const rows = [], have = new Set(); for (const r of L.sort((x, y) => (x.pdf === 'net') - (y.pdf === 'net'))) for (const x of r.rows) { const kind = r.pdf === 'water' ? 'water' : 'electricity', no = x.no.replace(/[^A-Z0-9]/g, ''); if (r.pdf === 'net' && (have.has(kind + no) || have.has(kind + x.sub))) continue; have.add(kind + no); if (x.sub) have.add(kind + x.sub); rows.push({ ...x, kind, p: -1, doubt: [], ...(r.pdf === 'net' && { last: null, date: null }) }); }
