@@ -101,6 +101,7 @@ export async function open(opts) {
   });
   // 014: roads drawn by driving.
   if (!had.has('014')) await tx(async t => { await t(fs.readFileSync(here('014.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('014')"); if (before) nothingLost(before, await countAll(t)); });
+  if (!had.has('015')) await tx(async t => { await t(fs.readFileSync(here('015.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('015')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

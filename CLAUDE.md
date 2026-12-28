@@ -23,7 +23,7 @@ Read `HANDOVER.md` first. It holds the decisions, the design, the data and what 
 
 ## Commands
 - Run: `bash tools/dev.sh` (not as root), then http://localhost:8080
-- Tests on a new empty map: `python3 tests/make_test_list.py /tmp/slist.jpg`, `python3 tests/setup_fresh.py`, `python3 tests/t18.py`. New things of 2.1.0, on another new empty map: `setup_fresh.py`, `t21.py`. New things of 2.2.0: `setup_fresh.py`, `t18.py`, `fill.py`, `t22.py`. The location button (2.2.1): `turn.py`. The menu names (2.3.0): `mk_users.py`, `menu.py`. Drawing by driving (2.4.0): `node tests/block.mjs`, `collect.py`. Islands (2.5.0): a new empty map, `setup_fresh.py`, `islands.py`. Driving and correcting (2.6.0): each on a new empty map, `setup_fresh.py`, then `drive.py`, or `FM_DATA=<its data folder> node tests/learn.mjs`. The open map (2.7.0): `openmap.py`, after `islands.py`. Screens: a new empty map again, `setup_fresh.py`, `mk_users.py`, `n_list.py` (its first part, uploading a list, is older than Meter reading 1.3.0: for lists use `modules/meter-reading/tests/screens.cjs`). `FM_URL` points them to another address
+- Tests on a new empty map: `python3 tests/make_test_list.py /tmp/slist.jpg`, `python3 tests/setup_fresh.py`, `python3 tests/t18.py`. New things of 2.1.0, on another new empty map: `setup_fresh.py`, `t21.py`. New things of 2.2.0: `setup_fresh.py`, `t18.py`, `fill.py`, `t22.py`. The location button (2.2.1): `turn.py`. The menu names (2.3.0): `mk_users.py`, `menu.py`. Drawing by driving (2.4.0): `node tests/block.mjs`, `collect.py`. Islands (2.5.0): a new empty map, `setup_fresh.py`, `islands.py`. Driving and correcting (2.6.0): each on a new empty map, `setup_fresh.py`, then `drive.py`, or `FM_DATA=<its data folder> node tests/learn.mjs`. The open map (2.7.0): `openmap.py` and `causeway.py` (2.7.1), after `islands.py`. Screens: a new empty map again, `setup_fresh.py`, `mk_users.py`, `n_list.py` (its first part, uploading a list, is older than Meter reading 1.3.0: for lists use `modules/meter-reading/tests/screens.cjs`). `FM_URL` points them to another address
 - Nothing lost by an update: `tests/fill.py` and `tests/same.py save x.json` on the old version, `tests/same.py check x.json` on the new one
 - Does a module follow the kit: `node module-kit/check.mjs modules/<id>`
 - The drawings of Gan are not in this public repository: `node --expose-gc tools/gan.mjs <project files>/gan-map` makes `main-app/app/gan.json` (never commit it). A release needs that file in `main-app/app` first, otherwise a new map has no Gan
@@ -33,5 +33,5 @@ Read `HANDOVER.md` first. It holds the decisions, the design, the data and what 
 ## Code habits
 - Plain JavaScript modules, no framework, no build step. Text goes in with `h()`, never as HTML.
 - `public/sw.js` gets its list of files from the server, so a new file in `public/` is saved on phones by itself.
-- Database changes are a new numbered file (next: `015.sql`) plus its line in `db.js`. Never change an old one.
+- Database changes are a new numbered file (next: `016.sql`) plus its line in `db.js`. Never change an old one.
 - One ZIP must work on Windows (Node 24) and on Debian 13 (Node 20).

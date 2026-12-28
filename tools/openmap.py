@@ -13,6 +13,10 @@ shore = {kind(f): G(f).buffer(0) for f in load('shore')}; roads = load('roads');
 # Half the width of a road, in metres.
 R = dict(secondary=6.2, tertiary=5.5, residential=3.4, unclassified=3.6, track=2.2, service=2.6)
 dam = [G(f) for f in inf if kind(f) == 'dam']; road = U([G(f).buffer(R.get(kind(f), 1.5)) for f in roads] + [d.buffer(6.2) for d in dam])
+# The two causeways as lines of their own, so that drives can correct them: Fonadhoo to Kahdhoo, and Kahdhoo to Maandhoo, where the middle of the two lanes is taken.
+long9 = lambda g: g.length; way1 = max(dam, key=long9); way1 = max((G(f) for f in roads if G(f).buffer(3).contains(way1)), key=long9); two = sorted((G(f) for f in inf if kind(f) == 'bridge'), key=long9)[-2:]
+two = [g if g.coords[0][0] < g.coords[-1][0] else LineString(list(g.coords)[::-1]) for g in two]; way2 = LineString([[(a + b) / 2 for a, b in zip(*(g.interpolate(i / 12, normalized=True).coords[0] for g in two))] for i in range(13)])
+ways = [(way1 if way1.coords[0][0] < way1.coords[-1][0] else LineString(list(way1.coords)[::-1]), 12), (way2, 14)]
 land, beach = shore['land'], shore['beach']; sand = U([land.buffer(5), beach.buffer(1)]); base = land.buffer(-3.5).difference(beach)
 blocks = land.buffer(-7.5).difference(beach.buffer(1)).difference(road).buffer(-3).buffer(3); blocks = MultiPolygon([p for p in blocks.geoms if p.area > 100])
 belt = blocks.difference(land.buffer(-55)); field = U([G(f).buffer(0) for f in inf if kind(f) in ('airport', 'apron')]); tree = shore['tree'].difference(field.buffer(-15)).buffer(3.5).buffer(-3.5)
@@ -35,7 +39,7 @@ def rings(g, eps, small=30):
     p = p.simplify(eps); q = [s for s in (steps(list(c.coords)[:-1]) for c in [p.exterior, *p.interiors]) if len(s) >= 6]
     if q: out.append(q)
   return out
-A = dict(deep=rings(shore['deep'].buffer(40).intersection(land.buffer(800)), 4, 2000), reef=rings(shore['reef'].intersection(land.buffer(640)), 2.5, 400), sand=rings(sand, .7), base=rings(base, .5), plot=rings(blocks, .35), wild=rings(tree.intersection(blocks), 1.6, 120), green=rings(tree.intersection(belt), 1.2, 60), pitch=rings(pitch, .4), pier=rings(pier, .3), road=rings(road.difference(base.buffer(-1)), .5, 20), house=rings(MultiPolygon(house), .25, 12))
+A = dict(deep=rings(shore['deep'].buffer(40).intersection(land.buffer(800)), 4, 2000), reef=rings(shore['reef'].intersection(land.buffer(640)), 2.5, 400), sand=rings(sand, .7), base=rings(base, .5), plot=rings(blocks, .35), wild=rings(tree.intersection(blocks), 1.6, 120), green=rings(tree.intersection(belt), 1.2, 60), pitch=rings(pitch, .4), pier=rings(pier, .3), road=rings(road.difference(base.buffer(-1)).difference(U([w.buffer(20) for w, _ in ways])), .5, 20), house=rings(MultiPolygon(house), .25, 12))
 lines = [dict(p=steps(G(f).coords), w=30 if kind(f) == 'runway' else 14) for f in inf if kind(f) in ('runway', 'taxiway')]
 # Names of roads, one for about every 500 metres. "Hin'gun" is written Hingun in the drawing.
 clean = lambda n: re.sub(r"\s+", ' ', n.replace("'", '').replace('Kadhdhoo', 'Kahdhoo').replace('kadhdhoo', 'Kahdhoo')).strip()
@@ -59,5 +63,5 @@ head = '''// The open map of Fonadhoo, Kahdhoo, Maandhoo and Gan. Made by tools/
 // Beach, water and trees: contains modified Copernicus Sentinel data 2025-2026.
 // All places are steps in millionths of a degree, longitude first, from "from". An area is a list of its edge and its holes.
 '''
-out = dict(**{'from': [LAT, LNG]}, areas=A, lines=lines, roads=label, spots=spots); t = head + 'export const OPEN = ' + json.dumps(out, separators=(',', ':'), ensure_ascii=False) + ';\n'
+out = dict(**{'from': [LAT, LNG]}, areas=A, lines=lines, ways=[dict(p=steps(w.coords), w=n) for w, n in ways], roads=label, spots=spots); t = head + 'export const OPEN = ' + json.dumps(out, separators=(',', ':'), ensure_ascii=False) + ';\n'
 assert not re.search('council|meter read', t, re.I); to = os.path.join(os.path.dirname(__file__), '../main-app/app/public/openmap.js'); open(to, 'w').write(t); print(len(t) // 1024, 'KB', {k: (len(v), sum(len(s) for q in v for s in q) // 2) for k, v in A.items()}, len(label), 'names', spots)

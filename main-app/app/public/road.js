@@ -1,5 +1,7 @@
 // The roads are the white space between the blocks. This finds the way along them, on the phone itself.
 import { M, ground, boxOf } from './map.js';
+import { thin } from './measure.js';
+export { thin };
 const rest = () => new Promise(r => setTimeout(r));
 let Q = null, rev = null;
 const LAND = 90, SIDE = 18; // units of the drawing: how wide open water is, and how far from a wall people like to walk
@@ -48,7 +50,6 @@ export function reach(q, u, parts) {
   return true;
 }
 // Points on a nearly straight piece are left out.
-export function thin(P, e) { if (P.length < 3) return P; const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]]; while (st.length) { const [a, b] = st.pop(), [x, y] = P[a], u = P[b][0] - x, v = P[b][1] - y, l = Math.hypot(u, v) || 1; let m = 0, k = 0; for (let i = a + 1; i < b; i++) { const d = Math.abs((P[i][0] - x) * v - (P[i][1] - y) * u) / l; if (d > m) { m = d; k = i; } } if (m > e) { keep[k] = 1; st.push([a, k], [k, b]); } } return P.filter((_, i) => keep[i]); }
 const free = (q, a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * q.R * 1.5); for (let j = 1; j < n; j++) { const [x, y] = cell(q, a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n); if (!q.cost[y * q.W + x]) return false; } return true; };
 // Where a straight piece would cut across a plot, more points stay.
 function tidy(q, P, e) { const T = thin(P, e), o = [T[0]]; let from = 0; for (let i = 1; i < T.length; i++) { const to = P.indexOf(T[i], from + 1); if (to - from > 1 && e > .4 && !free(q, T[i - 1], T[i])) o.push(...tidy(q, P.slice(from, to + 1), e / 2).slice(1)); else o.push(T[i]); from = to; } return o; }

@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 28 December 2026. Newest version: **2.7.0**, with Meter reading 1.8.1 and Cables 1.2.2 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 28 December 2026. Newest version: **2.7.1**, with Meter reading 1.8.1 and Cables 1.2.2 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -448,7 +448,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.7.0 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.7.1 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
 - The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
@@ -480,6 +480,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.5.0 | Several islands on one map: Fonadhoo, Kahdhoo, Maandhoo, Gan. Add an island, upload its drawings, set points by phone or by typing. Real beach and reef. Module kit 1.4.0. Meter reading 1.8.1 inside |
 | 2.6.0 | Drive to draw the road between the islands, directions over it, checks where a map is, and drives that correct the map in small steps. Module kit 1.4.1 (text only). Cables 1.2.2 inside |
 | 2.7.0 | Beaches, reef, trees, roads, houses, harbours and the airport of all four islands, from open maps. Better first places for the wards of Gan |
+| 2.7.1 | The causeways between the islands, and drives that give a driven road and the causeway a better shape. Roads no longer vanish when zooming in |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -506,6 +507,13 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.7.1: the causeways, and drives that shape them
+"draw the causeway, you can update how it shapes and connecting points as i drive with collect map data on" (28 December 2026, with a picture of the gap between Fonadhoo and Kahdhoo).
+- In 2.7.0 the open roads vanished as soon as someone zoomed in: two lists in `map.js` had the same name. `tests/causeway.py` looks at the colour of the map along both causeways at three zooms.
+- The two causeways are lines of their own in `openmap.js` (`ways`), on a strip of sand. `alongDrives` (`measure.js`) lets them follow the driven road beside them, up to 60 m, and brings them back to their own shape where nobody drove.
+- A driven road takes its shape from all drives over it (`better` in `drives.js`, `betterRoad` in `measure.js`): the middle between both directions, within 25 m. The first shape stays in `driven_roads.first` (`015.sql`), and it is worked out again when a drive is removed.
+- Test: `tests/causeway.py`, after `islands.py`.
 
 ## Built in 2.7.0: the four islands look like Fonadhoo
 He tapped "Build" on "Build the four islands to look like this sample?" (28 December 2026, sample `gan-map/7 Four islands in Fonadhoo style.jpg`).
