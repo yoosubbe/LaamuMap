@@ -115,7 +115,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | Hook | |
 |---|---|
 | `modes` | A way to use the map, in the menu. See below |
-| `pages` | `{ id, icon, name, about, can(), open(), badge() }`: a page in the menu. See "Names in the menu" below |
+| `pages` | `{ id, icon, name, about, after, can(), open(), badge() }`: a page in the menu. See "Names in the menu" below |
 | `settings` | `{ icon, name, text, can(), open(back) }`: a line in Settings |
 | `quick(u, a)` | Buttons on the full card of a house: `{ name, icon, main, mode }` or `{ name, icon, go() }` |
 | `rows(u, a, b)` | Lines on the full card of a house, such as its meters. See section 8 |
@@ -130,7 +130,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | `hears` | `{ 'cables.saved'(data) }`: something happened somewhere else. The main app says `'app.houses'` after two houses became one, or after Undo: load your list again |
 | `mapItems(back)`, `mapInfo(net, m)`, `publicItems(options)`, `details()` | Extra lines on the pages Map file, Public map and Address details |
 
-**Names in the menu (1.3.0):** every mode and every page brings a clear `name` that says what it is for, and `about`: one short line under it, 45 characters or less, without a full stop. Every page also gets an `id`: small letters, numbers and dashes, different from the ids of your modes. Someone with the right for settings can write another name and another line in Settings, Menu names. They are kept by the id of the module and this id, so **never change an id later**, and do not repeat the name of a mode in other texts of the module, because it can be different. The `chip` of a mode is shown on the map until someone writes another name.
+**Names in the menu (1.3.0):** every mode and every page brings a clear `name` that says what it is for, and `about`: one short line under it, 45 characters or less, without a full stop. Every page also gets an `id`: small letters, numbers and dashes, different from the ids of your modes. Pages stand below the modes; `after: 'read'` puts a page right under the mode or page with that id. Someone with the right for settings can write another name and another line in Settings, Menu names. They are kept by the id of the module and this id, so **never change an id later**, and do not repeat the name of a mode in other texts of the module, because it can be different. The `chip` of a mode is shown on the map until someone writes another name.
 
 **A mode:** its `id` starts with the id of the module. `{ id, name, about, chip, icon, can(), offline, follow, fill(u, s), fade(u, s), chips(), summary(), card(u), enter() }`. Only `id`, `name`, `icon` and `can` are needed.
 - `fill` gives the colour of a house, `fade` is true for a house that steps back. Colours of a module show only in its own mode.

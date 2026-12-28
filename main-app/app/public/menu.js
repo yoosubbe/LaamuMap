@@ -11,7 +11,10 @@ export const keyOf = (m, x) => `${m.id}/${x.id ?? OLD[`${m.id}/${x.name}`] ?? x.
 // The line of a module itself. It has no description until someone writes one.
 export const groupOf = m => called(m.id, { name: m.name });
 
-const lines = mine => [['Map', mine.map], ...mods.filter(m => m.name).map(m => [m.name, [[m.id, { name: m.name, icon: m.icon }], ...[...of(m, 'modes'), ...of(m, 'pages')].map(x => [keyOf(m, x), x])]]), ['Main app', mine.app]];
+// Everything a module has in the menu: its modes, then its pages. after: the id of the line that a page wants to stand under.
+export const inMenu = m => { const L = of(m, 'modes').map(x => [x, false]), at = {}; for (const p of of(m, 'pages')) { const i = p.after ? L.findIndex(([x]) => x.id === p.after) : -1; if (i < 0) L.push([p, true]); else { const n = at[p.after] = (at[p.after] ?? 0) + 1; L.splice(i + n, 0, [p, true]); } } return L; };
+
+const lines = mine => [['Map', mine.map], ...mods.filter(m => m.name).map(m => [m.name, [[m.id, { name: m.name, icon: m.icon }], ...inMenu(m).map(([x]) => [keyOf(m, x), x])]]), ['Main app', mine.app]];
 export function namesPage(back, mine) {
   const again = () => namesPage(back, mine);
   page('Menu names', { back, sub: 'Tap a line to change its name or description' }, lines(mine).map(([t, L]) => [h('small.gh', {}, t), card(L.map(([k, f]) => { const c = called(k, f); return item(f.icon, c.name, c.about, icon('pen', 17), () => one(again, t, k, f)); }))]));

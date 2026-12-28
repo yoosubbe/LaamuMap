@@ -10,6 +10,7 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 Made together with LaamuMaps 2.3.0. A module that follows it writes `"kit": "1.3.0"` and `"needs": "2.3.0"`. Everything of 1.2.0 still works, and an older main app ignores the new words.
 - **A line under every name in the menu:** `about` in `modes` and `pages`. Section 4, "Names in the menu".
 - **Every page has an `id`** that never changes. The names that someone writes in Settings, Menu names, are kept by it. A page without one gets an id from its name, and loses the written name when you change yours.
+- **A page can stand under another line:** `after`, the id of that line.
 - The mode "Names" of the main app is called "House details" now. Its id is still `edit`.
 
 ## 1.2.0
