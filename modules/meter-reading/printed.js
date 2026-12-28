@@ -5,6 +5,7 @@ import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { can, norm, houses, businesses, PLACED } from './kit.js';
 import { monthOf } from './readings.js';
+import { column, listIsland } from './island.js';
 import { phoneOf, moveTo, EDIT } from './meters.js';
 import { splitAddress, dateOf, reading, mnum } from './prelist.js';
 import { matcher, ways } from './match.js';
@@ -33,11 +34,13 @@ async function bind(t, user, from, to, name) {
   if (!(await t('SELECT 1 FROM address_details WHERE address_id=$1 UNION ALL SELECT 1 FROM businesses WHERE address_id=$1 UNION ALL SELECT 1 FROM house_photos WHERE address_id=$1 UNION ALL SELECT 1 FROM plot_shapes WHERE address_id=$1 LIMIT 1', [from])).length) await houses.remove(t, user, from);
   return L.length;
 }
-const waiting = t => t(`SELECT a.id,coalesce(a.name_en,a.name_dv) AS name,count(*) FILTER (WHERE m.kind='electricity')::int e,count(*) FILTER (WHERE m.kind='water')::int w,max(m.phone) phone,min(m.meter_number) no FROM addresses a JOIN meters m ON m.address_id=a.id AND m.active WHERE a.place_id IS NULL AND NOT ${PLACED} AND coalesce(a.name_en,a.name_dv) IS NOT NULL GROUP BY a.id HAVING bool_or(m.list_name IS NOT NULL) ORDER BY lower(coalesce(a.name_en,a.name_dv)),a.id`);
+const waiting = async t => t(`SELECT a.id,${await column(t)} i,coalesce(a.name_en,a.name_dv) AS name,count(*) FILTER (WHERE m.kind='electricity')::int e,count(*) FILTER (WHERE m.kind='water')::int w,max(m.phone) phone,min(m.meter_number) no FROM addresses a JOIN meters m ON m.address_id=a.id AND m.active WHERE a.place_id IS NULL AND NOT ${PLACED} AND coalesce(a.name_en,a.name_dv) IS NOT NULL GROUP BY a.id HAVING bool_or(m.list_name IS NOT NULL) ORDER BY lower(coalesce(a.name_en,a.name_dv)),a.id`);
+// One matcher for every island that has names waiting.
+async function matchers(t, W) { const M = new Map(); for (const i of new Set(W.map(w => w.i))) M.set(i, await matcher(t, i)); return M; }
 // When a house on the map got the name of meters that wait, they go there by themselves. More than one house, or only almost the same: a person looks.
 export async function settle(t, user = null) {
-  const W = await waiting(t); if (!W.length) return []; const M = await matcher(t), done = [];
-  for (const w of W) { const L = M.same(w.name); if (L.length === 1) done.push([w.name, await bind(t, user, w.id, L[0], w.name)]); }
+  const W = await waiting(t); if (!W.length) return []; const M = await matchers(t, W), done = [];
+  for (const w of W) { const L = M.get(w.i).same(w.name); if (L.length === 1) done.push([w.name, await bind(t, user, w.id, L[0], w.name)]); }
   return done;
 }
 
@@ -46,7 +49,7 @@ export function printedRoutes({ on, need, str, q, tx, log, changed }) {
   const lists = body => { const L = (Array.isArray(body.lists) ? body.lists : []).slice(0, 3); need(L.length && L.reduce((s, l) => s + (l.rows?.length ?? 0), 0) <= 9000, 'No meters were found in this list.'); return KINDS.flatMap(k => L.filter(l => l.kind === k)).map(l => ({ kind: l.kind, title: str(l.title, 80), rows: (Array.isArray(l.rows) ? l.rows : []).map((r, i) => { const type = str(r.type, 10).toUpperCase(); return { n: Number(r.n) > 0 ? Math.floor(+r.n) : i + 1, sub: str(r.sub, 20).replace(/\D/g, ''), name: str(r.name, 200), phone: phoneOf(str(r.phone, 20)) || null, ph: [1, 3].includes(+r.ph) ? +r.ph : null, type: /^[A-Z][A-Z0-9-]*$/.test(type) ? type : null, no: loud(str(r.no, 40)), date: dateOf(str(r.date, 12)), last: reading(str(r.last, 20)) }; }).filter(r => r.no.length > 2) })); };
   // Which meter and which house every row means. Nothing is saved here.
   async function plan(t, L) {
-    const M = await matcher(t), Mt = await t('SELECT id::int,address_id a,kind,meter_number no,sub,net FROM meters WHERE active ORDER BY id'), bySub = new Map(), byNo = new Map(), home = new Map(); for (const m of Mt) { byNo.set(m.kind + mnum(m.no), m); if (m.sub) { const k = m.kind + m.sub, S = bySub.get(k); S ? S.push(m) : bySub.set(k, [m]); if (m.a) home.set(m.sub, m.a); } }
+    const island = await listIsland(t), M = await matcher(t, island), Mt = await t('SELECT id::int,address_id a,kind,meter_number no,sub,net FROM meters WHERE active ORDER BY id'), bySub = new Map(), byNo = new Map(), home = new Map(); for (const m of Mt) { byNo.set(m.kind + mnum(m.no), m); if (m.sub) { const k = m.kind + m.sub, S = bySub.get(k); S ? S.push(m) : bySub.set(k, [m]); if (m.a) home.set(m.sub, m.a); } }
     const G = new Map(), group = (key, o) => { let g = G.get(key); if (!g) G.set(key, g = { key, meters: 0, ...o }); return g; }, at = id => { const a = M.of.get(id); return group(id, { id, name: a?.en || a?.dv || '', placed: !!a?.placed }); }, where = new Map(), out = [], net = [], names = new Set(L.flatMap(l => l.rows.map(r => norm(r.name)))), made = new Map(), taken = new Set(byNo.keys()), mine = new Set();
     for (const l of L) if (l.kind !== 'net') {
       const subs = new Set(l.rows.map(r => r.sub)), twice = new Map(); for (const r of l.rows) { const k = mnum(r.no), S = twice.get(k); S ? S.push(r) : twice.set(k, [r]); }
@@ -64,15 +67,15 @@ export function printedRoutes({ on, need, str, q, tx, log, changed }) {
       }
     } else for (const r of l.rows) { const x = made.get(r.sub), S = bySub.get('electricity' + r.sub) ?? [], m = x ? null : S.find(m => mnum(m.no) === mnum(r.no)) ?? S[0] ?? byNo.get('electricity' + mnum(r.no)) ?? null; net.push({ r, x, m, look: (x ? mnum(x.r.no) : m && mnum(m.no)) !== mnum(r.no) ? `The net meter list has the number ${r.no}.` : null, found: !!(x || m) }); }
     for (const g of G.values()) g.state = g.placed ? 'same' : M.maybe(g.name).length ? 'like' : 'none';
-    return { M, out, net, G: [...G.values()] };
+    return { island, out, net, G: [...G.values()] };
   }
   on('POST', 'printed/check', 'prelist', async ({ user, body }) => {
     need(full(user), 'Your account does not have the right to do this.', 403); const L = lists(body), { out, net, G } = await plan(q, L), n = k => { const V = G.filter(g => g.state === k && g.meters); return { houses: V.length, meters: V.reduce((s, g) => s + g.meters, 0), names: V.slice(0, 400).map(g => [g.name, g.meters]) }; };
     return { same: n('same'), like: n('like'), none: n('none'), meters: out.length, fresh: out.filter(x => !x.m).length, net: net.length, lost: net.filter(x => !x.found).length, look: out.filter(x => x.look).length + net.filter(x => x.found && x.look).length };
   });
   on('POST', 'printed/save', 'prelist', ({ user, body }) => tx(async t => {
-    need(full(user), 'Your account does not have the right to do this.', 403); const L = lists(body); await lock(t); const { out, net, G } = await plan(t, L), now = monthOf(), sum = { meters: out.length, added: 0, readings: 0, waiting: 0, kept: 0, net: 0, lost: 0, look: 0 }, say = 'UPDATE meters SET look=CASE WHEN looked IS DISTINCT FROM $2 THEN $2 END WHERE id=$1 AND look IS DISTINCT FROM $2';
-    for (const g of G) if (!g.id && g.meters) g.id = await houses.create(t, g.name);
+    need(full(user), 'Your account does not have the right to do this.', 403); const L = lists(body); await lock(t); const { island, out, net, G } = await plan(t, L), now = monthOf(), sum = { meters: out.length, added: 0, readings: 0, waiting: 0, kept: 0, net: 0, lost: 0, look: 0 }, say = 'UPDATE meters SET look=CASE WHEN looked IS DISTINCT FROM $2 THEN $2 END WHERE id=$1 AND look IS DISTINCT FROM $2';
+    for (const g of G) if (!g.id && g.meters) g.id = await houses.create(t, g.name, island);
     const have = new Map(), S = new Map(); for (const x of await t('SELECT address_id a,kind,fee,business::int FROM meters WHERE active AND address_id=ANY($1)', [G.map(g => g.id)])) { const V = have.get(x.a); V ? V.push(x) : have.set(x.a, [x]); } for (const b of await businesses.list(t)) { const V = S.get(b.house); V ? V.push(b) : S.set(b.house, [b]); }
     for (const x of out) {
       const { r, l, g } = x, k = l.kind;
@@ -96,7 +99,7 @@ export function printedRoutes({ on, need, str, q, tx, log, changed }) {
   }).then(r => { changed(); return r; }));
 
   // Names that still wait for their house, with the houses it could be.
-  on('GET', 'printed/open', 'addmeters', async ({ user }) => { const W = await waiting(q), M = W.length ? await matcher(q) : null; return W.map(({ phone, ...w }) => ({ ...w, ...(can(user, 'details') && phone && { phone }), maybe: M.maybe(w.name) })); });
+  on('GET', 'printed/open', 'addmeters', async ({ user }) => { const W = await waiting(q), M = await matchers(q, W); return W.map(({ phone, i, ...w }) => ({ ...w, ...(can(user, 'details') && phone && { phone }), maybe: M.get(i).maybe(w.name) })); });
   on('PUT', 'printed/(p\\d+)', 'addmeters', ({ user, m, body }) => tx(async t => {
     await lock(t); const w = (await waiting(t)).find(x => x.id === m[1]); need(w, 'This one is done already.', 409);
     if (Array.isArray(body.not)) { for (const id of body.not.slice(0, 20)) await t('INSERT INTO meter_reading_other_house(name,address_id,by_id) SELECT $1,id,$3 FROM addresses WHERE id=$2 ON CONFLICT DO NOTHING', [norm(w.name), String(id), user.id]); return {}; }

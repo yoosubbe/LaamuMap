@@ -179,3 +179,13 @@ His words: "how do i train it to what to look for from a photo?", then photos of
 - Bring `kit` in `module.json` up to 1.3.0 with this change.
 - His rule, "they don't use the number after the dot in electric meter reading. but they use it in water meter": electricity keeps the whole number only, cut off and never rounded up (from the photo, typed, and from lists). Water keeps the digits after the dot, the red digits too. The dot must still be found on an electricity screen, or the last digit is taken as part of the whole number.
 - Readings already saved with a part after the dot stay as they are.
+- Five more photos (17:07): digital screens in glare, shade and at a slant, and an old wheel meter behind dull glass. Both readers failed on them. A small reader trained only on drawn pictures of meters (`photo-reading/reader/` in the project files, 1.2 MB) reads the digital screens right. Number wheels still need work. His photos are only for testing, never for training.
+- He sends more photos first: do not build before he writes "build".
+
+## 18. Names only count on their own island (28 December 2026): built in 1.8.1
+Asked by the main app chat, for the four islands of 2.5.0.
+
+- Names, plots and businesses on a list only mean houses on the island of that list. That is the island with most of the meters, or the first one. New houses from a list go there too. Meter numbers and Subs still count everywhere.
+- Names that wait for their place are only offered houses on their own island.
+- An older main app has no islands: then nothing changes.
+- Not made yet: the question "Which island?" at an upload. It is needed before the first list of a second island is uploaded, or that list is taken for the first island.
