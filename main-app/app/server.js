@@ -370,8 +370,8 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   // The files that a phone keeps for work without internet.
   on('GET', 'shell', null, async ({ user }) => ({ build: BUILD, files: user && !user.must_change_password ? mine(user).flatMap(m => m.files) : [], ...(user && !user.must_change_password && { modules: mine(user), location: location.name }) }));
   const updates = updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveConfig, onStop, host, version: VERSION, isLocal, check: (u, p) => verify(p, u.password_hash) });
-  colorRoutes({ on, need, tx, log, save, setting, changed }); menuRoutes({ on, need, tx, log, save }); blockRoutes({ on, need, q, tx, log }); driveRoutes({ on, need, q, tx, log, changed, learn: learnRoutes({ on, need, q, tx, log, changed, setting, host }) });
-  svgRoutes({ colors: async () => colorsOf(await setting('map_colors')), on, need, q, tx, log, host, location: async () => (await q('SELECT name FROM locations ORDER BY position LIMIT 1'))[0]?.name ?? 'Island', coastNow });
+  colorRoutes({ on, need, tx, log, save, setting, changed }); menuRoutes({ on, need, tx, log, save }); blockRoutes({ on, need, q, tx, log }); driveRoutes({ version: VERSION, on, need, q, tx, log, changed, learn: learnRoutes({ on, need, q, tx, log, changed, setting, host }) });
+  svgRoutes({ dataDir, colors: async () => colorsOf(await setting('map_colors')), on, need, q, tx, log, host, location: async () => (await q('SELECT name FROM locations ORDER BY position LIMIT 1'))[0]?.name ?? 'Island', coastNow });
   const share = shareRoutes({ q, setting, revision: Object.assign(() => rev, { start: Date.now() }) });
 
   // Sign-in page: title, note and logo. Everybody sees these before signing in.

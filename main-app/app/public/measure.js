@@ -36,3 +36,36 @@ export function betterRoad(P, T, reach = 25) {
 }
 // Fewer corners: nothing moves more than e.
 export function thin(P, e) { if (P.length < 3) return P; const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]]; while (st.length) { const [a, b] = st.pop(), [x, y] = P[a], u = P[b][0] - x, v = P[b][1] - y, l = Math.hypot(u, v) || 1; let m = 0, k = 0; for (let i = a + 1; i < b; i++) { const d = Math.abs((P[i][0] - x) * v - (P[i][1] - y) * u) / l; if (d > m) { m = d; k = i; } } if (m > e) { keep[k] = 1; st.push([a, k], [k, b]); } } return P.filter((_, i) => keep[i]); }
+
+/* ---------- drives move the roads of the open map a little ---------- */
+// Which driven roads run along a road of the open map. S: its roads [{ p }], D: the driven ones [{ p, n }], u: metres for one step of the map.
+// Gives the pushes [[x, y, dx, dy]] and for every driven road the parts that are a road of their own.
+export function pushes(S, D, u) {
+  const C = 60 / u, grid = new Map(), key = (x, y) => Math.floor(x / C) + ' ' + Math.floor(y / C), P = [], own = [];
+  for (const s of S) for (let i = 1; i < s.p.length; i++) { const [a, b] = [s.p[i - 1], s.p[i]], n = Math.ceil(far(a, b) / C) + 1; let last = ''; for (let k = 0; k <= n; k++) { const q = key(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n); if (q !== last) { grid.has(q) ? grid.get(q).push([a, b]) : grid.set(q, [[a, b]]); last = q; } } }
+  for (const d of D) {
+    // Phones are a few metres off, so one drive moves a road 2 m at the most, and every drive more another 2 m.
+    const most = Math.min(20, 2 * (d.n ?? 1)) / u, Q = [d.p[0]]; for (let i = 1; i < d.p.length; i++) { const l = far(d.p[i - 1], d.p[i]), n = Math.max(1, Math.round(l * u / 10)); for (let k = 1; k <= n; k++) Q.push([0, 1].map(j => d.p[i - 1][j] + (d.p[i][j] - d.p[i - 1][j]) * k / n)); }
+    const on = Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, cx = Math.floor(q[0] / C), cy = Math.floor(q[1] / C); let best = null; for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (const s of grid.get(x + ' ' + y) ?? []) { const c = closest(s, ...q); if (c.d * u > 22 || best && c.d >= best.d || Math.abs(dx * c.v - dy * c.u) / (l * Math.hypot(c.u, c.v) || 1) > .4) continue; best = c; } if (!best) return false; const v = [q[0] - best.p[0], q[1] - best.p[1]], m = Math.hypot(...v), f = m > most ? most / m : 1; P.push([...best.p, v[0] * f, v[1] * f]); return true; });
+    for (let i = 1; i < on.length - 1; i++) if (!on[i] && on[i - 1] && on.slice(i + 1, i + 5).includes(true)) on[i] = true;
+    let L = []; Q.forEach((q, i) => { if (!on[i]) { if (!L.length && i) L.push(Q[i - 1]); L.push(q); } else if (L.length) { L.push(q); own.push({ d, p: L }); L = []; } }); if (L.length > 1) own.push({ d, p: L });
+  } return { P, own };
+}
+// Everything near a push goes along, less and less over 60 m, so crossings stay together.
+export function pushed(P, u) {
+  if (!P.length) return null; const C = 60 / u, grid = new Map(); for (const p of P) { const k = Math.floor(p[0] / C) + ' ' + Math.floor(p[1] / C); grid.has(k) ? grid.get(k).push(p) : grid.set(k, [p]); }
+  return ([x, y]) => { const cx = Math.floor(x / C), cy = Math.floor(y / C); let w = 0, a = 0, b = 0, top = 0; for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) for (const p of grid.get(i + ' ' + j) ?? []) { const t = 1 - Math.hypot(p[0] - x, p[1] - y) / C; if (t <= 0) continue; const f = t ** 6; w += f; a += f * p[2]; b += f * p[3]; if (t > top) top = t; } if (!w) return null; const s = Math.min(1, top / .8), z = s * s * (3 - 2 * s); return [x + a / w * z, y + b / w * z]; };
+}
+// The road with more places on it, moved.
+export function moveRoad(p, go, u) {
+  if (!p.some(go) && !p.some((q, i) => i && go([(q[0] + p[i - 1][0]) / 2, (q[1] + p[i - 1][1]) / 2]))) { let far9 = false; for (let i = 1; i < p.length && !far9; i++) { const l = far(p[i - 1], p[i]) * u; for (let k = 40; k < l; k += 40) if (go([0, 1].map(j => p[i - 1][j] + (p[i][j] - p[i - 1][j]) * k / l))) { far9 = true; break; } } if (!far9) return p; }
+  const O = [go(p[0]) ?? p[0]]; for (let i = 1; i < p.length; i++) { const n = Math.max(1, Math.round(far(p[i - 1], p[i]) * u / 12)); for (let k = 1; k <= n; k++) { const q = [0, 1].map(j => p[i - 1][j] + (p[i][j] - p[i - 1][j]) * k / n), m = go(q); if (m) O.push(m); else if (k === n) O.push(q); } } return O;
+}
+// The roads of the open map as the drives say: the causeways follow them at once, other roads move a little with every drive.
+// W: causeways [{ p, w }], w in metres. S: roads [{ p }]. D: driven roads. go moves a single place too, or gives null.
+export function openShape(W, S, D, u) {
+  const push = [], strips = W.map(w => { const r = alongDrives(w.p, D, u); r.p.forEach(q => { const c = closest(w.p, ...q); if (c.d * u > .5) push.push([...c.p, q[0] - c.p[0], q[1] - c.p[1]]); }); return { p: r.p, w: Math.max(r.w ?? 0, w.w / u) }; });
+  // Near a causeway only the causeway pushes, so that it meets the road on land.
+  const s = pushes([...S, ...strips], D, u), go = pushed([...push, ...s.P.filter(p => !push.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) * u < 40))], u);
+  return { strips, streets: S.map(r => ({ ...r, p: go ? moveRoad(r.p, go, u) : r.p })), own: s.own, go };
+}

@@ -39,7 +39,7 @@ with sync_playwright() as p:
     g.locator('#side').get_by_text('Collect map data').click();g.wait_for_timeout(900)
   put(T1[0],600);mode();ok('opens','Where no map is, the road is drawn' in body(),body()[:300]);shot('d1');g.get_by_text('Start driving').click();g.wait_for_timeout(600)
   for q in T1[:30]:put(q)
-  g.wait_for_timeout(300);ok('on the map: only checking','on your map already' in body(),body()[:400]);ok('and how wide the road is',re.search(r'about \d+ m wide',body()));shot('d2')
+  g.wait_for_timeout(300);ok('on the map: only checking','on your map already' in body(),body()[:400]);ok('and how wide the road is',re.search(r'about \d+ m',body()));shot('d2')
   k=len(path(way,noise=0))+25
   for q in T1[30:k+14]:put(q,45)
   g.wait_for_timeout(300);ok('no map: it draws','Here is no map yet' in body(),body()[:400]);shot('d3')
@@ -56,7 +56,7 @@ with sync_playwright() as p:
   back9=list(reversed(T1));J("localStorage.setItem('drive',JSON.stringify({who:v.who,T:v.T}))",dict(who='admin01',T=back9))
   g.reload();g.wait_for_timeout(2300);mode();
   if 'was not finished' in body():
-    g.get_by_text('Finish',exact=True).click();g.wait_for_selector('text=What this drive found');t=g.inner_text('#page');ok('the way back draws nothing','Nothing new' in t,t);g.locator('#page').get_by_text('Delete this drive').click();g.wait_for_timeout(300);g.locator('.ask').get_by_text('Delete',exact=True).click();g.wait_for_timeout(500)
+    g.get_by_text('Finish',exact=True).click();g.wait_for_selector('text=What this drive found');t=g.inner_text('#page');ok('the way back draws nothing','No new road' in t,t);g.locator('#page').get_by_text('Delete this drive').click();g.wait_for_timeout(300);g.locator('.ask').get_by_text('Delete',exact=True).click();g.wait_for_timeout(500)
   else:ok('a kept drive opens again',False,body()[:200])
   # The way from a house on Fonadhoo to a house on Kahdhoo.
   g.keyboard.press('Escape');g.goto(H+'/');g.wait_for_timeout(2300);put(way[0],1500);goal=[s for s in m['shapes'] if s['en']=='Testhouse 40'][0]['id']

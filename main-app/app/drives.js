@@ -9,9 +9,9 @@ const long = P => P.reduce((s, p, i) => i ? s + distance(P[i - 1][0], P[i - 1][1
 
 // The roads in the numbers of the map. all: for people with an account. Others do not get the parts on an island with houses that is not public yet.
 export async function drivenOn(q, all) {
-  const P = await placeNow(q); if (!okPlace(P)) return []; const D = await q('SELECT id,points p,width w,seen FROM driven_roads ORDER BY id'); if (!D.length) return [];
+  const P = await placeNow(q); if (!okPlace(P)) return []; const D = await q('SELECT id,points p,width w,seen,drives n FROM driven_roads ORDER BY id'); if (!D.length) return [];
   const H = all ? [] : (await q('SELECT coast FROM locations l WHERE NOT shown AND coast IS NOT NULL AND EXISTS(SELECT 1 FROM drawings WHERE location_id=l.id)')).map(l => l.coast), hid = p => H.some(c => within(c, ...p)), O = [];
-  for (const d of D) { let part = []; const end = () => { if (part.length > 1) O.push({ id: d.id, p: part, w: d.w, ...!d.seen && { h: 1 } }); part = []; }; for (const p of d.p) if (hid(p)) end(); else part.push(fromLl(P, ...p).map(r1)); end(); } return O;
+  for (const d of D) { let part = []; const end = () => { if (part.length > 1) O.push({ id: d.id, p: part, w: d.w, ...d.n > 1 && { n: d.n }, ...!d.seen && { h: 1 } }); part = []; }; for (const p of d.p) if (hid(p)) end(); else part.push(fromLl(P, ...p).map(r1)); end(); } return O;
 }
 
 // The roads near this drive get their shape again, from their first shape and all drives over them. So it does not matter in which order drives come or go.
@@ -27,7 +27,7 @@ async function better(t, track) {
   } return n;
 }
 
-export function driveRoutes({ on, need, q, tx, log, changed, learn }) {
+export function driveRoutes({ on, need, q, tx, log, changed, learn, version }) {
   // The third number of a place is the second of the drive when someone was there.
   const times = T => T.map(p => Array.isArray(p) && Number.isInteger(p[2]) && p[2] >= 0 && p[2] < 1e6 ? p[2] : null);
   const list = (v, min, max, m) => { need(Array.isArray(v) && v.length >= min && v.length <= max && v.every(good), m); return v.map(p => p.map(r6)); }, wide = v => { const w = Number(v); need(w >= 2 && w <= 40, 'A road is 2 to 40 metres wide.'); return Math.round(w * 2) / 2; };
@@ -36,6 +36,17 @@ export function driveRoutes({ on, need, q, tx, log, changed, learn }) {
   const found = f => ({ off: num(f?.off, 200), on: num(f?.on, 1e6), wide: num(f?.wide, 200), bare: (Array.isArray(f?.bare) ? f.bare : []).slice(0, 30).filter(good).map(p => p.map(r6)), through: (Array.isArray(f?.through) ? f.through : []).slice(0, 30).filter(t => good(t?.at)).map(t => ({ at: t.at.map(r6), name: name(t.name) })) });
   const SEE = 'SELECT d.id,d.points,d.width w,d.seen,d.drives,d.added_at at,u.username "by" FROM driven_roads d LEFT JOIN users u ON u.id=d.added_by ORDER BY d.id DESC';
   on('GET', 'drives', 'map', async () => ({ roads: (await q(SEE)).map(({ points, ...r }) => ({ ...r, m: Math.round(long(points)) })), drives: await q('SELECT d.id,d.metres m,d.found,d.added_at at,u.username "by" FROM drives d LEFT JOIN users u ON u.id=d.added_by ORDER BY d.id DESC LIMIT 50') }));
+  // Everything that was collected, as one file (GeoJSON). For large changes of the map that someone works out on a computer. Without the names of the drivers.
+  on('GET', 'drives/file', 'map', async ({ user, res }) => {
+    const ll = p => [p[1], p[0]], f = (kind, coordinates, o, type = 'LineString') => ({ type: 'Feature', properties: { kind, ...o }, geometry: coordinates && { type, coordinates } }), day = d => new Date(d).toISOString();
+    const D = await q('SELECT id,track,metres,found,added_at at FROM drives ORDER BY id'), R = await q('SELECT id,points,first,width,seen,drives,drive_id,added_at at FROM driven_roads ORDER BY id'), V = await q('SELECT m.*,d.name dn FROM map_moves m LEFT JOIN drawings d ON d.id=m.drawing_id ORDER BY m.id'), W = await q('SELECT d.id,d.name,d.width::float w,d.height::float h,d.place,l.name island FROM drawings d JOIN locations l ON l.id=d.location_id ORDER BY d.id'), B = await q('SELECT id,corners,road,added_at at FROM drawn_blocks ORDER BY id');
+    const out = JSON.stringify({ type: 'FeatureCollection', app: 'LaamuMaps', version, made: day(Date.now()), place: await placeNow(q), drawings: W, features: [
+      ...D.map(d => f('drive', d.track.map(ll), { id: d.id, at: day(d.at), metres: d.metres, seconds: d.track.map(p => p[2] ?? null), found: d.found })),
+      ...R.map(r => f('road', r.points.map(ll), { id: r.id, at: day(r.at), width: r.width, shown: r.seen, drives: r.drives, drive: r.drive_id, ...r.first && { first: r.first.map(ll) } })),
+      ...B.map(b => f('block', [[...b.corners, b.corners[0]].map(ll)], { id: b.id, at: day(b.at), road: b.road }, 'Polygon')),
+      ...V.map(v => f('move', null, { id: v.id, at: day(v.at), drawing: v.drawing_id, plots: v.houses, dx: v.dx, dy: v.dy, metres: v.metres, off: v.off, drives: v.drives, days: v.days, undone: !!v.undone_at }))] });
+    await tx(t => log(t, user, 'Driving data downloaded', `${D.length} drives`)); res.writeHead(200, { 'Content-Type': 'application/geo+json', 'Content-Disposition': `attachment; filename="laamumaps-drives-${day(Date.now()).slice(0, 10)}.geojson"`, 'Cache-Control': 'no-store' }); res.end(out); return res;
+  });
   on('POST', 'drives', 'map', ({ user, body }) => {
     need(Array.isArray(body.track), 'Bad request.'); const S = times(body.track), T = list(body.track.map(p => Array.isArray(p) ? p.slice(0, 2) : p), 2, 12000, 'This drive is too long. Save it in parts.').map((p, i) => S[i] === null ? p : [...p, S[i]]), R = (Array.isArray(body.roads) ? body.roads : []).map(r => ({ p: list(r?.p, 2, 3000, 'This road is not complete. Drive again.'), w: wide(r?.w), seen: r?.seen !== false })); need(R.length <= 60, 'Bad request.');
     return tx(async t => {

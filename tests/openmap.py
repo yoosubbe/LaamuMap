@@ -20,6 +20,6 @@ with sync_playwright() as p:
   v=at(1.86,73.50,.3);ok('sea',near(v,rgb(C['sea'])),v);v=at(1.8596,73.5230);ok('land of Kahdhoo',not near(v,rgb(C['sea'])) and not near(v,rgb(C['reef'])),v)
   v=J("const {OPEN}=await import(`/v/${B}/openmap.js`),s=OPEN.lines[0].p;return [OPEN.from[0]+(s[1]+s[3]/2)/1e6,OPEN.from[1]+(s[0]+s[2]/2)/1e6]");v=at(*v,1);ok('runway',near(v,[0xe3,0xe7,0xea]),v)
   J("map.setLayer('both')");g.wait_for_timeout(500);ok('not with Google Maps',not g.locator('#osm').count());J("map.setLayer('my')");g.wait_for_timeout(500);ok('back again',g.locator('#osm').count()==1)
-  g.locator('#osm button').click();g.wait_for_selector('#credits');t=g.locator('#page').inner_text();ok('credits',all(x in t for x in ('OpenStreetMap contributors','Overture Maps Foundation','Microsoft','Google Open Buildings','contains modified Copernicus Sentinel data 2025-2026')),t)
+  g.locator('#osm button').click();g.wait_for_selector('#credits');t=g.locator('#page').inner_text();ok('credits',all(x in t for x in ('OpenStreetMap contributors','Overture Maps Foundation','contains modified Copernicus Sentinel data 2025-2026')),t)
   ok('no errors',not err,err);b.close()
 print(n,'checks,',len(bad),'wrong',bad or 'ALL OK')
