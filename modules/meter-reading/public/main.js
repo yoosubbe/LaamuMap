@@ -9,6 +9,7 @@ import { between } from './bill.js';
 import { historyCard, together, latest } from './history.js';
 import { housesPage, housesChanged } from './houses.js';
 import { listsPage } from './lists.js';
+import { metersPage } from './all.js';
 import { pricesPage } from './prices.js';
 const can = r => app.can(r), on = r => can(r) && !app.offline();
 
@@ -83,6 +84,7 @@ export default function start() {
       { id: 'check', name: 'Everyone', icon: 'people', can: sees9, fill: u => { const t = mineNow(u.id); return t === 'check' ? '#ffb4a8' : t && colorOf(t); }, chips: () => checking() ? h('.legend', {}, key('#ffb4a8', 'Needs checking')) : readChips(), panel: () => everyPanel(can('check') && monthPage), card: u => can('check') && needsCheck(u.id) ? checkCard(u) : everyCard(u), enter: () => { enterEvery(); return loadMonth(); } },
       { id: 'meters', name: 'Meters', icon: 'bolt', can: () => can('addmeters'), fill: u => metered[u.id] ? '#c9deec' : u.h ? '#fff3d6' : null, chips: () => h('.legend', {}, key('#c9deec', 'Has a meter'), key('#fff3d6', 'No meter yet')), panel: metersPanel, card: meterCard, enter: enterMeters }],
     pages: [
+      { icon: 'bolt', name: 'All meters', can: () => can('meters'), open: () => metersPage() },
       { icon: 'home', name: 'Houses', can: () => can('meters'), open: () => housesPage() },
       { icon: 'people', name: 'Reading lists', can: () => can('assign'), open: () => listsPage() },
       { icon: 'list', name: 'All readings', can: () => can('check'), open: () => monthPage() },

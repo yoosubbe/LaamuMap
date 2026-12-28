@@ -12,7 +12,7 @@ def user(n,R):
   j=dict(username=n,password='first-pass-1',rights=R)
   r=a.put(B+'users/%d'%U[n],json=j) if n in U else a.post(B+'users',json=j);assert r.ok,r.text
   s=S(n,'first-pass-1');s.post(B+'password',json=dict(old='first-pass-1',password='own-pass-99'));return S(n,'own-pass-99')
-sees=user('sees01',['details','meters','addmeters']);blind=user('blind01',['meters','addmeters']);only=user('only01',['meters'])
+sees=user('sees01',['details','meters','addmeters','meter-reading.edit','meter-reading.delete']);blind=user('blind01',['meters','addmeters','meter-reading.edit','meter-reading.delete']);only=user('only01',['meters'])
 old={}
 for k,v in json.load(open(sys.argv[1])).items():
   t=[x['value'] for x in v['body'].get('details',[]) if x['label'].lower()=='contact number' and x['value']] if k.startswith('admin01 address/') and v['code']==200 else []

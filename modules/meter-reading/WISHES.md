@@ -74,7 +74,7 @@ He said "looks good, start. use the text reader from the photo, if you can't rea
 
 Not tried with real photos of his meters yet, only with invented ones. The photo of a new meter only fills in its number and is not kept.
 
-## 8. A list of all meters (28 December 2026): waits for "build"
+## 8. A list of all meters (28 December 2026): built in 1.6.0
 His words: "create a meter list, and filters: not binded to house, binded to house, (you can use a simple/ simpler words, i can't think of it now) needs to edit rebind and delete all with user rights. show me first". Samples in the project files, `meter-list`:
 
 - **Meters**, a page with every meter: number, house, Sub, last reading. Search by number, house or Sub.
@@ -83,4 +83,7 @@ His words: "create a meter list, and filters: not binded to house, binded to hou
 - **Move:** search the house, or tap it on the map.
 - **Computer:** a table. Several meters can be chosen, then moved or deleted together.
 - **Rights, one switch each:** Add meters, Edit meters, Move meters, Delete meters. Someone who has "Add and change meters" now keeps all four. Who may only see meters gets the list without buttons. Readers still see last readings only of their own houses.
-- To settle while building: today the database wants a house for every meter (`meters.address_id`, a table of the main app). "No house" needs the main app chat, or a way inside the module.
+- **How it was settled:** `sql/003.sql` lets `meters.address_id` be empty. A meter without a house is not on the map, in the month or on reading lists. Its place on a list is kept and comes back with its next house. A reading that a phone sends later is still saved.
+- When a meter moves: "Meter 2" gets the next number of the new house, the monthly fee stays one for each house, the link to a business ends, and it joins the reading list of its new house when it is on none this month.
+- The rights are `addmeters` (Add meters), `meter-reading.edit`, `meter-reading.move`, `meter-reading.delete`. The server checks them on the older addresses too. Removing a whole house from Houses now also needs Delete meters.
+- In the menu it is "All meters", because "Meters" is the mode on the map.

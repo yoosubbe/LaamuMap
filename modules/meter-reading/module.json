@@ -3,7 +3,7 @@
   "name": "Meter reading",
   "icon": "bolt",
   "about": "Meters, monthly readings, checking and reading lists",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "kit": "1.2.0",
   "needs": "2.2.0",
   "see": "meters",
@@ -11,12 +11,36 @@
     {
       "key": "meters",
       "name": "See meters and readings",
-      "text": "Numbers, months and photos"
+      "text": "The list of meters, months and photos"
     },
     {
       "key": "addmeters",
-      "name": "Add and change meters",
-      "text": "The meters of every house",
+      "name": "Add meters",
+      "text": "A new meter, with or without a house",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.edit",
+      "name": "Edit meters",
+      "text": "Number, contact number, Sub and business",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.move",
+      "name": "Move meters",
+      "text": "To another house, or off a house",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.delete",
+      "name": "Delete meters",
+      "text": "Old readings stay saved",
       "needs": [
         "meters"
       ]

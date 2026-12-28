@@ -5,7 +5,7 @@ import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readSheet, can, workbook, norm, far, PLACED, houses, businesses } from './kit.js';
 import { monthOf } from './readings.js';
-import { phoneOf } from './meters.js';
+import { phoneOf, moveTo, DELETE } from './meters.js';
 const close = (a, b) => a.length > 3 && b.length > 3 && far(a, b) <= Math.min(2, Math.floor(Math.min(a.length, b.length) / 3));
 const mnum = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''), TYPES = ['D', 'B', 'BS', 'G'];
 const nice = s => s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/\s+/g, ' ').trim();
@@ -111,14 +111,15 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
       // Same meter, but the app had its number wrong.
       if (F) for (const [i, r] of R) if (body.rows[i].fix && Number(body.rows[i].old?.id) && !(await t("SELECT 1 FROM meters WHERE active AND kind=$1 AND upper(regexp_replace(meter_number,'[^A-Za-z0-9]','','g'))=$2", [r.kind, r.no])).length) await t('UPDATE meters SET meter_number=$2 WHERE id=$1 AND active AND sub=$3 AND kind=$4', [Number(body.rows[i].old.id), r.no, r.sub, r.kind]);
       const have = new Map(); for (const [i, r] of R) { const [m] = await t('SELECT m.id::int,m.address_id,m.sub,m.phases,m.ctype FROM meters m WHERE m.active AND m.kind=$1 AND upper(regexp_replace(m.meter_number,\'[^A-Za-z0-9]\',\'\',\'g\'))=$2', [r.kind, r.no]); if (m) have.set(i, m); }
-      if (!F) { for (const [i, r] of R) have.has(i) ? got.push([have.get(i).id, r.n]) : left.push(r); if (R.some(([i]) => have.has(i))) sum.houses++; continue; }
-      let id = [...have.values()][0]?.address_id ?? null; const label = str(h.name, 200) || R[0][1].name;
+      if (!F) { for (const [i, m] of have) if (!m.address_id) have.delete(i); for (const [i, r] of R) have.has(i) ? got.push([have.get(i).id, r.n]) : left.push(r); if (R.some(([i]) => have.has(i))) sum.houses++; continue; }
+      let id = [...have.values()].find(m => m.address_id)?.address_id ?? null; const label = str(h.name, 200) || R[0][1].name;
       if (!id && /^p\d+$/.test(h.id ?? '')) { const [a] = await t('SELECT coalesce(place_id,id) id FROM addresses WHERE id=$1', [h.id]); need(a, 'One of these houses is no longer there. Upload the list again.', 409); id = a.id; }
       if (!id) { need(label, `Row ${R[0][1].n}: write the name of the house.`); id = await houses.create(t, label); sum.fresh++; }
       const [own] = await t('SELECT name_en,name_dv FROM addresses WHERE id=$1', [id]), S = await businesses.list(t, id), shopOf = w => { const k = norm(w), b = k && ![norm(own.name_en), norm(own.name_dv)].includes(k) && S.find(b => [norm(b.en), norm(b.dv)].includes(k)); return b ? Number(b.id) : null; };
       sum.houses++; await t('SELECT 1 FROM addresses WHERE id=$1 FOR UPDATE', [id]); for (const w of new Set([label, ...(Array.isArray(h.also) ? h.also.slice(0, 20).map(x => str(x, 200)) : [])])) if (!shopOf(w)) await houses.alias(t, id, w);
       for (const [i, r] of R) {
         let m = have.get(i); if (!m && Number(body.rows[i].old?.id) && body.rows[i].swap) { await t('UPDATE meters SET active=false WHERE id=$1 AND active AND sub=$2 AND kind=$3', [Number(body.rows[i].old.id), r.sub, r.kind]); }
+        if (m && !m.address_id) await moveTo(t, [m.id], id);
         if (m) await t("UPDATE meters SET sub=coalesce(nullif($2,''),sub),phases=coalesce($3,phases),ctype=coalesce(nullif($4,''),ctype),phone=coalesce(nullif($5,''),phone) WHERE id=$1", [m.id, r.sub, r.ph, r.type, r.phone]);
         else { const E = await t('SELECT kind,fee,business::int FROM meters WHERE address_id=$1 AND active', [id]), shop = shopOf(r.name) ?? shopOf(label), same = E.filter(x => x.kind === r.kind && x.business === shop).length, k = r.kind === 'water' ? 'Water' : 'Electricity'; [m] = await t('INSERT INTO meters(address_id,kind,label,meter_number,fee,sub,phases,ctype,phone,business) VALUES($1,$2,$3,$4,$5,nullif($6,\'\'),$7,nullif($8,\'\'),nullif($9,\'\'),$10) RETURNING id::int', [id, r.kind, same ? `Meter ${same + 1}` : k, r.no, r.kind === 'electricity' && !E.some(x => x.fee), r.sub, r.ph, r.type, r.phone || (E.length ? '' : phoneOf(await houses.contactOf(t, id)) ?? ''), shop]); sum.added++; }
         sum.meters++; got.push([m.id, r.n]);
@@ -153,7 +154,7 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }) {
   on('PUT', 'prelist/waiting/(\\d+)', 'prelist', ({ user, m }) => tx(async t => { need(full(user), 'Your account does not have the right to do this.', 403); const [w] = await t('DELETE FROM list_waiting WHERE id=$1 RETURNING name', [m[1]]); if (w) await log(t, user, 'New meters refused', w.name); return {}; }));
   // Only a house without a place, and only while nobody has read its meters.
   on('PUT', 'houses/(p\\d+)', 'prelist', ({ user, m, body }) => tx(async t => {
-    need(full(user), 'Your account does not have the right to do this.', 403); need(body.remove, 'Bad request.'); await houses.remove(t, user, m[1]); return {};
+    need(full(user) && can(user, DELETE), 'Your account does not have the right to do this.', 403); need(body.remove, 'Bad request.'); await houses.remove(t, user, m[1]); return {};
   }).then(r => { changed(); return r; }));
   // A house from a list goes to its plot. Its meters go along, see "house.moved" in meters.js.
   on('POST', 'houses/(p\\d+)/assign', 'addmeters', ({ user, m, body }) => tx(async t => { const [{ n }] = await t('SELECT count(*)::int n FROM meters WHERE address_id=$1 AND active', [m[1]]), id = await houses.assign(t, user, m[1], body.to, body.name); return { id, meters: n }; }).then(r => { changed(); return r; }));

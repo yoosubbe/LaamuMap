@@ -2,6 +2,9 @@
 import { h, icon, seg, M, pad, toMap, find, title, num, norm, metres, app } from '../../kit.js';
 import { R, STATES } from './read.js';
 
+// Adding is `addmeters`, from before every right had its own switch.
+export const EDIT = 'meter-reading.edit', MOVE = 'meter-reading.move', DELETE = 'meter-reading.delete';
+
 /* ---------- what is near ---------- */
 // The order stays as it is while someone looks around. It starts again after a reading, and when the place of the phone is found.
 const middle = () => { const [x, y] = toMap((pad.l + innerWidth - pad.r) / 2, (pad.t + innerHeight - pad.b) / 2); return { x, y }; };

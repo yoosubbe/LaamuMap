@@ -41,11 +41,11 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
       LEFT JOIN LATERAL (SELECT json_build_object('id',v.id,'kind',v.kind,'at',v.taken_at,'photo',v.photo_file IS NOT NULL,'value',v.value::float,'reason',v.reason,'note',v.note,'by',vu.username,'me',v.added_by=$2) vis,v.added_by FROM meter_reading_visits v JOIN users vu ON vu.id=v.added_by WHERE v.meter_id=m.id AND v.month=$1 AND v.done_at IS NULL ORDER BY v.taken_at DESC LIMIT 1) x ON true
       LEFT JOIN LATERAL (SELECT value,month,taken_at FROM counted WHERE meter_id=m.id AND month<$1 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true
       LEFT JOIN LATERAL (SELECT avg(d) FROM (SELECT value-lag(value) OVER (ORDER BY month) d,month FROM readings WHERE meter_id=m.id AND month<$1 AND status='accepted' ORDER BY month DESC LIMIT 6) x WHERE d>=0) u ON true
-      WHERE m.active AND ($3 OR m.id=ANY($4) OR r.read_by=$2 OR x.added_by=$2) ORDER BY m.address_id,m.kind,m.id`, [M, user.id, every, all.map(x => x.id)]);
+      WHERE m.active AND m.address_id IS NOT NULL AND ($3 OR m.id=ANY($4) OR r.read_by=$2 OR x.added_by=$2) ORDER BY m.address_id,m.kind,m.id`, [M, user.id, every, all.map(x => x.id)]);
     // Photos of earlier months that still have no number.
-    const left = now ? await q(`SELECT v.id,v.meter_id::int meter,to_char(v.month,'YYYY-MM') AS month,v.taken_at at,v.photo_file IS NOT NULL photo,v.value::float AS value,u.username by,(v.added_by=$2) me,p.value::float lv,to_char(p.month,'YYYY-MM') lm,p.taken_at la,m.address_id a,m.kind k,m.label l,m.meter_number no,m.fee,m.business::int FROM meter_reading_visits v JOIN meters m ON m.id=v.meter_id AND m.active JOIN users u ON u.id=v.added_by
+    const left = now ? await q(`SELECT v.id,v.meter_id::int meter,to_char(v.month,'YYYY-MM') AS month,v.taken_at at,v.photo_file IS NOT NULL photo,v.value::float AS value,u.username by,(v.added_by=$2) me,p.value::float lv,to_char(p.month,'YYYY-MM') lm,p.taken_at la,m.address_id a,m.kind k,m.label l,m.meter_number no,m.fee,m.business::int FROM meter_reading_visits v JOIN meters m ON m.id=v.meter_id AND m.active AND m.address_id IS NOT NULL JOIN users u ON u.id=v.added_by
       LEFT JOIN LATERAL (SELECT value,month,taken_at FROM counted WHERE meter_id=m.id AND month<v.month ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true WHERE v.kind='photo' AND v.done_at IS NULL AND v.month<$1 AND ($3 OR v.added_by=$2) ORDER BY v.taken_at LIMIT 500`, [M, user.id, every]) : [];
-    const people = every ? await q(`SELECT u.id::int,u.username name,array_agg(DISTINCT l.meter_id::int) ids FROM reading_lists l JOIN users u ON u.id=l.user_id JOIN meters m ON m.id=l.meter_id AND m.active WHERE l.month=$1 GROUP BY 1,2 ORDER BY lower(u.username)`, [M]) : undefined;
+    const people = every ? await q(`SELECT u.id::int,u.username name,array_agg(DISTINCT l.meter_id::int) ids FROM reading_lists l JOIN users u ON u.id=l.user_id JOIN meters m ON m.id=l.meter_id AND m.active AND m.address_id IS NOT NULL WHERE l.month=$1 GROUP BY 1,2 ORDER BY lower(u.username)`, [M]) : undefined;
     return { month: M.slice(0, 7), all: every, meters, left, people, given: given.length ? { by: given[0].by, ids: given.map(x => x.id) } : null, own: own.map(x => x.id), lists: Object.values(all.filter(x => x.name).reduce((o, x) => { (o[`${x.own}|${x.name}`] ??= { own: x.own, name: x.name, from: x.f, by: x.by, ids: [] }).ids.push(x.id); return o; }, {})) };
   });
   on('POST', 'readings', 'read', async ({ user, body }) => {
@@ -64,7 +64,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
         await t('SELECT pg_advisory_xact_lock($1)', [meter]);
         if (V) need((await t('SELECT 1 FROM meter_reading_visits WHERE id=$1 AND done_at IS NULL FOR UPDATE', [V.id])).length, 'This photo was already confirmed.', 409);
         const [same] = await t('SELECT status,read_by FROM readings WHERE id=$1', [id]); if (same) return { status: same.status, again: true };
-        const [m] = await t('SELECT m.*,a.name_en,a.name_dv FROM meters m JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [meter]); need(m, 'This meter is no longer in the list.', 404);
+        const [m] = await t('SELECT m.*,a.name_en,a.name_dv FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [meter]); need(m, 'This meter is no longer in the list.', 404);
         const [p] = await t("SELECT value::float v FROM counted WHERE meter_id=$1 AND month<$2 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1", [m.id, M]);
         const [u] = await t("SELECT avg(d)::float a FROM (SELECT value-lag(value) OVER (ORDER BY month) d,month FROM readings WHERE meter_id=$1 AND month<$2 AND status='accepted' ORDER BY month DESC LIMIT 6) x WHERE d>=0", [m.id, M]);
         const flags = []; if (p && +value < p.v) flags.push('lower'); if (p && u.a > 0 && value - p.v > u.a * 3) flags.push('high'); if (!L) flags.push('nolocation');
@@ -90,7 +90,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
     try {
       return await tx(async t => {
         await t('SELECT pg_advisory_xact_lock($1)', [Number(body.meter) || 0]); if ((await t('SELECT 1 FROM meter_reading_visits WHERE id=$1', [id])).length) return { again: true };
-        const [m] = await t('SELECT m.*,a.name_en,a.name_dv FROM meters m JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [Number(body.meter) || 0]); need(m, 'This meter is no longer in the list.', 404);
+        const [m] = await t('SELECT m.*,a.name_en,a.name_dv FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [Number(body.meter) || 0]); need(m, 'This meter is no longer in the list.', 404);
         // Work can arrive late from a phone. A reading, a newer visit, or a photo when this one has none, stays in front.
         const over = (await t("SELECT 1 FROM counted WHERE meter_id=$1 AND month=$2 UNION ALL SELECT 1 FROM meter_reading_visits WHERE meter_id=$1 AND month=$2 AND done_at IS NULL AND (taken_at>$3 AND NOT (kind='access' AND $4='photo') OR kind='photo' AND $4='access') LIMIT 1", [m.id, M, at, kind])).length > 0;
         if (!over) await t('UPDATE meter_reading_visits SET done_at=now(),done_by=$3 WHERE meter_id=$1 AND month=$2 AND done_at IS NULL', [m.id, M, user.id]);
@@ -100,7 +100,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
       });
     } catch (e) { if (made) fs.rmSync(path.join(dir, file), { force: true }); throw e; }
   });
-  on('PUT', 'readings/visits/([0-9a-f-]{36})', ['read', 'check'], async ({ user, m, body }) => { need(body.remove, 'Bad request.'); const V = await visit(m[1]); mine(user, V); return tx(async t => { const r = await t('UPDATE meter_reading_visits SET done_at=now(),done_by=$2 WHERE id=$1 AND done_at IS NULL RETURNING 1', [V.id, user.id]); need(r.length, 'This was already done.', 409); const [x] = await t('SELECT a.name_en en,a.name_dv dv,m.meter_number no FROM meters m JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [V.meter_id]); await log(t, user, V.kind === 'access' ? 'No access removed' : 'Photo to confirm removed', `${x.en || x.dv || 'Plot'}, ${x.no}`); return {}; }); });
+  on('PUT', 'readings/visits/([0-9a-f-]{36})', ['read', 'check'], async ({ user, m, body }) => { need(body.remove, 'Bad request.'); const V = await visit(m[1]); mine(user, V); return tx(async t => { const r = await t('UPDATE meter_reading_visits SET done_at=now(),done_by=$2 WHERE id=$1 AND done_at IS NULL RETURNING 1', [V.id, user.id]); need(r.length, 'This was already done.', 409); const [x] = await t('SELECT a.name_en en,a.name_dv dv,m.meter_number no FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [V.meter_id]); await log(t, user, V.kind === 'access' ? 'No access removed' : 'Photo to confirm removed', `${x.en || x.dv || 'Plot'}, ${x.no}`); return {}; }); });
   on('GET', 'readings/visits/([0-9a-f-]{36})/photo', 'meters', async ({ user, m, res }) => { const V = await visit(m[1]); need(await maySee(user, V.added_by, V.meter_id), 'The photo was not found.', 404); return give(res, V.photo_file); });
   // The number on a photo, read on this server. It is only a help: a person always looks at it. null: it could not be read.
   const dial = async (jpg, meter, before) => {
@@ -121,7 +121,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
   on('PUT', 'readings/([0-9a-f-]{36})/fix', 'read', async ({ user, m, body }) => {
     const v = parse(body.value); need(v !== null, 'Write the number on the meter, such as 4512.7.'); let photo = null; if (body.photo) { photo = bareJpeg(Buffer.from(String(body.photo), 'base64')); need(photo, 'This photo could not be read. Take it again.'); }
     let file = null; try { return await tx(async t => {
-      const [r] = await t('SELECT r.*,m.meter_number,m.kind,a.name_en,a.name_dv FROM readings r JOIN meters m ON m.id=r.meter_id JOIN addresses a ON a.id=m.address_id WHERE r.id=$1', [m[1]]); need(r && r.status !== 'replaced', 'This reading was already changed. Open the list again.', 409); await t('SELECT pg_advisory_xact_lock($1)', [r.meter_id]);
+      const [r] = await t('SELECT r.*,m.meter_number,m.kind,a.name_en,a.name_dv FROM readings r JOIN meters m ON m.id=r.meter_id LEFT JOIN addresses a ON a.id=m.address_id WHERE r.id=$1', [m[1]]); need(r && r.status !== 'replaced', 'This reading was already changed. Open the list again.', 409); await t('SELECT pg_advisory_xact_lock($1)', [r.meter_id]);
       const [now] = await t('SELECT status,checked_at,value FROM readings WHERE id=$1', [r.id]); need(String(r.read_by) === String(user.id), 'You can only change your own readings.', 403); need(now.status !== 'replaced' && !now.checked_at, 'Someone has already checked this reading. Ask them to change it.', 409); need(!r.late && monthOf(r.taken_at) === monthOf(), 'This month is closed. Ask someone who checks readings.', 409);
       if (+v === +now.value && !photo) return { status: now.status }; const M = monthOf() + '-01', [p] = await t("SELECT value::float v FROM counted WHERE meter_id=$1 AND month<$2 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1", [r.meter_id, M]), [u] = await t("SELECT avg(d)::float a FROM (SELECT value-lag(value) OVER (ORDER BY month) d,month FROM readings WHERE meter_id=$1 AND month<$2 AND status='accepted' ORDER BY month DESC LIMIT 6) x WHERE d>=0", [r.meter_id, M]);
       const flags = r.flags.filter(f => !['lower', 'high'].includes(f)); if (p && +v < p.v) flags.push('lower'); if (p && u.a > 0 && v - p.v > u.a * 3) flags.push('high'); const status = flags.length ? 'check' : 'accepted';
@@ -140,7 +140,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
     const file = photo ? `${M.slice(0, 7)}/${id}.jpg` : null;
     return tx(async t => {
       await t('SELECT pg_advisory_xact_lock($1)', [Number(body.meter) || 0]); if ((await t('SELECT 1 FROM readings WHERE id=$1', [id])).length) return { again: true };
-      const [m] = await t('SELECT m.*,a.name_en,a.name_dv FROM meters m JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [Number(body.meter) || 0]); need(m, 'This meter is no longer in the list.', 404);
+      const [m] = await t('SELECT m.*,a.name_en,a.name_dv FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [Number(body.meter) || 0]); need(m, 'This meter is no longer in the list.', 404);
       need(!(await t("SELECT 1 FROM readings WHERE meter_id=$1 AND month=$2 AND status<>'replaced'", [m.id, M])).length, 'This month already has a reading, or one that waits for approval.', 409);
       const N = await near(t, m.id, M); need(M.slice(0, 7) < monthOf(), 'Enter this month in the usual way, with a photo.'); fits(value, N);
       if (photo) { fs.mkdirSync(path.join(dir, M.slice(0, 7)), { recursive: true }); fs.writeFileSync(path.join(dir, file), photo); }
@@ -150,14 +150,14 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
   });
   on('GET', 'readings/([0-9a-f-]{36})/photo', 'meters', async ({ user, m, res }) => { const [r] = await q('SELECT photo_file f,read_by,meter_id FROM readings WHERE id=$1', [m[1]]); need(r && await maySee(user, r.read_by, r.meter_id), 'The photo was not found.', 404); return give(res, r.f); });
   on('GET', 'meters/(\\d+)', 'meters', async ({ user, m }) => {
-    const [x] = await q(`SELECT m.id::int,m.kind,m.label,m.meter_number number,m.fee,m.address_id a,${names},${hidden(user)} hid,(${historySql(240, user)}) h FROM meters m JOIN addresses a ON a.id=m.address_id WHERE m.id=$1`, [m[1]]); need(x, 'Not found.', 404); return x;
+    const [x] = await q(`SELECT m.id::int,m.kind,m.label,m.meter_number number,m.fee,m.address_id a,${names},${hidden(user)} hid,(${historySql(240, user)}) h FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1`, [m[1]]); need(x, 'Not found.', 404); return x;
   });
   on('GET', 'checks', 'check', ({ url }) => q(`SELECT r.id,to_char(r.month,'YYYY-MM') AS month,r.value::float AS value,r.lat,r.lng,r.accuracy_m acc,r.no_location_reason why,r.taken_at at,r.received_at added,r.flags,r.late,r.reason,r.photo_file IS NOT NULL photo,r.was::float was,u.username by,m.id::int meter,m.fee,m.business::int,m.kind,m.label,m.meter_number number,m.address_id a,${names},
       (SELECT json_build_object('m',to_char(p.month,'YYYY-MM'),'v',p.value::float,'at',p.taken_at) FROM counted p WHERE p.meter_id=m.id AND p.month<r.month ORDER BY p.month DESC,(p.status='accepted') DESC,p.taken_at DESC LIMIT 1) last,
       (SELECT json_build_object('m',to_char(p.month,'YYYY-MM'),'v',p.value::float,'at',p.taken_at) FROM counted p WHERE p.meter_id=m.id AND p.month>r.month ORDER BY p.month,(p.status='accepted') DESC,p.taken_at DESC LIMIT 1) next
     FROM readings r JOIN meters m ON m.id=r.meter_id JOIN addresses a ON a.id=m.address_id JOIN users u ON u.id=r.read_by WHERE r.status='check' AND (r.month=$1 OR r.late IS NOT NULL) ORDER BY r.late IS NULL,r.month,r.taken_at,r.id`, [month(url.searchParams.get('m'))]));
   on('PUT', 'readings/([0-9a-f-]{36})', 'check', ({ user, m, body }) => tx(async t => {
-    const [r] = await t('SELECT r.*,m.meter_number,a.name_en,a.name_dv FROM readings r JOIN meters m ON m.id=r.meter_id JOIN addresses a ON a.id=m.address_id WHERE r.id=$1', [m[1]]); need(r && r.status !== 'replaced', 'This reading was already changed. Open the list again.', 409);
+    const [r] = await t('SELECT r.*,m.meter_number,a.name_en,a.name_dv FROM readings r JOIN meters m ON m.id=r.meter_id LEFT JOIN addresses a ON a.id=m.address_id WHERE r.id=$1', [m[1]]); need(r && r.status !== 'replaced', 'This reading was already changed. Open the list again.', 409);
     await t('SELECT pg_advisory_xact_lock($1)', [r.meter_id]);
     const who = `${r.name_en || r.name_dv || 'Plot'}, ${r.meter_number}`;
     // Nobody approves what they added themselves, unless nobody else can.
@@ -172,9 +172,9 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
   }));
   on('GET', 'readings.xlsx', 'check', async ({ url, res }) => {
     const M = month(url.searchParams.get('m')), prices = await setting('prices');
-    const R = await q(`SELECT ${names},m.kind,m.label,m.meter_number,m.sub,m.ctype,m.business::int,m.fee,p.value::float last,to_char(p.month,'YYYY-MM') lm,p.taken_at la,r.value::float v,r.taken_at at,u.username,c.username cb,r.lat,r.lng,r.accuracy_m acc,r.flags,r.status,x.kind vk,x.reason vr,x.note vn FROM meters m JOIN addresses a ON a.id=m.address_id
+    const R = await q(`SELECT ${names},m.kind,m.label,m.meter_number,m.sub,m.ctype,m.business::int,m.fee,p.value::float last,to_char(p.month,'YYYY-MM') lm,p.taken_at la,r.value::float v,r.taken_at at,u.username,c.username cb,r.lat,r.lng,r.accuracy_m acc,r.flags,r.status,x.kind vk,x.reason vr,x.note vn FROM meters m LEFT JOIN addresses a ON a.id=m.address_id
       LEFT JOIN LATERAL (SELECT * FROM counted WHERE meter_id=m.id AND month=$1 ORDER BY (status='accepted') DESC,taken_at DESC LIMIT 1) r ON true LEFT JOIN users u ON u.id=r.read_by LEFT JOIN users c ON c.id=r.checked_by LEFT JOIN LATERAL (SELECT kind,reason,note FROM meter_reading_visits WHERE meter_id=m.id AND month=$1 AND done_at IS NULL ORDER BY taken_at DESC LIMIT 1) x ON true
-      LEFT JOIN LATERAL (SELECT value,month,taken_at FROM counted WHERE meter_id=m.id AND month<$1 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true WHERE m.active OR r.id IS NOT NULL ORDER BY a.name_en NULLS LAST,a.id,m.kind,m.id`, [M]);
+      LEFT JOIN LATERAL (SELECT value,month,taken_at FROM counted WHERE meter_id=m.id AND month<$1 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true WHERE m.active AND m.address_id IS NOT NULL OR r.id IS NOT NULL ORDER BY a.name_en NULLS LAST,a.id,m.kind,m.id`, [M]);
     const S = new Map((await businesses.list(q)).map(b => [Number(b.id), b.en || b.dv]));
     const F = { lower: 'Lower than last month', high: 'Unusually high', nolocation: 'No location', second: 'Second reading', far: 'Far from the house' };
     const B = r => r.v != null && r.last != null ? between({ m: r.lm, v: r.last, at: r.la }, { m: M.slice(0, 7), v: r.v, at: r.at }, prices, r.fee) : null;

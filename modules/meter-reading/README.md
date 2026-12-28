@@ -6,4 +6,8 @@ Meters, monthly readings, checking, bill amounts, reading lists and the list fro
 
 A photo to confirm later, and "No access", are rows in `meter_reading_visits`. They are not readings and never count. On the phone they are in `queue` with `way: 'later'` or `way: 'access'`; an entry with `visit` confirms a photo that was sent before. Who sees everyone is decided in one place, `seesAll` in `readings.js`.
 
+`public/all.js` is the list of all meters.
+
 Tests, on a new test map after `setup_fresh.py` and `t18.py`: `tests/business.py`, then `tests/sheets.py` and `node tests/screens.cjs` for the screens. `tests/visits.py` and `node tests/flow.cjs` go through the whole way of a reading: own houses only, photo, Confirm, Confirm later, No access, the office, the manager.
+
+`tests/meterlist.py` and `node tests/meterlist.cjs` go through the list of all meters: without a house, moving, deleting, and a right for each.

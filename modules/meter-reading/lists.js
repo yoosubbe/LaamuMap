@@ -16,7 +16,7 @@ export function listRoutes({ on, need, str, q, tx, log }) {
     let head = G[0].map(key), H = head.map((h, i) => HOUSE.includes(h) ? i : -1).filter(i => i >= 0), W = head.findIndex(h => WHO.includes(h)), first = 1;
     if (!H.length) { H = [0]; first = 0; W = -1; } // A sheet with only names and no first row
     H.sort((a, b) => HOUSE.indexOf(head[a]) - HOUSE.indexOf(head[b]));
-    const A = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n FROM addresses a WHERE a.place_id IS NULL`), Mt = await q('SELECT id::int,address_id a,meter_number no FROM meters WHERE active ORDER BY id');
+    const A = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n FROM addresses a WHERE a.place_id IS NULL`), Mt = await q('SELECT id::int,address_id a,meter_number no FROM meters WHERE active AND address_id IS NOT NULL ORDER BY id');
     const by = new Map(), add = (k, v) => { if (k) { const L = by.get(k) ?? []; if (!L.includes(v)) L.push(v); by.set(k, L); } }, of = new Map(), P = await readers();
     for (const m of Mt) of.set(m.a, [...of.get(m.a) ?? [], m.id]); for (const a of A) { a.k = [norm(a.en), norm(a.dv)]; a.k.forEach(k => add(k, a.id)); }
     const plots = new Map(); for (const a of A) if (a.n) plots.set(norm(a.n), [...plots.get(norm(a.n)) ?? [], a.id]); const nums = new Map(Mt.map(m => [norm(m.no), m])), name = new Map(A.map(a => [a.id, a]));
@@ -48,12 +48,12 @@ export function listRoutes({ on, need, str, q, tx, log }) {
   }));
   on('GET', 'lists', 'assign', async ({ url }) => {
     const M = month(url.searchParams.get('m'));
-    const people = await q(`SELECT u.id::int,u.username,g.username by,count(l.meter_id)::int meters,count(DISTINCT m.address_id)::int houses,count(c.meter_id)::int done FROM users u LEFT JOIN reading_lists l ON l.user_id=u.id AND l.month=$1 AND NOT l.own LEFT JOIN meters m ON m.id=l.meter_id LEFT JOIN users g ON g.id=l.given_by
+    const people = await q(`SELECT u.id::int,u.username,g.username by,count(l.meter_id)::int meters,count(DISTINCT m.address_id)::int houses,count(c.meter_id)::int done FROM users u LEFT JOIN (reading_lists l JOIN meters m ON m.id=l.meter_id AND m.active AND m.address_id IS NOT NULL) ON l.user_id=u.id AND l.month=$1 AND NOT l.own LEFT JOIN users g ON g.id=l.given_by
       LEFT JOIN (SELECT DISTINCT meter_id FROM counted WHERE month=$1) c ON c.meter_id=l.meter_id WHERE may(u.id,'read') GROUP BY u.id,u.username,g.username ORDER BY lower(u.username)`, [M]);
     const merged = []; for (const p of people) { const o = merged.find(x => x.id === p.id); if (o) { o.meters += p.meters; o.houses += p.houses; o.done += p.done; } else merged.push(p); }
-    const [{ free }] = await q('SELECT count(DISTINCT address_id)::int free FROM meters m WHERE active AND NOT EXISTS(SELECT 1 FROM reading_lists l WHERE l.meter_id=m.id AND l.month=$1 AND NOT l.own)', [M]);
+    const [{ free }] = await q('SELECT count(DISTINCT address_id)::int free FROM meters m WHERE active AND address_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM reading_lists l WHERE l.meter_id=m.id AND l.month=$1 AND NOT l.own)', [M]);
     const own = new Map((await q('SELECT l.user_id::int u,count(DISTINCT m.address_id)::int n FROM reading_lists l JOIN meters m ON m.id=l.meter_id WHERE l.own AND l.month=$1 GROUP BY 1', [M])).map(x => [x.u, x.n])); for (const p of merged) p.own = own.get(p.id) ?? 0;
-    const N = await q("SELECT l.user_id::int u,l.own,l.name,l.taken_from from_,count(*)::int n,count(c.meter_id)::int done FROM reading_lists l LEFT JOIN (SELECT DISTINCT meter_id FROM counted WHERE month=$1) c ON c.meter_id=l.meter_id WHERE l.month=$1 AND l.name<>'' GROUP BY 1,2,3,4 ORDER BY 3", [M]); for (const p of merged) p.lists = N.filter(x => x.u === p.id).map(({ u, from_, ...x }) => ({ ...x, from: from_ }));
+    const N = await q("SELECT l.user_id::int u,l.own,l.name,l.taken_from from_,count(*)::int n,count(c.meter_id)::int done FROM reading_lists l JOIN meters m ON m.id=l.meter_id AND m.active AND m.address_id IS NOT NULL LEFT JOIN (SELECT DISTINCT meter_id FROM counted WHERE month=$1) c ON c.meter_id=l.meter_id WHERE l.month=$1 AND l.name<>'' GROUP BY 1,2,3,4 ORDER BY 3", [M]); for (const p of merged) p.lists = N.filter(x => x.u === p.id).map(({ u, from_, ...x }) => ({ ...x, from: from_ }));
     return { month: M.slice(0, 7), people: merged, free };
   });
   on('GET', 'lists/(\\d+)', 'assign', async ({ url, m }) => q(`SELECT m.id::int,m.kind,m.label,m.meter_number no,a.id a,a.name_en en,a.name_dv dv,a.plot_number n,EXISTS(SELECT 1 FROM counted c WHERE c.meter_id=m.id AND c.month=$2) done,(SELECT value::float FROM counted c WHERE c.meter_id=m.id AND c.month<$2 ORDER BY c.month DESC,(c.status='accepted') DESC,c.taken_at DESC LIMIT 1) last FROM reading_lists l JOIN meters m ON m.id=l.meter_id JOIN addresses a ON a.id=m.address_id WHERE l.user_id=$1 AND l.month=$2 AND NOT l.own ORDER BY a.name_en NULLS LAST,a.id,m.kind,m.id`, [m[1], month(url.searchParams.get('m'))]));
