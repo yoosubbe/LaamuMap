@@ -71,6 +71,30 @@ async function moveDrawing(t, tell, d, place, user) {
 // The drawing of Fonadhoo got another place. The others stay where they are on the world, so their numbers change.
 export async function worldMoved(t, tell, user) { const P = await placeNow(t); if (!okPlace(P)) return; for (const d of await t('SELECT id,location_id,q,place,width,height FROM drawings ORDER BY id')) await moveDrawing(t, tell, d, d.place, user); }
 
+// One block, a little: its plots, lines, doors and businesses. d: how far, in the numbers of the map, or of its own drawing when "own" is set.
+// Gives back how far in the numbers of its own drawing, so that the same way back is exact.
+export async function nudge(t, tell, { w, ids, d, own, unit, user }) {
+  const [D] = w ? await t('SELECT id,location_id,q,data FROM drawings WHERE id=$1 FOR UPDATE', [w]) : [null], Q = D?.q ?? { a: 1, b: 0, tx: 0, ty: 0 }, n = Q.a * Q.a + Q.b * Q.b, [dx, dy] = own ? [Q.a * d[0] - Q.b * d[1], Q.b * d[0] + Q.a * d[1]] : d, k = own ? d : [(Q.a * dx + Q.b * dy) / n, (Q.a * dy - Q.b * dx) / n];
+  const S = (await t(`SELECT address_id id,points p FROM plot_shapes WHERE map_version_id=${CURRENT} AND address_id=ANY($1)`, [ids])).map(s => ({ ...s, b: boxOf(s.p) })), [x0, y0, x1, y1] = boxOf(S.flatMap(s => s.p)), near = (x, y, r) => x >= x0 - r && x <= x1 + r && y >= y0 - r && y <= y1 + r && S.some(s => x >= s.b[0] - r && x <= s.b[2] + r && y >= s.b[1] - r && y <= s.b[3] + r && (within(s.p, x, y) || onEdge(s.p, x, y).d <= r)), mv = r => ([x, y]) => near(x, y, r) ? [r3(x + dx), r3(y + dy)] : [x, y], IN = 1.3 / unit, BY = 4 / unit;
+  await t(`UPDATE plot_shapes s SET points=x.p::jsonb FROM unnest($1::text[],$2::text[]) AS x(id,p) WHERE s.address_id=x.id AND s.map_version_id=${CURRENT}`, [S.map(s => s.id), S.map(s => json(s.p.map(([x, y]) => [r3(x + dx), r3(y + dy)])))]);
+  const all = [...new Set([...ids, ...(await t('SELECT place_id p FROM addresses WHERE id=ANY($1) AND place_id IS NOT NULL', [ids])).map(a => a.p)])];
+  for (const [T, c, i] of [['addresses', 'door_', 'id'], ['businesses', '', 'address_id'], ['corrections', '', 'address_id']]) for (const o of await t(`SELECT id,${c}x x,${c}y y FROM ${T} WHERE ${i}=ANY($1) AND ${c}x IS NOT NULL`, [all])) await t(`UPDATE ${T} SET ${c}x=$2,${c}y=$3 WHERE id=$1`, [o.id, ...mv(BY)([Number(o.x), Number(o.y)])]);
+  for (const s of await t('SELECT id,parts,lines,whole FROM block_splits WHERE address_id=ANY($1)', [ids])) await t('UPDATE block_splits SET parts=$2,lines=$3,whole=$4 WHERE id=$1', [s.id, json(s.parts.map(p => ({ ...p, points: p.points.map(mv(IN)) }))), json(s.lines.map(([a, b, c, e]) => [...mv(IN)([a, b]), ...mv(IN)([c, e])])), json(s.whole.map(mv(IN)))]);
+  // The lines of the drawing: every spot on this block goes along, the rest stays. Only with the letters M, L, C and Z, as mapscan.js writes them.
+  const lines = L => { let any = false; const O = L.map(l => { if (typeof l.d !== 'string' || /[^MLCZ\d\s.,e+-]/.test(l.d)) return l; const m = l.m ?? [1, 0, 0, 1, 0, 0], det = m[0] * m[3] - m[1] * m[2]; if (!det) return l; const mx = r3((m[3] * k[0] - m[2] * k[1]) / det), my = r3((m[0] * k[1] - m[1] * k[0]) / det); let hit = false;
+    const d9 = l.d.replace(/(-?[\d.]+(?:e[-+]?\d+)?)([\s,]+)(-?[\d.]+(?:e[-+]?\d+)?)/g, (s, a, gap, b) => { const x = +a, y = +b; if (!near(...toWorld(Q, m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]), IN)) return s; hit = true; return r3(x + mx) + gap + r3(y + my); }); if (!hit) return l; any = true; return { ...l, d: d9 }; }); return any ? O : null; };
+  const texts = T => T.map(x => near(...toWorld(Q, x.x, x.y), 0) ? { ...x, x: r3(x.x + k[0]), y: r3(x.y + k[1]) } : x), put = async (B, sql, id) => { if (Array.isArray(B) || !B?.lines) return; const L = lines(B.lines); await t(sql, [id, json({ ...B, lines: L ?? B.lines, texts: texts(B.texts ?? []) })]); };
+  if (D) await put(D.data, 'UPDATE drawings SET data=$2 WHERE id=$1', D.id); else { const [m] = await t('SELECT id,background b FROM map_versions WHERE is_current'); await put(m.b, 'UPDATE map_versions SET background=$2 WHERE id=$1', m.id); }
+  await tell(t, 'map.moved', { island: D?.location_id ?? 1, drawing: w ?? null, houses: ids, on: (x, y) => near(x, y, IN), move: (x, y) => mv(IN)([x, y]), turn: 0, size: 1, user }); return k;
+}
+// A whole drawing, because the drives say so, or back to where it was. T: how far, in the numbers of the map.
+export async function putPlace(t, tell, w, T, user, was, back, need) {
+  const P = await placeNow(t), [d] = w ? await t('SELECT * FROM drawings WHERE id=$1 FOR UPDATE', [w]) : [null], now = only(d ? d.place : P), same = (a, b) => ['a', 'b', 'tx', 'ty'].every(k => Math.abs(a[k] - b[k]) < 1e-9); if (back) need(same(now, was), 'The position was changed after this move. Look at Set map position.', 409);
+  const by = T && [P.a * T[0] - P.b * T[1], P.b * T[0] + P.a * T[1]], next = back ?? { ...now, tx: now.tx + by[0], ty: now.ty + by[1] };
+  if (d) { await t('UPDATE drawings SET rough=$2 WHERE id=$1', [d.id, json({ ...only(d.rough), tx: d.rough.tx + next.tx - now.tx, ty: d.rough.ty + next.ty - now.ty })]); await moveDrawing(t, tell, d, next, user); }
+  else { await t("UPDATE settings SET value=$1 WHERE key='place_before'", [json(now)]); await t("UPDATE settings SET value=$1 WHERE key='place'", [json(next)]); await worldMoved(t, tell, user); } return [now, next];
+}
+
 /* ---------- a new drawing ---------- */
 const groundOf = (plots, lines, unit) => { try { return coastOf(plots, lines, 17 / unit, []); } catch (e) { console.error('  Ground: ' + e.message); return null; } };
 // r: what mapscan.js read. rough: where it probably lies on the world.

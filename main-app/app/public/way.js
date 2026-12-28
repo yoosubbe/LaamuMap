@@ -9,7 +9,7 @@ import { across, drawingAt, drivenAt } from './links.js';
 import { follow, unfollow, roadAhead } from './turn.js';
 import { closed } from './ask.js';
 let W = null; export const waying = () => W?.stage ?? null;
-const unit = () => okPlace(G.place) ? metresPerUnit(G.place) : G.unit, near10 = m => m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`, mins = (m, v) => Math.max(1, Math.round(m / v)), WALK = 75, BIKE = 330, name = u => h('bdi', {}, title(u)), LONG = 2500, time = m => m > LONG ? `About ${mins(m, BIKE)} min by motorbike` : `${mins(m, WALK)} min walk`;
+const unit = () => okPlace(G.place) ? metresPerUnit(G.place) : G.unit, near10 = m => m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`, mins = (m, v) => Math.max(1, Math.round(m / v)), WALK = 75, name = u => h('bdi', {}, title(u)), LONG = 2500, time = m => m > LONG ? `About ${mins(m, M.speed ?? 330)} min by motorbike` : `${mins(m, WALK)} min walk`;
 export function wayEnd() { if (!W) return; const go = W.stage === 'go'; clearInterval(W.t); W.lock?.release?.().catch(() => {}); W = null; M.way = null; roadAhead(null); $('wcd')?.remove(); $('wtn')?.remove(); document.body.classList.remove('way', 'guide'); awake(false); if (go) unfollow(); G.app.room(); kick(); }
 const stop = () => G.app.shut();
 const goal = (q, me) => { const [x, y] = me.stop ?? [], d = { x0: x - 1, x1: x + 1, y0: y - 1, y1: y + 1, cx: x, cy: y, p: [[x - 1, y - 1], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y + 1]] }; return me.stop ? reach(q, d, [d]) : reach(q, me.u, partsOf(me.u)); };
@@ -46,7 +46,7 @@ async function look(from) {
   if (same(s)) { if (me.far) { me.q = await roads(closed(), me.u.w); if (W !== me || !goal(me.q, me)) return; me.far = false; } p = find9(me, () => from ? wayFromHouse(me.q, from, partsOf(from)) : wayFrom(me.q, roadNear(me.q, ...s.p))); if (!p) { stop(); return toast('No way was found on this map.'); } }
   else { clearInterval(me.t); me.stage = 'load'; card('far', 'Looking for the way', h('span', {}, 'To ', name(me.u)), x()); await new Promise(r => setTimeout(r, 40)); if (W !== me) return; me.far = true; me.around = me.shut = false; p = await over(me, s).catch(() => null); if (W !== me) return; if (!p) return pick(from ? 'No road is drawn between these two places yet.' : apart()); }
   me.stage = 'look'; me.from = from ?? null; me.p = p; M.way = { p, from: !!from }; select(me.u.id); const k = unit(), m = k && long(p) * k, to = h('span', {}, m ? `${near10(m)} to ` : 'The way to ', name(me.u), from && [' from ', name(from)]);
-  card(`look${from?.id ?? ''}${Math.round(m)}`, m ? time(m) : 'This way', [to, m > 150 && m <= LONG && [h('br'), `About ${mins(m, BIKE)} min by motorbike`], me.around && [h('br'), 'Goes around a closed road'], me.shut && [h('br'), h('b.shut9', {}, 'This way passes a closed road')]], !from && btn('Start', 'nav', go), x());
+  card(`look${from?.id ?? ''}${Math.round(m)}`, m ? time(m) : 'This way', [to, m > 150 && m <= LONG && [h('br'), `About ${mins(m, M.speed ?? 330)} min by motorbike`], me.around && [h('br'), 'Goes around a closed road'], me.shut && [h('br'), h('b.shut9', {}, 'This way passes a closed road')]], !from && btn('Start', 'nav', go), x());
   const b = boxOf([...p, ...from ? [] : [[M.me.x, M.me.y]]]), g = 30; Object.assign(b, { x0: b.x0 - g, x1: b.x1 + g, y0: b.y0 - g, y1: b.y1 + g }); show(b, { min: 2.2, max: 2.2 });
 }
 async function go() {

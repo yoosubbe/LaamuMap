@@ -4,7 +4,8 @@ import { fromLl, toLl, metresPerUnit } from './geo.js';
 import { within, onEdge } from './cut.js';
 import { thin, long, roads as gridOf, roadWithin } from './road.js';
 import { drawingAt } from './links.js';
-const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), half = L => L.length ? [...L].sort((a, b) => a - b)[L.length >> 1] : null, STEP = 4; // metres
+import { even, far, half } from './measure.js';
+const STEP = 4; // metres
 const MAP = 40, SAME = 12; // metres: this close to a plot is on the map, this close to a drawn road is that road
 
 // The plots around a spot, r in the numbers of the map.
@@ -18,11 +19,6 @@ export const known = (x, y, u) => plotNear(x, y, MAP / u) ? 'map' : roadNear9(x,
 export function sides(x, y, a, max) {
   const n = [-Math.sin(a), Math.cos(a)], O = [max, max]; for (const s of near(x, y, max)) for (let i = 0, j = s.p.length - 1; i < s.p.length; j = i++) { const [x1, y1] = s.p[j], u = s.p[i][0] - x1, v = s.p[i][1] - y1, q = n[0] * v - n[1] * u; if (Math.abs(q) < 1e-9) continue; const d = ((x1 - x) * v - (y1 - y) * u) / q, t = ((x1 - x) * n[1] - (y1 - y) * n[0]) / q; if (t < 0 || t > 1) continue; const k = d > 0 ? 0 : 1; O[k] = Math.min(O[k], Math.abs(d)); }
   return O[0] < max && O[1] < max ? O : null;
-}
-// A place every 4 metres, without the shaking of the GPS.
-export function even(T, step) {
-  const O = [T[0]]; let left = step; for (let i = 1; i < T.length; i++) { const l = far(T[i - 1], T[i]); let s = left; for (; s <= l; s += step) O.push([0, 1].map(k => T[i - 1][k] + (T[i][k] - T[i - 1][k]) * s / l)); left = s - l; } O.push(T.at(-1));
-  return O.map((_, i) => { const w = Math.min(3, i, O.length - 1 - i), s = [0, 0]; for (let k = -w; k <= w; k++) { s[0] += O[i + k][0]; s[1] += O[i + k][1]; } return s.map(v => v / (2 * w + 1)); });
 }
 // Pieces shorter than n take the kind of what is around them.
 function calm(K, n, only) { for (let i = 0, j; i < K.length; i = j) { for (j = i; j < K.length && K[j] === K[i];) j++; const k = i ? K[i - 1] : K[j]; if (j - i < n && (!only || K[i] === only) && k !== undefined) K.fill(k, i, j); } return K; }
