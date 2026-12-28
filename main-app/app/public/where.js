@@ -18,8 +18,11 @@ const clear = () => { if (id !== null) navigator.geolocation.clearWatch(id); cle
 let was = null;
 function moving(c, n) {
   if (Number.isFinite(c.heading) && c.speed > 0) { was = n; return course(c.heading, c.speed); } if (!was || n.t - was.t > 30000) { was = n; return course(null, 0); }
-  const d = distance(was.lat, was.lng, n.lat, n.lng), s = (n.t - was.t) / 1000; if (d < Math.max(8, Math.min(25, n.acc))) return course(null, 0);
-  const r = Math.PI / 180, y = (n.lng - was.lng) * Math.cos(n.lat * r); course((Math.atan2(y, n.lat - was.lat) / r + 360) % 360, s > 0 ? d / s : 0); was = n;
+  // The first places are rough and jump. That is no walking.
+  if (n.acc > 30 || was.acc > 30) { if (n.acc < was.acc) was = n; return course(null, 0); }
+  const d = distance(was.lat, was.lng, n.lat, n.lng), s = (n.t - was.t) / 1000; if (d < Math.max(8, n.acc, was.acc)) return course(null, 0); const from = was; was = n; if (d / s > 40) return course(null, 0);
+  // At most 3 metres a second, so a compass that works counts more than this.
+  const r = Math.PI / 180, y = (n.lng - from.lng) * Math.cos(n.lat * r); course((Math.atan2(y, n.lat - from.lat) / r + 360) % 360, Math.min(3, d / s));
 }
 const got = p => {
   const n = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }; if (!want) return; moving(p.coords, n);
