@@ -62,18 +62,20 @@ export const readPhotoFile = (jpg, dir) => { const go = async () => {
   try { return await new Promise((ok, no) => { const c = fork(path.join(import.meta.dirname, 'ocr', 'read.mjs'), [a, b], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [] }), t = setTimeout(() => c.kill('SIGKILL'), 85000); c.on('error', () => { clearTimeout(t); no(Error('start')); }); c.on('exit', () => { clearTimeout(t); try { const r = JSON.parse(fs.readFileSync(b, 'utf8')); r.words ? ok(r.words) : no(Error(r.error)); } catch { no(Error('stopped')); } }); }); } finally { for (const f of [a, b]) fs.rmSync(f, { force: true }); }
 }; const p = line.then(go, go); line = p.catch(() => {}); return p; };
 
-export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }, printed) {
+export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed, setting }, printed) {
   const dir = path.join(dataDir, 'tmp'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const full = u => can(u, 'prelist') && can(u, 'addmeters'), title = a => a.en || a.dv || (a.n ? `Plot ${a.n}` : 'No name yet'), readers = () => q("SELECT id::int,username FROM users WHERE may(id,'read') ORDER BY lower(username)");
   // Whatever arrives is made clean again. Nothing is trusted because it looked right on the phone.
-  const tidy = R => { need(Array.isArray(R) && R.length && R.length <= 3000, 'No rows were found in this list.'); return R.map((r, i) => ({ n: Number.isSafeInteger(+r.n) && r.n > 0 ? +r.n : i + 1, sub: str(r.sub, 20).replace(/\D/g, ''), name: str(r.name, 200), phone: str(r.phone, 20).replace(/\D/g, '').slice(0, 12), ph: [1, 3].includes(+r.ph) ? +r.ph : null, type: TYPES.includes(str(r.type, 6).toUpperCase()) ? str(r.type, 6).toUpperCase() : '', no: mnum(str(r.no, 40)), date: dateOf(str(r.date, 12)), last: reading(str(r.last, 20)), ...(r.alt && typeof r.alt === 'object' && { alt: { no: r.alt.no ? mnum(str(r.alt.no, 40)) : undefined, last: r.alt.last ? reading(str(r.alt.last, 20)) : undefined } }), doubt: (Array.isArray(r.doubt) ? r.doubt : []).filter(x => ['name', 'sub', 'type', 'no', 'last'].includes(x)), ...(Array.isArray(r.box) && r.box.length === 5 && r.box.every(Number.isFinite) && { box: r.box, p: +r.p || 0 }) })); };
+  const tidy = R => { need(Array.isArray(R) && R.length && R.length <= 3000, 'No rows were found in this list.'); return R.map((r, i) => ({ n: Number.isSafeInteger(+r.n) && r.n > 0 ? +r.n : i + 1, sub: str(r.sub, 20).replace(/\D/g, ''), name: str(r.name, 200), phone: str(r.phone, 20).replace(/\D/g, '').slice(0, 12), ph: [1, 3].includes(+r.ph) ? +r.ph : null, type: TYPES.includes(str(r.type, 6).toUpperCase()) ? str(r.type, 6).toUpperCase() : '', no: mnum(str(r.no, 40)), date: dateOf(str(r.date, 12)), last: reading(str(r.last, 20)), ...(['electricity', 'water'].includes(r.kind) && { kind: r.kind }), ...(r.alt && typeof r.alt === 'object' && { alt: { no: r.alt.no ? mnum(str(r.alt.no, 40)) : undefined, last: r.alt.last ? reading(str(r.alt.last, 20)) : undefined } }), doubt: (Array.isArray(r.doubt) ? r.doubt : []).filter(x => ['name', 'sub', 'type', 'no', 'last'].includes(x)), ...(Array.isArray(r.box) && r.box.length === 5 && r.box.every(Number.isFinite) && { box: r.box, p: +r.p || 0 }) })); };
   // A list with last readings of this month is for the next one. Someone who gives out lists can choose a later month.
   const after = m => { const d = new Date(m + '-15'); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 7); };
-  const monthFor = (rows, want) => { const now = monthOf(), last = rows.reduce((s, r) => r.date && r.date > s ? r.date : s, '').slice(0, 7), m = last >= now ? after(last) : now; return want === after(now) && want > m ? want : m; };
-  const kind = r => r.ph ? 'electricity' : 'water';
+  // While testing, a list is for now: people want to try it today.
+  const monthFor = async (rows, want) => { const now = monthOf(), test = (await setting('meter-reading.test'))?.on, last = rows.reduce((s, r) => r.date && r.date > s ? r.date : s, '').slice(0, 7), m = last >= now && !test ? after(last) : now; return want === after(now) && want > m ? want : m; };
+  // A PDF says for the whole list what its meters are. Paper says it with the phases.
+  const kind = r => r.kind ?? (r.ph ? 'electricity' : 'water');
 
   on('POST', 'prelist/read', ['read', 'prelist', 'assign'], async ({ user, body }) => {
-    if (body.subarray(0, 1024).includes('%PDF-')) { need(full(user), 'Only someone who can add houses and meters can upload this PDF.', 403); return readPrinted(body, dir, need); }
+    if (body.subarray(0, 1024).includes('%PDF-')) { return readPrinted(body, dir, need); }
     if (body[0] === 0xff && body[1] === 0xd8) { let W; try { W = await readPhotoFile(body, dir); } catch (e) { console.error('Photo of a list:', e.message); need(false, 'This photo could not be read. Take it again, straight from above and in good light.'); } const r = fromWords(W); need(r.rows.length, 'No rows were found in this photo. Take it again, straight from above and in good light.'); return { ...r, photo: true }; }
     let G; try { G = await readSheet(body); } catch { need(false, 'This file could not be read. Use a PDF, an Excel workbook (.xlsx) or a photo.'); } const r = fromSheet(G); if (!r) return { names: true }; // Another kind of Excel: house names, maybe with a reader. See lists/preview.
     need(r.rows.length, 'No rows were found in this list.'); return r;
@@ -101,7 +103,7 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }, p
     // A list name that was read a little wrong becomes the name it had before.
     const N0 = norm(str(body.name, 80)), D0 = N0.replace(/\D/g, ''), was = N0 ? (await q("SELECT name FROM reading_lists WHERE name<>'' GROUP BY name ORDER BY max(month) DESC LIMIT 300")).find(x => norm(x.name).replace(/\D/g, '') === D0 && far(norm(x.name), N0) <= 2)?.name : null;
     // Who can read it: what they have this month, and who had this list last time.
-    const boss = can(user, 'assign'), month = monthFor(rows, body.month), nm = was ?? str(body.name, 80);
+    const boss = can(user, 'assign'), month = await monthFor(rows, body.month), nm = was ?? str(body.name, 80);
     if (boss) { const n = new Map((await q('SELECT user_id::int u,count(*)::int n FROM reading_lists WHERE month=$1 AND NOT own GROUP BY 1', [month + '-01'])).map(x => [x.u, x.n])), [h] = nm ? await q("SELECT user_id::int u,to_char(month,'YYYY-MM') m FROM reading_lists WHERE name=$1 AND month<$2 AND NOT own ORDER BY month DESC LIMIT 1", [nm, month + '-01']) : []; for (const p of P) { p.meters = n.get(p.id) ?? 0; if (h?.u === p.id) p.had = h.m; } }
     return { rows, month, houses: L, title: was ?? undefined, who, owner, me: Number(user.id), full: full(user), boss, read: can(user, 'read'), check: can(user, 'check'), readers: boss ? P : undefined, unknown: rows.filter(r => !r.meter).length };
   });
@@ -135,7 +137,7 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }, p
     }
     need(used.size, 'There is nothing to save.');
     /* the reading list itself */
-    const month = W ? W.mm : monthFor(rows, body.month); let list = null;
+    const month = W ? W.mm : await monthFor(rows, body.month); let list = null;
     if (body.owner && who && !W) { const o = Number(body.owner); need(o === Number(user.id) && can(user, 'read') || can(user, 'assign'), 'Your account does not have the right to do this.', 403); need((await t("SELECT 1 FROM users WHERE id=$1 AND active", [o])).length, 'Not found.', 404); const [x] = await t('SELECT user_id::int u FROM list_people WHERE name=$1', [norm(who)]); if (!x || can(user, 'assign')) await t('INSERT INTO list_people VALUES($1,$2) ON CONFLICT(name) DO UPDATE SET user_id=$2', [norm(who), o]); }
     const put = async (u, own, from) => {
       const P = got.filter((x, i) => got.findIndex(y => y[0] === x[0]) === i); if (!P.length) return; if (!own) await t('DELETE FROM reading_lists WHERE month=$1 AND meter_id=ANY($2) AND NOT own AND user_id<>$3', [month + '-01', P.map(x => x[0]), u]);
@@ -144,7 +146,7 @@ export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed }, p
     if (W) { const [u] = await t("SELECT 1 FROM users WHERE id=$1 AND may(id,'read')", [W.added_by]); if (u) await put(Number(W.added_by), true, W.who && !(await t('SELECT 1 FROM list_people WHERE name=$1 AND user_id=$2', [norm(W.who), W.added_by])).length ? W.who : null); await t('DELETE FROM list_waiting WHERE id=$1', [wait]); }
     else if (body.to === 'me') { need(can(user, 'read'), 'Your account cannot have a reading list. It has no right to enter readings.', 403); await put(Number(user.id), true, body.mine ? null : who || null); }
     else if (body.to) { need(can(user, 'assign'), 'Your account does not have the right to do this.', 403); const [u] = await t("SELECT id::int FROM users WHERE id=$1 AND may(id,'read')", [Number(body.to) || 0]); need(u, 'This person cannot enter readings. Check their rights first.'); await put(u.id, false, null); }
-    if (left.length) { await t('DELETE FROM list_waiting WHERE added_by=$1 AND name=$2', [user.id, name]); await t('INSERT INTO list_waiting(name,who,rows,month,added_by) VALUES($1,$2,$3,$4,$5)', [name, who || null, JSON.stringify(left.map(({ kind, box, p, alt, ...r }) => r)), month + '-01', user.id]); }
+    if (left.length) { await t('DELETE FROM list_waiting WHERE added_by=$1 AND name=$2', [user.id, name]); await t('INSERT INTO list_waiting(name,who,rows,month,added_by) VALUES($1,$2,$3,$4,$5)', [name, who || null, JSON.stringify(left.map(({ box, p, alt, ...r }) => r)), month + '-01', user.id]); }
     await log(t, user, body.to === 'me' && !body.mine && who ? 'Reading list taken over' : 'Reading list uploaded', [name || 'List', who && (body.to === 'me' && !body.mine ? `from ${who}` : `of ${who}`), `${sum.houses} houses`, `${got.length} meters`].filter(Boolean).join(', ')); return { ...sum, list, left: left.length, month };
   }).then(r => { changed(); return r; }));
 

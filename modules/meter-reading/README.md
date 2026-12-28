@@ -15,3 +15,7 @@ Tests, on a new test map after `setup_fresh.py` and `t18.py`: `tests/business.py
 `printed.js` takes the printed lists of all meters as PDF (electricity, water, net meters). `pdf/` reads the PDF in its own process, `match.js` finds the house for a name on the list. A name without a house waits as a house without a place ("loose"). `settle` moves its meters when a house on the map gets that name. `list_name` of a meter is the "Reading list name": never send it to someone who may not see meters. `codes.js` holds what the codes of the lists are called. A net meter has a second number, `back`, next to the reading.
 
 `tests/printed.py` makes its own invented PDFs (`make_pdf.py`). `python3 printed.py FOLDER` only writes them, for `node tests/printed.cjs FOLDER`.
+
+`trial.js` is test mode. Test readings, photos and No access stand in `meter_reading_tests`, never in `readings` or `meter_reading_visits`. A phone asks for `month?t=1` and marks what it sends with `test`. The mark is given when the meter is read, not when it is sent. The routes for readings and photos look there first, by id. `public/gallery.js` has the two ways to a photo, and reads its date. A photo from the gallery has no place, only the words "From gallery", which give the flag `gallery`.
+
+`tests/trial.py` and `node tests/trial.cjs FOLDER` go through test mode, the gallery, "Upload my list" and the names in the menu.

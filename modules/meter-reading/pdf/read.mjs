@@ -20,6 +20,15 @@ export function pageRows(I, at) {
     const m = /^(STELCO|MSQ)\s*(\S.*)$/i.exec(type); if (m && !no) { type = m[1]; no = m[2]; } return { n: +p.t, sub: get('sub').join(''), addr: get('addr').join(' '), type, no, date: get('date')[0] ?? '', last: get('read').join('') }; });
   return { rows, at };
 }
+// A scanner puts every page in the PDF as one JPEG. Those can be taken out as they are. At most 12, the same as photos of a list.
+export function pictures(data) {
+  const b = Buffer.from(data), out = []; let at = 0;
+  while (out.length < 12 && (at = b.indexOf('DCTDecode', at)) >= 0) {
+    const from = b.indexOf('stream', at), head = b.toString('latin1', Math.max(0, b.lastIndexOf(' obj', at)), from), a = from + (b[from + 6] === 13 ? 8 : 7), z = b.indexOf('endstream', a); if (from < 0 || z < 0) break; at = z;
+    if (/\/Subtype\s*\/Image/.test(head) && !/FlateDecode/.test(head) && b[a] === 0xff && b[a + 1] === 0xd8 && +(/\/Width\s+(\d+)/.exec(head)?.[1] ?? 0) >= 600 && +(/\/Height\s+(\d+)/.exec(head)?.[1] ?? 0) >= 600) out.push(b.subarray(a, z).toString('base64'));
+  }
+  return out;
+}
 export async function readPdf(data) {
   const pdf = await import('./pdf.min.mjs'); pdf.GlobalWorkerOptions.workerSrc = pathToFileURL(path.join(import.meta.dirname, 'pdf.worker.min.mjs')).href; const doc = await pdf.getDocument({ data: new Uint8Array(data), isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise; if (doc.numPages > 200) throw Error('long');
   const rows = []; let at = null, title = '', total = null, words = 0;
@@ -28,6 +37,6 @@ export async function readPdf(data) {
     title ||= I.find(i => /pre\W*reading\s*list/i.test(i.t))?.t ?? ''; const r = pageRows(I, at); at = r.at ?? at; rows.push(...r.rows);
     const c = I.find(i => /^total\s*count/i.test(i.t)); if (c) { const v = /(\d+)\s*$/.exec(c.t)?.[1] ?? I.filter(i => /^\d+$/.test(i.t) && Math.abs(i.y - c.y) < 4 && i.x > c.x).sort((a, b) => a.x - b.x)[0]?.t; if (v) total = +v; }
   }
-  return { title, total, rows, words };
+  return { title, total, rows, words, ...(!rows.length && { pages: pictures(data) }) };
 }
 if (process.argv[3]) { const [, , f, o] = process.argv; let r; try { r = await readPdf(fs.readFileSync(f)); } catch (e) { r = { error: String(e.message ?? e) }; } fs.writeFileSync(o, JSON.stringify(r)); process.exit(0); }

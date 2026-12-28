@@ -21,6 +21,7 @@ import { shareRoutes, esc } from './share.js';
 import { coastOf } from './coast.js';
 import { svgRoutes } from './svg.js';
 import { MARKS, colorsOf, colorRoutes } from './colors.js';
+import { menuFor, menuRoutes } from './menu.js';
 import { okPlace, metresPerUnit } from './public/geo.js';
 import { createMove } from './move.js';
 
@@ -91,7 +92,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const shown = async () => { const o = []; for (const m of host.on()) if (m.man.open?.length && await m.hooks.visitors?.()) o.push({ main: `m/${m.id}/${m.man.open[0]}`, files: m.man.open.map(f => `m/${m.id}/${f}`) }); return o; };
   const userOf = async req => { const token = /(?:^|;\s*)fm=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1], user = token ? (await q('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active', [sha(token)]))[0] : null; if (user) { const off = host.offRights(); user.rights = user.rights.filter(r => !off.has(r)); } return { token, user }; };
 
-  on('GET', 'state', null, async ({ req, user }) => ({ setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: (await setting('public')) === true, search: (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), location: (await setting('public')) === true || user ? location.name : undefined, modules: user ? user.must_change_password ? [] : mine(user) : (await setting('public')) === true ? await shown() : [] }));
+  on('GET', 'state', null, async ({ req, user }) => ({ setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: (await setting('public')) === true, search: (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), location: (await setting('public')) === true || user ? location.name : undefined, menu: (await setting('public')) === true || user ? menuFor(await setting('menu_names'), user) : undefined, modules: user ? user.must_change_password ? [] : mine(user) : (await setting('public')) === true ? await shown() : [] }));
   // The person's own settings. They follow the account to every device.
   on('PUT', 'prefs', '', async ({ user, body }) => { need(['s', 'n', 'l', 'x'].includes(body.size), 'Choose a text size.'); await q("UPDATE users SET prefs=prefs||jsonb_build_object('size',$2::text) WHERE id=$1", [user.id, body.size]); return {}; });
   on('POST', 'setup', null, async ({ req, res, body }) => {
@@ -361,7 +362,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   // The files that a phone keeps for work without internet.
   on('GET', 'shell', null, async ({ user }) => ({ build: BUILD, files: user && !user.must_change_password ? mine(user).flatMap(m => m.files) : [], ...(user && !user.must_change_password && { modules: mine(user), location: location.name }) }));
   const updates = updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveConfig, onStop, host, version: VERSION, isLocal, check: (u, p) => verify(p, u.password_hash) });
-  colorRoutes({ on, need, tx, log, save, setting, changed });
+  colorRoutes({ on, need, tx, log, save, setting, changed }); menuRoutes({ on, need, tx, log, save });
   svgRoutes({ colors: async () => colorsOf(await setting('map_colors')), on, need, q, tx, log, host, location: async () => (await q('SELECT name FROM locations ORDER BY position LIMIT 1'))[0]?.name ?? 'Island', coastNow });
   const share = shareRoutes({ q, setting, revision: Object.assign(() => rev, { start: Date.now() }) });
 

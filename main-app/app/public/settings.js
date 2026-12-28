@@ -3,6 +3,7 @@ import { $, h, put, icon, toast, api, safe, form, input, select, card, row, item
 import { G } from './layers.js';
 import { app, mods, of } from './mods.js';
 import { colorsPage } from './colors.js';
+import { namesPage, groupOf } from './menu.js';
 import { people, fieldsPage, catsPage, historyPage } from './people.js';
 import { importPage, mapPage } from './mapfile.js';
 import { pointsPage } from './place.js';
@@ -16,10 +17,10 @@ export const settings = safe(async () => {
   const line = ([ic, t, sub, f, ok = true, end]) => ok && item(ic, t, sub, end ?? icon('next', 17), go(f)), group = (t, ...L) => { const K = L.map(line).filter(Boolean); return K.length > 0 && [h('small.gh', {}, t), card(K)]; };
   const net = s && { off: 'Off', connecting: 'Connecting', on: 'Connected', error: 'Problem' }[s.net.mode === 'proxy' ? 'on' : s.net.state ?? 'off'];
   page('Settings', s ? `LaamuMaps ${s.version}` : null,
-    group('General', ['people', 'People and rights', 'Who may do what', people, can('people')], ['text', 'Text size', 'Only for you', () => mySettings(app.me(), app.offline())], ['user', 'Sign-in page', 'Logo, title and note', () => signinPage(back), !!s]),
+    group('General', ['people', 'People and rights', 'Who may do what', people, can('people')], ['menu', 'Menu names', 'Names and descriptions in the menu', () => namesPage(back, app.ownMenu()), !!s], ['text', 'Text size', 'Only for you', () => mySettings(app.me(), app.offline())], ['user', 'Sign-in page', 'Logo, title and note', () => signinPage(back), !!s]),
     group('Houses', ['colors', 'Categories', 'Names, colours and icons', () => catsPage(back), can('fields')], ['list', 'Address details', 'Boxes shown for every house', () => fieldsPage(back), can('fields')], ['file', 'Import houses', 'Many at once, from Excel', () => importPage(back), can('import')], ['note', 'Address corrections', 'Let people tell you what is wrong', () => fixSettings(back, v => app.setFix(v.on)), !!s]),
     group('Map', ['map', 'Map file', 'A new drawing, or download the map', () => mapPage(back), can('map')], ['colors', 'Map colours', 'Sea, beach, plots and house marks', () => colorsPage(back), !!s], ['target', 'Map location', okPlace(G.place) ? 'Set' : 'Not set yet', () => pointsPage(back), can('map')], ['eye', 'Public map', s?.public ? 'On. Anyone can see the map.' : 'Off. Only people with an account.', () => publicPage(back, app.setPublic), !!s], ['spin', 'Buttons on the map', 'For people who are not signed in', () => buttonsPage(back), !!s], ['globe', 'Google Maps', G.google ? G.place ? 'On, and matched with your drawing' : 'Key saved. Match your drawing next.' : 'Off. Needs a key.', () => googlePage(back, reload), !!s]),
-    mods.map(m => group(m.name, ...of(m, 'settings').map(x => [x.icon, x.name, x.text, () => x.open(back), x.can?.() ?? true]))),
+    mods.map(m => group(m.name && groupOf(m).name, ...of(m, 'settings').map(x => [x.icon, x.name, x.text, () => x.open(back), x.can?.() ?? true]))),
     group('App', ['puzzle', 'Modules', s?.modules.map(m => m.name + (m.problem ? ' (problem)' : m.on ? '' : ' (off)')).join(', '), modulesPage, !!s], ['up', 'Updates', s?.failed ? `Version ${s.failed} did not start` : 'From GitHub, or with a file', updatesPage, !!s], ['globe', 'Internet access', net, internetPage, !!s], ['set', 'Port and Wi-Fi', `Port ${s?.port}`, portPage, !!s], ['send', 'Move to another server', 'Takes everything along', () => movePage(back), !!s], ['clock', 'History', 'Who changed what, and when', () => historyPage(back), can('history')]),
     s && [h('small.gh', {}, 'Database'), card(row('PostgreSQL', `Connected, version ${s.database}`), s.counts.map(([t, n]) => row(t, num(n))))]);
 });

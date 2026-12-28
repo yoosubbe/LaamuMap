@@ -26,6 +26,14 @@ with sync_playwright() as p:
   tap(1200);s=see();ok('the next tap stops and makes it straight',not s['on'] and near(s['a'],0) and s['l']=='Follow me',s['a'])
   tap(3000);g.mouse.move(200,400);g.mouse.down();g.mouse.move(260,470,steps=6);g.mouse.up();g.wait_for_timeout(400);s=see();ok('moving the map by hand stops it',not s['on'] and s['l']=='Follow me',s['l']);tap(2500);ok('and one tap brings it back',see()['l']=='Stop following me');c.close()
   c,g,P=way(b,'none');tap(2600);s=see();ok('no compass: only follows',s['on'] and near(s['a'],0) and 'The map follows you' in s['t'],s['l']);tap(800);ok('no compass: next tap stops',not see()['on']);c.close()
-  c,g,P=way(b,'granted');tap(2600);s=see();ok('iPhone: one tap asks and turns',near(s['a'],90) and g.evaluate('()=>window.asked[0]===true'),(s['a'],g.evaluate('()=>window.asked')));c.close()
-  c,g,P=way(b,'denied');tap(1500);s=see();ok('iPhone said no: follows, and says how to change it',s['on'] and near(s['a'],0) and 'choose "Allow"' in s['t']);c.close();b.close()
+  def walk(n,e,at=(0,0)):
+    for i in range(1,5): c.set_geolocation(dict(latitude=P['lat']+at[0]+n*i*1e-4,longitude=P['lng']+at[1]+e*i*1e-4,accuracy=5));g.wait_for_timeout(1500)
+  chip=lambda:g.locator('#cmpa');asked=lambda:g.evaluate('()=>window.asked')
+  c,g,P=way(b,'granted');tap(1500);s=see();ok('iPhone: one tap follows and asks nothing',s['on'] and near(s['a'],0) and s['l']=='Stop following me' and asked()==[] and 'turns the way you move' in s['t'],(s,asked()))
+  walk(0,1);x=see();ok('iPhone: turns the way someone walks',near(x['a'],-90) and asked()==[],x['a']);g.wait_for_timeout(7500);ok('iPhone: stays like that when standing still',near(see()['a'],-90) and see()['on'],see()['a'])
+  walk(-1,0,(0,4e-4));ok('iPhone: and turns again on the way back',near(abs(see()['a']),180),see()['a'])
+  if os.environ.get('SHOT'): g.screenshot(path=os.environ['SHOT'])
+  g.wait_for_timeout(5000);chip().click();g.wait_for_timeout(1500);g.evaluate('()=>{window.deg=271}');g.wait_for_timeout(2000);# riding, the way someone moves counts more than the compass, for 6 seconds
+  s=see();ok('iPhone: the compass button asks once, and the compass turns the map',near(s['a'],90) and asked()==[True] and chip().count()==0,(s['a'],asked()));tap(1200);tap(2500);ok('iPhone: after that no button and no question',near(see()['a'],90) and asked()==[True] and chip().count()==0,see()['a']);c.close()
+  c,g,P=way(b,'denied');tap(1000);ok('the button is there while it turns',chip().count()==1);tap(1000);ok('and gone when it stops',chip().count()==0 and not see()['on']);tap(1000);chip().click();g.wait_for_timeout(500);s=see();ok('iPhone said no: goes on by moving, and the button goes',s['on'] and 'still turns the way you move' in s['t'] and chip().count()==0);walk(0,1);ok('iPhone said no: still turns',near(see()['a'],-90),see()['a']);c.close();b.close()
 print('ALL OK' if not bad else f'{bad} BAD');raise SystemExit(bad>0)
