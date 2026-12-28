@@ -179,7 +179,7 @@ His words: "how do i train it to what to look for from a photo?", then photos of
 - Bring `kit` in `module.json` up to 1.3.0 with this change.
 - His rule, "they don't use the number after the dot in electric meter reading. but they use it in water meter": electricity keeps the whole number only, cut off and never rounded up (from the photo, typed, and from lists). Water keeps the digits after the dot, the red digits too. The dot must still be found on an electricity screen, or the last digit is taken as part of the whole number.
 - Readings already saved with a part after the dot stay as they are.
-- Five more photos (17:07): digital screens in glare, shade and at a slant, and an old wheel meter behind dull glass. Both readers failed on them. A small reader trained only on drawn pictures of meters (`photo-reading/reader/` in the project files, 1.2 MB) reads the digital screens right. Number wheels still need work. His photos are only for testing, never for training.
+- Five more photos (17:07): digital screens in glare, shade and at a slant, and an old wheel meter behind dull glass. Both readers failed on them. A small reader trained only on drawn pictures of meters (`photo-reading/reader/` in the project files, 1.2 MB) found the number by itself and read the whole number right on all seven photos (one last digit is half hidden by light, he has to say what it is). It was improved while looking at these seven, so only new photos can show how good it is. It is still slow, 6 to 25 seconds a photo: that has to come down before it goes in. His photos are only for testing, never for training.
 - He sends more photos first: do not build before he writes "build".
 
 ## 18. Names only count on their own island (28 December 2026): built in 1.8.1
