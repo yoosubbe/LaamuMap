@@ -36,7 +36,9 @@ const facing = () => { const g = gps && Date.now() - gps.t < 6000 ? gps : null; 
 const base = () => okPlace(G.place) ? Math.atan2(G.place.b, G.place.a) : 0;
 // While someone is guided, the road itself says what is ahead when nothing else does.
 export const roadAhead = a => { path = a; apply(); };
-function apply() { const f = facing(), a = f === null ? null : near(f - base()); M.head = G.ok('dir') ? a : null; const b = a ?? path; if (leading() && turning && (b !== null || !G.ok('follow') || !byMoving())) setLead({ to: G.ok('follow') && b !== null ? near(-b) : null }); kick(); } // Standing still says nothing about the way, so the map stays as it is.
+// Only the small light beside the dot turns: eight times a second is enough, however often the compass speaks.
+let waitT = null; const soon = () => { waitT ??= setTimeout(() => { waitT = null; kick(); }, 120); };
+function apply() { const f = facing(), a = f === null ? null : near(f - base()); M.head = G.ok('dir') ? a : null; const b = a ?? path; if (leading() && turning && (b !== null || !G.ok('follow') || !byMoving())) setLead({ to: G.ok('follow') && b !== null ? near(-b) : null }); else return soon(); kick(); } // Standing still says nothing about the way, so the map stays as it is.
 
 /* ---------- the map comes along ---------- */
 let turning = false; export const isTurning = () => turning && leading();

@@ -514,8 +514,13 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 "sometimes the touch function stops working when i'm using the app" (28 December 2026).
 - The map counts fingers. An iPhone can take one away without "up" or "cancel": iOS 27 does it when a touch becomes something of its own (found and fixed by Flutter too, issue 188781), and it may happen when another app comes in front. From then on the map thought that a finger was still down: no tap counted, one finger zoomed instead of moving, until the app was opened again. `tests/touch.py` shows it on 2.8.0.
 - `lifted(f)` in `ui.js`: whoever waits for a finger gives a function. It runs when the last touch ends, when a new first finger comes down, and when the app goes to the back. Used by the map, the zoom buttons (they could go on zooming), the card, the side and the list. **Every new thing that is dragged must use it.**
+- Then he wrote: "it happend when i was driving, it wouldn't let me touch finish or cancel or anything". While someone drives, the map moved, turned and was drawn again on every picture of the screen, for every word of the compass, with glass bars over it, and the whole drive was drawn each time. On a slowed down test phone nothing was left for the buttons (7 pictures a second after 33 km). Now:
+  - `M.easy` and following (`lead`) draw about 20 times a second, at most twice as sharp as the screen's own points, with `body.led`: no glass. The compass alone draws 8 times a second.
+  - Only what is on the screen of a drive is drawn (`fresh` in `collect.js`).
+  - The buttons of the drive are made once. Before, they were made again when the width or the words changed, and a button that is replaced under a finger does not hear the tap.
+  - Every place is written on the phone at once: the drive in `drive`, the newest places in `drive-end`. `tests/longdrive.py`.
 - Two fingers on a bar over the map no longer zoom the whole page. After typing, the page goes back to its place when the iPhone leaves it pushed up. Both are only precautions.
-- It was found by reading and by a test with invented fingers, not on his iPhone.
+- All of it was found by reading and with invented fingers and drives on a computer, not on his iPhone.
 
 ## Built in 2.8.0: island files, one land colour, drives that correct open roads
 His words (28 December 2026): "can i download the svg file of the map?", "yes as a separate island, or in full", "make both", "so if i needs a change in the island i can do it and upload it", "yes for the question, i want it to be able to draw a little. and i need its data downloadable so i can give it you to adjust it". He chose "Build A, with green edge" (sample `gan-map/8 One clean land colour.jpg`).

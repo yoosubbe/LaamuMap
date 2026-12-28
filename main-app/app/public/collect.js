@@ -1,8 +1,8 @@
 // "Collect map data": where no map is, the app draws the road someone drives. Where a map is, it only checks how well it fits.
 // A drive around a block draws the block too. It writes down the drive only while this is open and started.
 // Blocks stay beside the map. Roads are for everyone, so nothing is saved before the page "What this drive found".
-import { $, h, put, icon, api, toast, card, item, sw, row, tag, btn, ask, safe, page, closePage, num, when, store } from './ui.js';
-import { openRoad, M, view, kick, toScreen, toMap, show, boxOf, leading, wider } from './map.js';
+import { lifted, $, h, put, icon, api, toast, card, item, sw, row, tag, btn, ask, safe, page, closePage, num, when, store } from './ui.js';
+import { openRoad, easy, M, view, kick, toScreen, toMap, show, boxOf, leading, wider } from './map.js';
 import { okPlace, distance, fromLl, toLl, metresPerUnit } from './geo.js';
 import { G } from './layers.js';
 import { along, unfollow } from './turn.js';
@@ -10,14 +10,19 @@ import { sift, known, sides, plotNear } from './drive.js';
 import { roadPin } from './areas.js';
 import { trace, inset, longOf, tangled } from './block.js';
 import { able, exact, HELP } from './where.js';
-const ROAD = 6, KEEP = 'drive', RAD = Math.PI / 180;
+const ROAD = 6, KEEP = 'drive', TAIL = 'drive-end', RAD = Math.PI / 180;
 // step: home, drive, pause, edit. T: the drive. C: the corners. All of it in latitude and longitude.
 // K: for every place of the drive, if a map is there ('map', 'road', 'open' or 'new').
 let X = null, L = [], R = [], D = [], lock = null; const MOST = 11500;
 const P = () => G.place, at = p => fromLl(P(), p[0], p[1]), scr = p => toScreen(...at(p)), me = () => String(G.app.me()?.id ?? G.app.me()?.username ?? '');
 const flat = o => { const k = Math.cos(o[0] * RAD) * 111320; return { to: p => [(p[1] - o[1]) * k, (o[0] - p[0]) * 111320], from: p => [o[0] - p[1] / 111320, o[1] + p[0] / k] }; };
 const gone = T => T.length ? longOf(T.map(flat(T[0]).to)) : 0, near = p => distance(X.T[0][0], X.T[0][1], p[0], p[1]);
-const keep = () => store.set(KEEP, X.T.length ? JSON.stringify({ who: me(), T: X.T.map(p => p.map(v => +v.toFixed(6))) }) : ''), kept = () => { try { const k = JSON.parse(store.get(KEEP)); return k?.who === me() && k.T.length > 1 ? k.T : null; } catch { return null; } };
+// A drive is written down on the phone at every place, so nothing is lost when the app stops. The whole drive only now and then, the places since then each time.
+const six = L => L.map(p => p.map(v => +v.toFixed(6))); let whole = 0;
+const forget = () => { store.set(KEEP, ''); store.set(TAIL, ''); whole = 0; }, keep = () => { if (!X.T.length) return forget(); store.set(KEEP, JSON.stringify({ who: me(), T: six(X.T) })); store.set(TAIL, ''); whole = X.T.length; };
+const keepEnd = () => { if (X.T.length < 2 || X.T.length - whole >= 60 || whole > X.T.length || !whole) return keep(); store.set(TAIL, JSON.stringify({ n: whole, T: six(X.T.slice(whole)) })); };
+const kept = () => { try { const k = JSON.parse(store.get(KEEP)); if (k?.who !== me()) return null; let e = null; try { e = JSON.parse(store.get(TAIL)); } catch {} if (e?.n === k.T.length) k.T.push(...e.T); return k.T.length > 1 ? k.T : null; } catch { return null; } };
+lifted(() => { if (X?.step === 'drive' && document.hidden) keep(); });
 const awake = async on => { try { if (on) { const l = await navigator.wakeLock?.request('screen'); if (X?.step === 'drive') { lock?.release(); lock = l; } else l?.release(); } else { lock?.release(); lock = null; } } catch {} };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && X?.step === 'drive') awake(true); });
 
@@ -25,7 +30,7 @@ export async function collect() {
   X = { step: 'home', T: [], C: null, id: null, road: ROAD, now: null, why: null, sel: null, was: [], new: false }; document.body.classList.add('placing'); document.body.append(h('', { id: 'pbar' }), h('', { id: 'pbot' })); M.under = under; M.paintOver = over; M.grab = grab;
   const T = kept(); if (T) { X.T = T; X.m = gone(T); if (okPlace(P())) { X.K = T.map(kind); wideNow(); } X.step = 'pause'; X.old = true; } screen(); if (okPlace(P()) && able()) exact(heard); await reload();
 }
-export function collectEnd() { if (!X) return; if (X.step === 'drive' || X.step === 'pause') { keep(); if (X.T.length > 1) toast('Your drive is kept. Open this again to go on.'); } X = null; awake(false); exact(null); unfollow(); M.under = M.paintOver = M.grab = null; for (const i of ['pbar', 'pbot']) $(i)?.remove(); document.body.classList.remove('placing'); G.app.room(); kick(); }
+export function collectEnd() { if (!X) return; if (X.step === 'drive' || X.step === 'pause') { keep(); if (X.T.length > 1) toast('Your drive is kept. Open this again to go on.'); } X = null; awake(false); exact(null); easy(false); unfollow(); M.under = M.paintOver = M.grab = null; for (const i of ['pbar', 'pbot']) $(i)?.remove(); document.body.classList.remove('placing'); G.app.room(); kick(); }
 // Asks before corners that were moved are lost.
 export const collectLeave = async () => !X || X.step !== 'edit' || !X.new && !X.was.length || await ask('Leave without saving?', X.new ? X.kept ? 'This block is not saved yet. The road is saved.' : 'This block is not saved yet. The drive is kept.' : 'What you moved is not saved yet.', 'Leave', 'Stay here');
 const reload = safe(async () => { const [r, d] = await Promise.all([api('GET', 'blocks'), api('GET', 'drives')]); L = r.blocks; R = d.roads; D = d.drives; screen(); kick(); });
@@ -37,12 +42,12 @@ function heard(p, e) {
   if (!X) return; if (!p) { X.why = e.code === 1 ? `${HELP} Allow it in the phone settings.` : X.now && Date.now() - X.now.t < 20000 ? null : 'No GPS now. Wait a moment.'; return screen(); }
   X.now = p; X.why = null; X.zero ??= p.t - (X.T.at(-1)?.[2] ?? -100) * 1000 - 1e5; if (X.step === 'drive') { const q = [p.lat, p.lng], l = X.T.at(-1), d = l ? distance(l[0], l[1], ...q) : 1e9;
     // Weak places and jumps are left out. When the new place stays, it was no jump.
-    if (p.acc <= 25 && d >= 3) { const s = Math.max(1, (p.t - (X.t ?? 0)) / 1000); if (l && X.t && d / s > 35 && ++X.jump < 4) return screen(); X.jump = 0; X.t = p.t; wider([at(q)]); X.T.push([...q, Math.max(0, Math.round((p.t - X.zero) / 1000))]); X.K.push(kind(q)); X.m = (X.m ?? 0) + (l ? d : 0); wideNow(); X.far = Math.max(X.far ?? 0, near(q)); if (X.T.length % (X.T.length < 1500 ? 4 : 25) === 0) keep(); const b = X.far > 25 && X.m > 100 && near(q) < 15; if (b && !X.back) try { navigator.vibrate?.([60, 80, 60]); } catch {} X.back = b; }
+    if (p.acc <= 25 && d >= 3) { const s = Math.max(1, (p.t - (X.t ?? 0)) / 1000); if (l && X.t && d / s > 35 && ++X.jump < 4) return screen(); X.jump = 0; X.t = p.t; wider([at(q)]); X.T.push([...q, Math.max(0, Math.round((p.t - X.zero) / 1000))]); X.K.push(kind(q)); X.m = (X.m ?? 0) + (l ? d : 0); wideNow(); X.far = Math.max(X.far ?? 0, near(q)); keepEnd(); const b = X.far > 25 && X.m > 100 && near(q) < 15; if (b && !X.back) try { navigator.vibrate?.([60, 80, 60]); } catch {} X.back = b; }
     if (X.T.length >= MOST) { X.step = 'pause'; keep(); awake(false); toast('This drive is long enough. Finish it, then start the next one.'); } } screen(); kick();
 }
 // How wide the road is here, measured between the plots on both sides.
 const wideNow = () => { X.kind = X.K.at(-1); if (X.kind !== 'map' || X.T.length < 2) return; const a = at(X.T.at(-2)), b = at(X.T.at(-1)), u = metresPerUnit(P()), o = sides(...b, Math.atan2(b[1] - a[1], b[0] - a[0]), 16 / u); if (o && (o[0] + o[1]) * u < 26) X.wide = Math.round((o[0] + o[1]) * u); };
-const start = () => { X.zero = null; X.T = []; X.K = []; X.kind = X.wide = null; X.t = null; X.m = X.far = X.jump = 0; X.back = false; X.old = false; store.set(KEEP, ''); on(); };
+const start = () => { X.zero = null; X.T = []; X.K = []; X.kind = X.wide = null; X.t = null; X.m = X.far = X.jump = 0; X.back = false; X.old = false; forget(); on(); };
 const on = () => { X.step = 'drive'; if (X.K?.length !== X.T.length) X.K = X.T.map(kind); wideNow(); X.t = null; X.jump = 0; X.m = gone(X.T); X.far = X.T.reduce((s, p) => Math.max(s, near(p)), 0); X.old = false; if (X.why) { X.why = null; exact(heard); } awake(true); screen(); if (M.me) along(); else toast('Looking for your place. Go outside if it takes long.'); };
 const pause = () => { X.step = 'pause'; keep(); awake(false); screen(); };
 const drop = async () => { if (!await ask('Delete this drive?', 'Nothing of it is drawn.', 'Delete', 'Keep it', true) || !X) return; X.T = []; keep(); home(); };
@@ -64,11 +69,11 @@ function foundPage(r) {
     h('small.gh', {}, 'Roads'), N.length > 0 && card(l - open > 30 && item('way', `New road, ${m9(l - open)}`, 'Where no map is. Everyone sees it on the map.', tag('Drawn', 'ok')), open > 0 && item('way', `Road of the open map, ${m9(open)}`, 'It moves up to 2 m to where you drove, and more with every drive', tag('Better', 'ok')), r.block && item('fit', 'A block', 'You drove around it. After saving you can correct its corners.')), l - open > 30 && h('.sv.rdw', {}, h('span', {}, 'Road width'), h('button.rb.grey', { type: 'button', 'aria-label': 'Road smaller', onclick: by(-1) }, icon('minus', 18)), out, h('button.rb.grey', { type: 'button', 'aria-label': 'Road wider', onclick: by(1) }, icon('plus', 18))), !N.length && h('p.none', {}, any ? 'No new road: this drive is on your map already. It is used to check your map.' : 'No new road was drawn.'),
     links > 30 && h('p.sub', {}, `${m9(links)} are on your drawing already, so they are not drawn again. Directions use them.`), any && [h('small.gh', {}, 'On your map already'), card(more && item('way', `Driven before, ${m9(r.again)}`, 'After saving, the road takes the middle of all its drives', tag('Better', 'ok')), checks(f)), f.on > 0 && h('p.sub', {}, 'One drive moves no block. Many drives together can move a block a little.')],
     btn('Save', 'check', safe(async () => {
-      if (X.busy) return; X.busy = true; let done; try { done = await api('POST', 'drives', { track: X.T, roads: r.roads.map(x => ({ p: x.p, w: x.seen ? W : x.w, seen: x.seen })), found: f }); } finally { if (X) X.busy = false; } const T = X.T; store.set(KEEP, ''); home(); await closePage(true); await G.app.reload(); if (!X) return; toast('Saved'); await reload();
+      if (X.busy) return; X.busy = true; let done; try { done = await api('POST', 'drives', { track: X.T, roads: r.roads.map(x => ({ p: x.p, w: x.seen ? W : x.w, seen: x.seen })), found: f }); } finally { if (X) X.busy = false; } const T = X.T; forget(); home(); await closePage(true); await G.app.reload(); if (!X) return; toast('Saved'); await reload();
       if (X && done.shaped && !done.moved) toast(done.shaped > 1 ? `Saved. ${done.shaped} roads have a better shape now.` : 'Saved. The road has a better shape now.');
       if (X && done.moved) toast(done.moved > 1 ? `Saved. ${done.moved} blocks moved a little. See What the drives found.` : 'Saved. One block moved a little. See What the drives found.');
       if (X && r.block) { Object.assign(X, { step: 'edit', T: T.slice(-2900), C: r.block, id: null, road: W, sel: null, was: [], new: true, kept: true }); screen(); see(); }
-    })), btn('Go on driving', 'way', async () => { await closePage(true); if (X) on(); }, '.soft'), btn('Delete this drive', 'trash', safe(async () => { if (!await ask('Delete this drive?', 'Nothing of it is drawn.', 'Delete', 'Keep it', true) || !X) return; store.set(KEEP, ''); home(); await closePage(true); }), '.soft.redt'));
+    })), btn('Go on driving', 'way', async () => { await closePage(true); if (X) on(); }, '.soft'), btn('Delete this drive', 'trash', safe(async () => { if (!await ask('Delete this drive?', 'Nothing of it is drawn.', 'Delete', 'Keep it', true) || !X) return; forget(); home(); await closePage(true); }), '.soft.redt'));
 }
 const see = () => { wider(X.C.map(at)); const b = boxOf(X.C.map(at)), g = 14 / (G.unit || 1); Object.assign(b, { x0: b.x0 - g, x1: b.x1 + g, y0: b.y0 - g, y1: b.y1 + g }); G.app.room(); show(b, { min: .5, max: 6 }); };
 
@@ -88,7 +93,7 @@ const undo = () => { Object.assign(X, X.was.pop(), { sel: null }); screen(); kic
 const save = safe(async () => {
   const F = flat(X.C[0]); if (tangled(X.C.map(F.to))) return toast('The lines cross each other. Move a corner first.'); if (X.busy) return; X.busy = true; screen(); const fresh = X.new;
   try { await api(X.id ? 'PUT' : 'POST', X.id ? 'blocks/' + X.id : 'blocks', { corners: X.C, road: X.road, ...X.id ? {} : { track: X.T.map(p => p.slice(0, 2)) } }); } finally { if (X) { X.busy = false; screen(); } }
-  if (fresh) store.set(KEEP, ''); if (!X) return; home(); toast('Saved'); await reload();
+  if (fresh) forget(); if (!X) return; home(); toast('Saved'); await reload();
 });
 const remove = safe(async () => { if (!await ask('Remove this block?', 'The map itself stays as it is.', 'Remove', 'Keep it', true)) return; await api('PUT', 'blocks/' + X.id, { remove: true }); if (!X) return; home(); toast('Removed'); await reload(); });
 const back = async () => { if (!await collectLeave() || !X) return; if (X.new && !X.kept) { X.step = 'pause'; X.C = null; X.new = false; X.was = []; screen(); kick(); } else home(); };
@@ -128,7 +133,11 @@ function under(g) {
   g.restore();
 }
 // Where no map is, the new road. Where a map is, only a dotted line.
-function fresh(g) { const K = X.K ?? [], w = Math.max(9, (X.wide ?? ROAD) / (G.unit || 1) * view.k); for (let i = 1; i < X.T.length;) { const n = K[i] === 'new'; let j = i; while (j < X.T.length && (K[j] === 'new') === n) j++; line(g, X.T.slice(i - 1, j)); if (n) { g.lineWidth = w + 2; g.strokeStyle = '#8b99a4'; g.stroke(); g.lineWidth = w; g.strokeStyle = '#fff'; g.stroke(); } g.lineWidth = 4; g.setLineDash(n ? [] : [1, 8]); g.strokeStyle = '#0b6fd6'; g.stroke(); g.setLineDash([]); i = j; } }
+// Only what is on the screen is drawn, so a long drive costs no more than a short one.
+function fresh(g) { const K = X.K ?? [], w = Math.max(9, (X.wide ?? ROAD) / (G.unit || 1) * view.k); if (X.at?.T !== X.T || X.at.P !== P()) X.at = { T: X.T, P: P(), L: [] }; const Q = X.at.L; while (Q.length < X.T.length) Q.push(at(X.T[Q.length]));
+  const big = Math.max(innerWidth, innerHeight), S = [], e = w + 20, out = (a, b) => a[0] < -e && b[0] < -e || a[1] < -e && b[1] < -e || a[0] > innerWidth + e && b[0] > innerWidth + e || a[1] > big + e && b[1] > big + e; let run = null, b = Q.length ? toScreen(...Q[0]) : null;
+  for (let i = 1; i < Q.length; i++) { const a = b; b = toScreen(...Q[i]); const n = K[i] === 'new'; if (out(a, b)) { run = null; continue; } if (!run || run.n !== n) S.push(run = { n, L: [a] }); const z = run.L.at(-1); if (Math.hypot(b[0] - z[0], b[1] - z[1]) > 4 || i === Q.length - 1 || (K[i + 1] === 'new') !== n) run.L.push(b); }
+  for (const { n, L } of S) { g.beginPath(); L.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...p)); if (n) { g.lineWidth = w + 2; g.strokeStyle = '#8b99a4'; g.stroke(); g.lineWidth = w; g.strokeStyle = '#fff'; g.stroke(); } g.lineWidth = 4; g.setLineDash(n ? [] : [1, 8]); g.strokeStyle = '#0b6fd6'; g.stroke(); g.setLineDash([]); } }
 const dot = (g, [x, y], r, col, w = 4) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = w; g.strokeStyle = col; g.stroke(); };
 function over(g) {
   if (X?.mark) { g.save(); g.lineJoin = 'round'; for (const s of M.shapes) if (X.mark.ids.has(s.id)) { g.beginPath(); s.p.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...toScreen(...p))); g.closePath(); g.fillStyle = '#ffd87366'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#a86a00'; g.stroke(); } g.restore(); }
@@ -139,18 +148,21 @@ function over(g) {
 /* ---------- the words and the buttons ---------- */
 const HEAD = { home: ['Collect map data', 'Draw and check roads by driving'], drive: ['Collecting data', ''], pause: ['Paused', ''], edit: ['Is this block right?', 'Move a corner if it is not in its place'] };
 function screen() {
-  if (!X || !$('pbar')) return; const s = X.step, f = X.now, no = !okPlace(P()), way = s === 'drive' || s === 'pause', bar = $('pbar'), T = [...HEAD[s]]; if (way) T[1] = `${num(Math.round(X.m ?? gone(X.T)))} m collected`; if (s === 'edit' && !X.new) T[0] = `Block ${X.id}`;
+  if (!X || !$('pbar')) return; const s = X.step; if (!!M.easy !== (s === 'drive')) easy(s === 'drive'); const f = X.now, no = !okPlace(P()), way = s === 'drive' || s === 'pause', bar = $('pbar'), T = [...HEAD[s]]; if (way) T[1] = `${num(Math.round(X.m ?? gone(X.T)))} m collected`; if (s === 'edit' && !X.new) T[0] = `Block ${X.id}`;
   const k1 = s + X.id + X.new; if (bar.dataset.k !== k1) { bar.dataset.k = k1; put(bar, h('div', {}, h('b', {}), h('small', {})), h('span.gp', { hidden: s === 'edit' }), h('button.rb.grey', { type: 'button', 'aria-label': s === 'edit' ? 'Back' : 'Leave Collect map data', onclick: () => s === 'edit' ? back() : G.app.mode('view') }, icon(s === 'edit' ? 'left' : 'x', 18))); }
   bar.querySelector('b').textContent = T[0]; bar.querySelector('small').textContent = T[1]; const gp = bar.querySelector('.gp'); gp.className = 'gp ' + (f?.acc <= 15 ? 'ok' : 'wn'); put(gp, icon('target', 15), f ? `GPS ${num(Math.round(f.acc))} m` : 'GPS...'); gp.hidden = s === 'edit' || no || !able();
-  const say = (t, kind = 'good') => h('.sv.' + kind, {}, h('i', {}, icon(kind === 'good' ? 'way' : 'warn', 20)), h('span', {}, t)), lost = s === 'drive' && X.lost, k2 = JSON.stringify([k1, no, X.why, f?.acc > 25, X.back, X.old, L.length, X.sel, X.was.length > 0, X.road, X.busy, lost, X.T.length > 7, X.kind, X.wide, R.length, D.length]); const bot = $('pbot'); if (bot.dataset.k === k2) return; bot.dataset.k = k2;
+  const say = (t, kind = 'good') => h('.sv.' + kind, {}, h('i', {}, icon(kind === 'good' ? 'way' : 'warn', 20)), h('span', {}, t)), lost = s === 'drive' && X.lost, k2 = JSON.stringify(s === 'drive' ? [k1, no] : [k1, no, X.why, f?.acc > 25, X.back, X.old, L.length, X.sel, X.was.length > 0, X.road, X.busy, lost, X.T.length > 7, X.kind, X.wide, R.length, D.length]); const bot = $('pbot');
   const two = (...b) => h('.two', {}, b), weak = X.why ? say(X.why, 'warn') : f?.acc > 25 ? say('The GPS is weak here. Drive on, away from trees and walls.', 'warn') : null;
-  put(bot, no ? [say('The app has to know where this map lies first.', 'warn'), btn('Set map position', 'pin', () => G.app.mode('place'))]
+  // While driving the buttons stay the same ones, and only the words change. A button that is made again under a finger does not hear the tap.
+  if (bot.dataset.k !== k2) { bot.dataset.k = k2; draw9(); } if (s === 'drive' && !no) { const a = JSON.stringify([X.why, f?.acc > 25, X.back, X.kind, X.wide]), t = $('ptool'), w = $('pwords'); if (t && t.dataset.k !== String(lost)) { t.dataset.k = lost; put(t, lost && h('button.chip', { type: 'button', onclick: () => { along(); screen(); } }, icon('pin', 16), 'Follow me')); } if (w && w.dataset.k !== a) { w.dataset.k = a; put(w, weak ?? say(X.back && X.kind !== 'map' ? 'You are back at the start. You can finish now.' : X.kind === 'open' ? 'Collecting. This road is on the open map already. Your drive corrects its place a little.' : X.kind === 'new' ? `Collecting. Here is no map yet, so the road is drawn${X.wide ? `, ${X.wide} m wide like the road before it` : ''}.` : X.kind === 'road' ? 'Collecting. This road was driven before. This drive makes its shape better.' : X.kind === 'map' ? `Collecting. This road is on your map already, so your drive checks its place${X.wide ? ` and its width, now about ${X.wide} m` : ' and its width'}.` : 'Drive now. Leave this open.')); } }
+  G.app.room(); kick();
+  function draw9() { put(bot, no ? [say('The app has to know where this map lies first.', 'warn'), btn('Set map position', 'pin', () => G.app.mode('place'))]
     : s === 'home' ? [able() ? weak ?? say('Drive in the middle of the road. Where no map is, the road is drawn. Where a map is, your drive checks it and can correct it a little.') : say('Driving works only on the https address. You can correct blocks here.', 'warn'), able() && btn('Start driving', 'way', start), L.length + R.length + D.length > 0 && btn('Collected until now', 'list', listPage, '.soft')]
-    : s === 'drive' ? [h('', { id: 'ptool' }, lost && h('button.chip', { type: 'button', onclick: () => { along(); screen(); } }, icon('pin', 16), 'Follow me')), weak ?? say(X.back && X.kind !== 'map' ? 'You are back at the start. You can finish now.' : X.kind === 'open' ? 'Collecting. This road is on the open map already. Your drive corrects its place a little.' : X.kind === 'new' ? `Collecting. Here is no map yet, so the road is drawn${X.wide ? `, ${X.wide} m wide like the road before it` : ''}.` : X.kind === 'road' ? 'Collecting. This road was driven before. This drive makes its shape better.' : X.kind === 'map' ? `Collecting. This road is on your map already, so your drive checks its place${X.wide ? ` and its width, now about ${X.wide} m` : ' and its width'}.` : 'Drive now. Leave this open.'), two(btn('Pause', 'clock', pause, '.soft'), btn('Finish', 'check', safe(finish)))]
+    : s === 'drive' ? [h('', { id: 'ptool' }), h('', { id: 'pwords' }), two(btn('Pause', 'clock', pause, '.soft'), btn('Finish', 'check', safe(finish)))]
     : s === 'pause' ? [say(X.old ? 'This drive was not finished.' : 'Nothing is written down now.'), two(btn('Go on', 'way', on, '.soft'), btn('Finish', 'check', safe(finish))), btn('Delete this drive', 'trash', safe(drop), '.soft.redt')]
     : [h('.sv.rdw', {}, h('span', {}, 'Road width'), h('button.rb.grey', { type: 'button', 'aria-label': 'Road smaller, block larger', onclick: () => wide(-1) }, icon('minus', 18)), h('b', {}, `${num(X.road)} m`), h('button.rb.grey', { type: 'button', 'aria-label': 'Road wider, block smaller', onclick: () => wide(1) }, icon('plus', 18))),
       (X.was.length > 0 || X.sel !== null) && two(X.was.length > 0 && btn('Undo', 'undo', undo, '.soft'), X.sel !== null && X.C.length > 3 && btn('Remove corner', 'trash', less, '.soft.redt')), two(X.new ? btn('Drive again', 'way', safe(again), '.soft') : btn('Remove', 'trash', remove, '.soft.redt'), h('button.btn', { type: 'button', disabled: !!X.busy, onclick: save }, icon('check'), X.busy ? 'Saving' : 'Save'))]);
-  G.app.room(); kick();
+  }
 }
 // The map says when it no longer follows.
 export const collectTick = () => { if (X?.step === 'drive' && X.lost !== (!leading() && !!X.now && !!M.me)) { X.lost = !X.lost; screen(); } };

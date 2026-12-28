@@ -21,7 +21,7 @@ export const turnTo = a => { if (over()) { rot = lay; return; } spin = { to: nea
 const turnAt = (d, x, y) => { const p = toMap(x, y); rot = near(rot + d); aim(); const q = toMap(x, y); view.x += p[0] - q[0]; view.y += p[1] - q[1]; };
 // The map comes along with the blue dot. to is the turn it should have, k the zoom.
 const led = () => lead && !M.still?.();
-export const leading = () => !!lead, startLead = o => { stop(); spin = null; lead = { to: null, k: view.k, ...o }; kick(); }, setLead = o => { if (lead) { Object.assign(lead, o); kick(); } }, endLead = () => { if (lead) { lead = null; M.unled?.(); kick(); } };
+export const leading = () => !!lead, light = () => { document.body.classList.toggle('led', !!lead || !!M.easy); if (D !== dots()) resize(); }, startLead = o => { stop(); spin = null; lead = { to: null, k: view.k, ...o }; light(); kick(); }, setLead = o => { if (lead) { Object.assign(lead, o); kick(); } }, endLead = () => { if (lead) { lead = null; light(); M.unled?.(); kick(); } };
 export function setLayer(kind, place = M.place, keep) {
   M.layer = kind; M.place = place; if (over()) { rot = lay; spin = null; } aim(); cv.classList.toggle('over', over()); if (!keep) view.k = clampK(view.k); redraw();
 }
@@ -125,7 +125,8 @@ export const find = id => M.biz.get(id) ?? M.places.get(id) ?? M.byId.get(id) ??
 let stale = true, queued = false, layer = { x: 0, y: 0, k: 1, w: 0, h: 0, a: 0 }, selA = 0, last = 0;
 export const redraw = () => { stale = true; kick(); };
 export const kick = () => { if (!queued) { queued = true; requestAnimationFrame(tick); } };
-function resize() { D = Math.min(3, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * D; cv.height = H * D; redraw(); }
+const dots = () => Math.min(lead || M.easy ? 2 : 3, devicePixelRatio || 1);
+function resize() { D = dots(); W = innerWidth; H = innerHeight; cv.width = W * D; cv.height = H * D; redraw(); }
 addEventListener('resize', resize);
 const say = (c, d, t, X, Y, a, f, max, col, bold) => {
   const th = /[\u0780-\u07bf]/.test(t); c.save(); c.setTransform(d, 0, 0, d, X * d, Y * d); a += Math.atan2(S, C); if (Math.cos(a) < -.02) a += Math.PI; c.rotate(a); c.direction = th ? 'rtl' : 'ltr'; c.fillStyle = col; f *= M.z; if (th) f *= 1.18;
@@ -257,7 +258,11 @@ function come(dt) {
   const [ax, ay] = seat(), [x, y] = toScreen(M.me.x, M.me.y), u = ax - x, v = ay - y, far = Math.hypot(u, v); // Walking straight, the map only comes along after a few steps, so small GPS jumps do not shake it.
   if (lead.to === null && !lead.go && far < 26) return more; lead.go = far > .6; if (far > .4) { shift(u * e, v * e); more = true; } return more;
 }
+// While someone drives, everything on the screen moves without a pause. A phone that draws all the time has no time left for a finger on a button.
+// So then the map is drawn about 20 times a second, a little less sharp, and the bars over it are not see-through (body.led).
+const EASY = 45; export const easy = on => { M.easy = on; light(); kick(); };
 function tick(t) {
+  if ((lead || M.easy) && !pts.size && t - last < EASY && t >= last) return void requestAnimationFrame(tick);
   queued = false; const dt = Math.min(50, t - last || 16); last = t; let more = false;
   if (fly) { const p = Math.min(1, (fly.t += dt) / fly.d), q = p < .5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2, a = fly.a, b = fly.b; view.x = a.x + (b.x - a.x) * q; view.y = a.y + (b.y - a.y) * q; view.k = Math.exp(Math.log(a.k) + (Math.log(b.k) - Math.log(a.k)) * q - fly.dip * Math.sin(Math.PI * q)); if (p === 1) { Object.assign(view, b); const f = fly.end; fly = null; f?.(); } more = true; }
   if (zoom) { const e = calm.matches ? 1 : 1 - Math.exp(-dt / 85), n = view.k * (zoom.k / view.k) ** e; at(Math.abs(Math.log(zoom.k / n)) < .002 ? zoom.k : n, zoom.x, zoom.y); if (view.k === zoom.k) zoom = null; more = true; }
