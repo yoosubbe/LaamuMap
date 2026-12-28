@@ -48,3 +48,4 @@
 .lin>.fac{width:46px;height:46px;border-radius:50%;color:#fff;font-weight:740;font-size:16px}.rad{width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 2px #8fa2af;flex:none;display:grid;place-items:center}.who.on{box-shadow:0 0 0 2.5px var(--acc),var(--sh)}.who.on .rad{background:var(--acc);box-shadow:none;color:#fff}.whos{margin-bottom:6px}
 [data-size=l] .tls button,[data-size=x] .tls button{font-size:12.5px;padding:12px 4px 10px}[data-size=x] .stat{flex-wrap:wrap}
 [data-size=x] .stc .act .ic,[data-size=x] .wlk>i{display:none}
+.lks{display:flex;flex-wrap:wrap;gap:0 18px}.lks:empty{display:none}

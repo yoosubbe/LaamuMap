@@ -12,7 +12,8 @@ const can = r => app.can(r), on = r => can(r) && !app.offline();
 
 /* ---------- colours on the map ---------- */
 // Houses on a person's own list always stand out, also when "To read" has no colour of its own.
-const colorOf = t => R.colors[t] !== '#ffffff' ? R.colors[t] : listOn() ? '#c9deec' : null;
+// White is drawn too, because the land has a colour of its own.
+const colorOf = t => R.colors[t] === '#ffffff' && listOn() ? '#c9deec' : R.colors[t] ?? null;
 const readFill = u => { const t = listOn() && !mineOf(u.id) ? null : status(u.id); return t ? colorOf(t) : null; }, key = (c, t) => h('span', {}, h('i', { style: `background:${c}` }), t);
 function readChips() {
   const mine = on('check') || on('fields'), leg = [['done', 'Done'], ['partly', 'Partly'], ['todo', 'To read']].map(([k, t]) => key(colorOf(k) ?? R.colors[k], t));
@@ -34,7 +35,7 @@ function readCard(u) {
   app.sheet([app.head(u, h('p.sub', {}, L.length ? `${D.length} of ${L.length} read in ${monthName(R.month)}` : '')), u.loose && h('.note.warn', {}, icon('pinoff', 20), h('span', {}, 'This house has no place on the map yet.')), !L.length && h('p.none', {}, 'This house has no meters yet.' + (can('addmeters') ? '' : ' Ask someone who adds meters.')),
     T && h('.tot9', {}, h('div', {}, `Total for ${monthName(R.month)}`, h('small', {}, `${T.n} ${T.n === 1 ? 'meter' : 'meters'}, estimate`)), h('b', {}, money(T.sum))), D.length > 0 && h('.card.eds', {}, D.map(line)),
     L.length > D.length && card(L.filter(m => !isDone(m)).map(m => item(m.k === 'water' ? 'drop' : 'bolt', meterName(m), m.no, tag('To read'), () => go(m), m.k === 'water' ? 'drop' : 'bolt'))),
-    next && btn('Enter reading', 'cam', () => go(next)), D.some(m => !mayFix(m)) && h('button.link', { type: 'button', onclick: async () => { const m = D.find(m => !mayFix(m)); if (await ask('Read this meter again?', `${meterName(m)} already has a reading this month. The new one goes to checking.`, 'Read again')) go(m); } }, 'Read a meter again'), L.length > 0 && !app.offline() && h('button.link.nxl', { type: 'button', onclick: () => openHistory(u, L[0].id, () => readCard(u)) }, 'Older readings'), can('addmeters') && !app.offline() && h('button.link.nxl', { type: 'button', onclick: () => missing(u) }, 'A meter is missing here')]);
+    next && btn('Enter reading', 'cam', () => go(next)), h('.lks', {}, D.some(m => !mayFix(m)) && h('button.link', { type: 'button', onclick: async () => { const m = D.find(m => !mayFix(m)); if (await ask('Read this meter again?', `${meterName(m)} already has a reading this month. The new one goes to checking.`, 'Read again')) go(m); } }, 'Read a meter again'), L.length > 0 && !app.offline() && h('button.link', { type: 'button', onclick: () => openHistory(u, L[0].id, () => readCard(u)) }, 'Older readings'), can('addmeters') && !app.offline() && h('button.link', { type: 'button', onclick: () => missing(u) }, 'A meter is missing here'))]);
 }
 const readingColors = back => page('Reading colours', { back: typeof back === 'function' ? back : null, sub: 'Only used in Read mode, the same for everyone' }, form('Save colours', async f => { await api('PUT', 'readingcolors', { done: f.get('done'), partly: f.get('partly'), todo: f.get('todo') }); clean(); await app.reload(); typeof back === 'function' ? back() : closePage(true); toast('Saved'); }, [['done', 'Done'], ['partly', 'Partly done'], ['todo', 'To read']].map(([k, t]) => colorField(t, k, R.colors[k]))));
 /* ---------- check mode ---------- */
