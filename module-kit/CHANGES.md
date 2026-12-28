@@ -6,6 +6,12 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.3.0
+Made together with LaamuMaps 2.3.0. A module that follows it writes `"kit": "1.3.0"` and `"needs": "2.3.0"`. Everything of 1.2.0 still works, and an older main app ignores the new words.
+- **A line under every name in the menu:** `about` in `modes` and `pages`. Section 4, "Names in the menu".
+- **Every page has an `id`** that never changes. The names that someone writes in Settings, Menu names, are kept by it. A page without one gets an id from its name, and loses the written name when you change yours.
+- The mode "Names" of the main app is called "House details" now. Its id is still `edit`.
+
 ## 1.2.0
 Made together with LaamuMaps 2.2.0. A module that uses `svg` writes `"kit": "1.2.0"` and `"needs": "2.2.0"`.
 - **"Explore" is now "View", the same for everyone.** `quick`, `rows` and `house` are no longer drawn there, but on the full card in Names. Its id is still `view`. Section 8.

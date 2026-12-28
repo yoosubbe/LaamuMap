@@ -1,4 +1,4 @@
-# LaamuMaps module kit 1.2.0
+# LaamuMaps module kit 1.3.0
 
 Read this before every change of a module. Then read `CHANGES.md` from the version in your `module.json` up to now, and bring the module up to date.
 
@@ -115,7 +115,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | Hook | |
 |---|---|
 | `modes` | A way to use the map, in the menu. See below |
-| `pages` | `{ icon, name, can(), open(), badge() }`: a page in the menu |
+| `pages` | `{ id, icon, name, about, can(), open(), badge() }`: a page in the menu. See "Names in the menu" below |
 | `settings` | `{ icon, name, text, can(), open(back) }`: a line in Settings |
 | `quick(u, a)` | Buttons on the full card of a house: `{ name, icon, main, mode }` or `{ name, icon, go() }` |
 | `rows(u, a, b)` | Lines on the full card of a house, such as its meters. See section 8 |
@@ -130,7 +130,9 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | `hears` | `{ 'cables.saved'(data) }`: something happened somewhere else. The main app says `'app.houses'` after two houses became one, or after Undo: load your list again |
 | `mapItems(back)`, `mapInfo(net, m)`, `publicItems(options)`, `details()` | Extra lines on the pages Map file, Public map and Address details |
 
-**A mode:** its `id` starts with the id of the module. `{ id, name, chip, icon, can(), offline, follow, fill(u, s), fade(u, s), chips(), summary(), card(u), enter() }`. Only `id`, `name`, `icon` and `can` are needed.
+**Names in the menu (1.3.0):** every mode and every page brings a clear `name` that says what it is for, and `about`: one short line under it, 45 characters or less, without a full stop. Every page also gets an `id`: small letters, numbers and dashes, different from the ids of your modes. Someone with the right for settings can write another name and another line in Settings, Menu names. They are kept by the id of the module and this id, so **never change an id later**, and do not repeat the name of a mode in other texts of the module, because it can be different. The `chip` of a mode is shown on the map until someone writes another name.
+
+**A mode:** its `id` starts with the id of the module. `{ id, name, about, chip, icon, can(), offline, follow, fill(u, s), fade(u, s), chips(), summary(), card(u), enter() }`. Only `id`, `name`, `icon` and `can` are needed.
 - `fill` gives the colour of a house, `fade` is true for a house that steps back. Colours of a module show only in its own mode.
 - `chips` is the row at the top, `summary` the card with no house chosen (call `app.sheet(..., 'sum')`), `card` the card of a house.
 - `panel()` is new in 1.1.0: a list beside the map on a computer, and cards to swipe on a phone. See section 11.
@@ -193,9 +195,9 @@ The browser hook `rows(u, a, b)` returns `null` or:
 - Only `name` of a row is needed. `phone` becomes a call button. `tone` is the colour of the icon: `'bolt'`, `'drop'` or nothing. `end` is something at the end of the line, such as `tag('To read')`.
 - `a` is the answer about the house, with what your server hook `house` added. The main app draws the lines. They are never asked for people who are not signed in.
 - `b` is a business `{ id, en, dv }`: then return only the lines of that business. Without `b` return only the lines of the house itself.
-- The lines stand on the full card in Names, and those of a business in its form. A row can have `phone` and `end` together.
-- **Since 1.2.0 never in View.** "View" (it was "Explore") is the same for everyone, signed in or not: name, direction, share, businesses, corrections. `quick`, `rows` and `house` are not asked there. Someone who has no right to edit but does have a module with `rows` or `house` can open Names to look.
-- `app.openHouse(u)` goes from View to the full card by itself. In a mode of your own it opens the house in that mode. `app.open(u, false, true)` opens the full card, also in Names. `app.open(find('b12'), false)` in Names opens the form of that business.
+- The lines stand on the full card in House details, and those of a business in its form. A row can have `phone` and `end` together.
+- **Since 1.2.0 never in View.** "View" (it was "Explore") is the same for everyone, signed in or not: name, direction, share, businesses, corrections. `quick`, `rows` and `house` are not asked there. Someone who has no right to edit but does have a module with `rows` or `house` can open House details to look.
+- `app.openHouse(u)` goes from View to the full card by itself. In a mode of your own it opens the house in that mode. `app.open(u, false, true)` opens the full card, also in House details. `app.open(find('b12'), false)` in House details opens the form of that business.
 - After you change something, call `app.reload()` or open the house again.
 
 Contact numbers belong to a meter, not to an address. A module that keeps them says `"keeps": ["contact"]` in its `module.json`. While that version runs:

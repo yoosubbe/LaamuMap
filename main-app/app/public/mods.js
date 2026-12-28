@@ -30,7 +30,7 @@ export async function openMods(list) {
 const NAME = 'shell-' + BUILD, at = f => new URL(f, import.meta.url).pathname, LIST = at('shell.json');
 export async function saveMods(state) {
   if (!('caches' in window)) return;
-  try { const c = await caches.open(NAME); for (const f of state.modules.flatMap(m => m.files)) if (!await c.match(at(f))) await c.add(at(f)); await c.put(LIST, new Response(JSON.stringify({ modules: state.modules, location: state.location }))); } catch {}
+  try { const c = await caches.open(NAME); for (const f of state.modules.flatMap(m => m.files)) if (!await c.match(at(f))) await c.add(at(f)); await c.put(LIST, new Response(JSON.stringify({ modules: state.modules, location: state.location, menu: state.menu }))); } catch {}
 }
 export const keptMods = async () => { try { return await (await (await caches.open(NAME)).match(LIST)).json(); } catch { return null; } };
 export async function dropMods() { try { const c = await caches.open(NAME); for (const r of await c.keys()) if (/\/v\/\w+\/(m\/|shell\.json)/.test(r.url)) await c.delete(r); } catch {} }
