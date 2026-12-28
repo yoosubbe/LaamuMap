@@ -104,5 +104,12 @@ His words: "i have the pdf list of all the meters now, there is one difference i
 - **The water list** (a second PDF, the same day): 14 pages, 557 rows, the same columns, no phase, readings with 4 decimals, meter numbers with letters. Every AC No. on it is on the electricity list too, with the same name. So a water meter goes to the house of its AC No., and nobody has to choose twice. One water meter number is there two times, so the app must ask which one is right instead of failing.
 - Both PDFs can be uploaded, in any order. A house chosen for an AC No. counts for its other meter too.
 
-## 10. Net meters (28 December 2026): waits for his photo
-His words: "there are net meters in included in the list", then "i will show you how to identify net meters later with a photo". Still to ask: one number or two (used, and sent back). Idea: a switch "Net meter" on the meter, a tag and a filter in All meters.
+## 10. Net meters (28 December 2026): waits for "build"
+His words: "there are net meters in included in the list", then a third PDF, "net meter list (electricity)".
+
+- The net meter list has 1 page, 28 rows, the same columns, no phase. All 28 AC numbers are on the electricity list too. The meter number is the same (one is different, asked), but the reading is another one. So a net meter has two numbers each month: power used (electricity list) and, as we understand it, power sent back (net meter list). He has not confirmed the second one yet.
+- The PDF marks these meters as net meters by itself. Otherwise a switch "Net meter" in Edit. A tag and a filter in All meters.
+- Reading asks for both numbers. History, checking and the Excel file show both.
+- Asked: how the bill is counted. Until he says it, no bill estimate for net meters.
+- The "DM-" numbers on the electricity list (19) are no net meters. All of them have reading 0. Probably disconnected, because the lists end with "DC: Disconnected". Asked.
+- Sample: `pdf-meter-list`, "Net meters".
