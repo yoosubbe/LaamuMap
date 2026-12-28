@@ -1,7 +1,7 @@
 // The month as a list with its filters, confirming the photos, and the reader's own lists. Works without internet, except for uploading.
 import { $, h, put, icon, api, toast, card, item, tag, btn, page, closePage, ask, when, monthName, num, seg, find, title, input, clean, mayLeave, run, uuid, safe, sees, app } from '../../kit.js';
 import { filters } from './parts.js';
-import { R, STATES, stateOf, stateName, stateTone, whyOf, isDone, said, usedOf, totalOf, tally, money, meterUnit, meterName, kindOf9 as mName, pickList, loadMonth, loadQueue, keepWork, sendingNow, helper, meaning, second, valueName, chooseMeters } from './read.js';
+import { R, STATES, stateOf, stateName, stateTone, whyOf, isDone, said, usedOf, totalOf, tally, money, meterUnit, meterName, kindOf9 as mName, pickList, loadMonth, loadQueue, keepWork, sendingNow, helper, meaning, reader9, lesson, UNCLEAR, second, valueName, chooseMeters } from './read.js';
 import { scene, dock, go } from './scan.js';
 const ic = m => m.k === 'water' ? 'drop' : 'bolt';
 export const has = (L, k) => k === 'all' || L.some(m => stateOf(m) === k);
@@ -15,24 +15,23 @@ export function toConfirm(L = R.meters) {
   const boss = app.can('check'), gone = new Set(R.queue.filter(q => q.visit).map(q => q.visit)), old = R.left.filter(v => (v.me || boss) && !gone.has(v.id)).map(v => ({ m: { ...v, id: v.meter }, vis: { id: v.id, kind: 'photo', at: v.at, photo: v.photo, value: v.value, back: v.back, by: v.by, me: v.me }, month: v.month }));
   return [...old, ...L.filter(m => stateOf(m) === 'confirm' && (m.vis.me || boss)).map(m => ({ m, vis: m.vis, month: R.month })).sort((a, b) => a.vis.at < b.vis.at ? -1 : 1)];
 }
-async function confirmIt(x, value, back) {
-  const { m, vis } = x, base = { id: uuid(), user: app.me().username, meter: m.id, month: x.month, value, ...(back != null && { back }), at: vis.at, name: title(find(m.a)), label: meterName(m), k: m.k, ...(R.test && { test: true }) };
-  if (vis.q) { await sendingNow(); const q = await run('queue', 'readonly', s => s.get(vis.id)); if (q) { const { way, ...rest } = q; return keepWork({ ...rest, value, ...(back != null && { back }), error: undefined }); } }
+async function confirmIt(x, value, back, learn) {
+  const { m, vis } = x, base = { id: uuid(), user: app.me().username, meter: m.id, month: x.month, value, ...(back != null && { back }), at: vis.at, name: title(find(m.a)), label: meterName(m), k: m.k, ...(R.test && { test: true }), ...learn };
+  if (vis.q) { await sendingNow(); const q = await run('queue', 'readonly', s => s.get(vis.id)); if (q) { const { way, ...rest } = q; return keepWork({ ...rest, value, ...(back != null && { back }), ...learn, error: undefined }); } }
   return keepWork({ ...base, visit: vis.id });
 }
-const looks = new Map(), look = v => { if (v.q || !v.photo) return Promise.resolve({ value: null }); if (!looks.has(v.id)) { const p = api('GET', `readings/visits/${v.id}/look`, null, { silent: true }); looks.set(v.id, p); p.catch(() => looks.delete(v.id)); } return looks.get(v.id); };
 // One photo after the other. L does not change while someone goes through it.
 export function confirmPage(L, back, i = 0) {
   const x = L[i]; if (!x) { toast(L.length === 1 ? 'Confirmed' : 'All photos are done'); return back(); } const { m, vis } = x, src = photoOf(vis), un = meterUnit(m), next = () => confirmPage(L, back, i + 1), box = h('div');
-  const two = second(m, vis.back), field = input(valueName(m, `Number on the ${vis.photo ? 'photo' : 'meter'}, ${un}`), 'value', vis.value ?? '', { inputMode: 'decimal', maxLength: 16, autocomplete: 'off' }), inp = field.querySelector('input'), help = helper(inp); inp.classList.add('big');
+  const two = second(m, vis.back), field = input(valueName(m, `Number on the ${vis.photo ? 'photo' : 'meter'}, ${un}`), 'value', vis.value ?? '', { inputMode: 'decimal', maxLength: 16, autocomplete: 'off' }), inp = field.querySelector('input'), help = helper(inp, 'number', UNCLEAR), look = src && reader9({ m, inp, help, month: x.month, src: () => src, live: () => $('page').contains(inp) }); inp.classList.add('big');
   const value = () => { const v = inp.value.trim().replace(',', '.'); return /^\d{1,11}(\.\d{1,4})?$/.test(v) ? v : null; }, draw = () => put(box, meaning(m, value(), vis.at, x.month).parts, two?.say()); field.addEventListener('input', draw); two?.field.addEventListener('input', draw);
   const pic = h('.cfp9', {}, src ? h('button', { type: 'button', 'aria-label': 'Show the photo larger', onclick: () => sees('Photo of the meter', src) }, h('img', { src, alt: 'Photo of the meter', onerror: () => put(pic, h('p.none', {}, icon('off', 20), app.offline() ? 'The photo needs internet.' : 'The photo could not be shown.')) })) : h('p.none', {}, 'No photo was taken.'));
-  let busy = false; const save = safe(async () => { const v = value(); if (v === null) { inp.focus(); throw Error('Write the number on the meter, such as 4512.7.'); } const b = two?.need(); if (busy) return; busy = true; try { await confirmIt(x, v, b); clean(); next(); } finally { busy = false; } });
+  let busy = false; const save = safe(async () => { const v = value(); if (v === null) { inp.focus(); throw Error('Write the number on the meter, such as 4512.7.'); } const b = two?.need(); if (busy) return; busy = true; try { await confirmIt(x, v, b, lesson(look?.cut())); clean(); next(); } finally { busy = false; } });
   for (const i of [inp, two?.field.querySelector('input')].filter(Boolean)) i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
-  scene(title(find(m.a)), { back: async () => { if (await mayLeave()) { clean(); back(); } }, sub: [L.length > 1 && `${i + 1} of ${L.length}`, meterName(m), x.month !== R.month && monthName(x.month, true)].filter(Boolean).join(', ') }, pic, h('p.sub.cfs9', {}, [when(vis.at), !vis.me && `by ${vis.by}`].filter(Boolean).join(', ')), field, help.box, two?.field, box,
+  scene(title(find(m.a)), { back: async () => { if (await mayLeave()) { clean(); back(); } }, sub: [L.length > 1 && `${i + 1} of ${L.length}`, meterName(m), x.month !== R.month && monthName(x.month, true)].filter(Boolean).join(', ') }, pic, h('p.sub.cfs9', {}, [when(vis.at), !vis.me && `by ${vis.by}`].filter(Boolean).join(', ')), field, help.box, look?.button, two?.field, box,
     h('.lks', {}, L.length > 1 && i < L.length - 1 && h('button.link', { type: 'button', onclick: () => { clean(); next(); } }, 'Skip this one'), !vis.q && !app.offline() && h('button.link.red', { type: 'button', onclick: safe(async () => { if (!await ask('Remove this photo?', 'The meter goes back to "To read".', 'Remove', 'Keep it', true)) return; await api('PUT', 'readings/visits/' + vis.id, { remove: true }); clean(); await loadMonth(); next(); }) }, 'Remove this photo')),
     dock(go(i < L.length - 1 ? 'Confirm, next' : 'Confirm', save)));
-  clean(); draw(); if (vis.value == null && src) help.look(() => vis.q ? import('./read.js').then(r => r.lookAt(m, src)) : look(vis)); const n = L[i + 1]; if (n && n.vis.value == null && navigator.onLine) look(n.vis).catch(() => {});
+  clean(); draw(); 
 }
 
 /* ---------- the list ---------- */

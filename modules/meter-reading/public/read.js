@@ -1,6 +1,7 @@
 // Meter readings on the phone: photo, location, number, and a waiting list for work without internet.
-import { $, h, put, icon, api, toast, form, input, card, item, tag, btn, page, closePage, ask, when, monthName, num, clean, mayLeave, shrink, uuid, seg, find, title, norm, redraw, run, keep, app } from '../../kit.js';
-import { between } from './bill.js';
+import { $, h, put, icon, api, toast, form, input, card, item, tag, btn, page, closePage, ask, when, monthName, num, clean, mayLeave, shrink, uuid, seg, safe, find, title, norm, redraw, run, keep, app } from '../../kit.js';
+import { between, units } from './bill.js';
+import { frame } from './frame.js';
 import { GALLERY, pickers, whenTaken, dayTime } from './gallery.js';
 export const R = { month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'given', colors: {}, all: false, left: [], people: [], open: false, test: null, changed: () => {} };
 // Test mode is on: no real reading shows, and what is read goes to the test readings.
@@ -58,7 +59,7 @@ export const said = m => m.q ? { v: +m.q.value, b: m.q.back ? +m.q.back : null, 
 // A net meter counts two things: the power that was used, and the power that was sent back.
 export const sentOf = m => { const s = said(m); return m.net && s?.b != null && m.lb != null ? Math.round((s.b - m.lb) * 1e4) / 1e4 : null; };
 export const usedOf = m => { const s = said(m); return s && m.lv != null ? Math.round((s.v - m.lv) * 1e4) / 1e4 : null; };
-export const costOf = m => { const s = said(m); return s && m.k !== 'water' && !m.net && m.lv != null && s.v >= m.lv ? between({ m: m.lm, v: m.lv, at: m.la }, { m: R.month, v: s.v, at: s.at }, R.prices, m.fee)?.bill?.total ?? null : null; };
+export const costOf = m => { const s = said(m); return s && m.k !== 'water' && !m.net && m.lv != null && s.v >= m.lv ? between({ m: m.lm, v: m.lv, at: m.la }, { m: R.month, v: s.v, at: s.at }, R.prices, m.fee, true)?.bill?.total ?? null : null; };
 export const totalOf = L => { const T = L.map(costOf).filter(x => x != null); return T.length ? { sum: Math.round(T.reduce((s, x) => s + x, 0) * 100) / 100, n: T.length } : null; };
 // Only the person who read it, in the same month, and before anyone checked it.
 export const mayFix = m => m.w || !!m.r && m.me && !m.ck && R.month === thisMonth();
@@ -74,7 +75,7 @@ export const valueName = (m, else9) => m.net ? USED : else9;
 export function fixPage(m, { show, back }, after) {
   const now = said(m), two = second(m, now.b), field = input(m.net ? USED : `Reading in ${unit(m)}`, 'value', String(now.v), { inputMode: 'decimal', required: true, maxLength: 16 }), inp = field.querySelector('input'), out = h('div'), tile = (a, b) => h('.tile', {}, h('small', {}, a), h('b', {}, b)); inp.classList.add('big'); let photo = null, old = false;
   const val = () => { const v = inp.value.trim().replace(',', '.'); return /^\d{1,11}(\.\d{1,4})?$/.test(v) ? v : null; }, way = pickers(async (p, g) => { try { photo = await shrink(p); old = g; pic(); f.dispatchEvent(new Event('input')); } catch (e) { toast(e.message); } }), shot = h('div');
-  const draw = () => { const v = val(), used = v !== null && m.lv != null ? Math.round((v - m.lv) * 1e4) / 1e4 : null, low = used !== null && used < 0, high = !low && used !== null && m.avg > 0 && used > m.avg * 3, c = v !== null && !low && m.k !== 'water' && !m.net && m.lv != null ? between({ m: m.lm, v: m.lv, at: m.la }, { m: R.month, v: +v, at: now.at }, R.prices, m.fee)?.bill?.total : null; put(out, h('.tiles', {}, tile('Used now', used !== null ? `${num(used)} ${unit(m)}` : '-'), m.k !== 'water' && !m.net && tile('Amount now', c != null ? money(c) : '-')), two?.say(), (low || high) && h('.note.bad', {}, icon('warn', 21), h('span', {}, `${low ? 'This is lower than last time.' : 'This is much higher than usual.'} It goes to checking.`))); };
+  const draw = () => { const v = val(), used = v !== null && m.lv != null ? Math.round((v - m.lv) * 1e4) / 1e4 : null, low = used !== null && used < 0, high = !low && used !== null && m.avg > 0 && used > m.avg * 3, c = v !== null && !low && m.k !== 'water' && !m.net && m.lv != null ? between({ m: m.lm, v: m.lv, at: m.la }, { m: R.month, v: +v, at: now.at }, R.prices, m.fee, true)?.bill?.total : null; put(out, h('.tiles', {}, tile('Used now', used !== null ? `${num(used)} ${unit(m)}` : '-'), m.k !== 'water' && !m.net && tile('Amount now', c != null ? money(c) : '-')), two?.say(), (low || high) && h('.note.bad', {}, icon('warn', 21), h('span', {}, `${low ? 'This is lower than last time.' : 'This is much higher than usual.'} It goes to checking.`))); };
   const pic = () => put(shot, photo && h('.ph', {}, h('button.full', { type: 'button', 'aria-label': 'Show the whole photo', onclick: e => e.currentTarget.classList.toggle('on') }, h('img', { src: photo, alt: 'New photo of the meter' }))));
   field.addEventListener('input', draw); two?.field.addEventListener('input', draw); const f = form('Save the change', async () => {
     const v = val(); if (v === null) throw Error('Write the number on the meter, such as 4512.7.'); const b = two?.need(); const b64 = photo && photo.slice(photo.indexOf(',') + 1);
@@ -110,32 +111,48 @@ const work = (m, at, loc, why) => ({ id: uuid(), user: app.me().username, meter:
 export function camera() { const f = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true }); document.body.append(f); const p = new Promise(ok => { f.addEventListener('change', () => { ok(f.files[0] ?? null); f.remove(); }); f.addEventListener('cancel', () => { ok(null); f.remove(); }); }); f.click(); return p; }
 export const touch = () => !matchMedia('(hover:hover) and (pointer:fine)').matches;
 // Puts the number from a photo in the box, when nobody typed one. A small line says what happened.
-export function helper(inp, what = 'number') {
+export function helper(inp, what = 'number', none = `The ${what} could not be read. Type it here.`) {
   const box = h('p.say9', { role: 'status', hidden: true }); let turn = 0; const say = (ic, t, cls = '') => { box.hidden = !t; box.className = 'say9' + (cls && ' ' + cls); put(box, t && icon(ic, 17), t); };
   inp.addEventListener('input', e => { if (e.isTrusted) { turn++; say(); } });
-  return { box, say, async look(ask9) {
-    const me = ++turn; if (inp.value.trim()) return; if (!navigator.onLine) return say('off', 'No internet, so type the number.'); say('spin', `Reading the ${what}`);
+  return { box, say, async look(ask9, again = false) {
+    const me = ++turn; if (again && inp.value) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); } if (inp.value.trim()) return; if (!navigator.onLine) return say('off', 'No internet, so type the number.'); say('spin', `Reading the ${what}`);
     let v = null, lost = false; try { v = (await Promise.race([ask9(), new Promise((_, no) => setTimeout(() => no(Error('late')), 25000))])).value; } catch { lost = !navigator.onLine; }
-    if (me !== turn || !inp.isConnected || inp.value.trim()) return; if (v == null) return say(lost ? 'off' : 'warn', lost ? 'No internet, so type the number.' : `The ${what} could not be read. Type it here.`, 'no');
+    if (me !== turn || !inp.isConnected || inp.value.trim()) return; if (v == null) return say(lost ? 'off' : 'warn', lost ? 'No internet, so type the number.' : none, 'no');
     inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); say('check', 'Read from the photo. Is it right?', 'yes');
   } };
 }
+// The number in the frame. For a photo of an earlier month, only the readings before that month help.
+export const UNCLEAR = 'The number is not clear. Type it, or take the photo again.';
+export const lookIn = (m, jpg, month) => api('POST', `readings/frame?meter=${m.id}&m=${month}${R.test ? '&t=1' : ''}`, bytes(jpg), { raw: true, silent: true });
+// What goes with a reading to train the reader later: the small picture, and what the app read in it.
+export const lesson = cut => cut ? { frame: cut.jpg.slice(cut.jpg.indexOf(',') + 1), saw: cut.saw ?? '' } : {};
 export const lookAt = (m, photo) => api('POST', m ? `readings/look?meter=${m.id}${R.test ? '&t=1' : ''}` : 'meters/look', bytes(photo), { raw: true, silent: true });
+// Opens the frame and puts the number in the box. src(): the photo. live(): the page is still open. button: to do it (again).
+export function reader9({ m, inp, help, month, src, live }) {
+  let cut = null; const button = h('button.link.mvf9', { type: 'button', onclick: () => go(true) }), name = () => { button.hidden = !src(); put(button, icon('image', 17), cut ? 'Move the frame' : 'Read the number from the photo'); };
+  const go = safe(async again => {
+    if (!navigator.onLine) return again ? toast('No internet, so type the number.') : help.look(); const mine = src(); if (!mine || !again && inp.value.trim()) return;
+    const c = await frame(mine, { title: m.net ? 'Put the power used in the frame' : 'Put the number in the frame', was: cut?.was }); if (!c || mine !== src() || !live()) return;
+    cut = c; name(); await help.look(async () => { const r = await lookIn(m, c.jpg, month); c.saw = r.value; return r; }, again);
+  });
+  name(); return { button, go, cut: () => cut, fresh() { cut = null; name(); } };
+}
 // What a number means: used, the amount, and a warning when it looks strange.
 export function meaning(m, v, at, month, before) {
-  const tile = (a, b) => h('.tile', {}, h('small', {}, a), h('b', {}, b)), lv = before?.v ?? m.lv, p = before ?? (m.lm && m.la ? { m: m.lm, v: m.lv, at: m.la } : null), used = v === null || lv == null ? null : Math.round((v - lv) * 1e4) / 1e4, j = used === null ? '' : used < 0 ? 'lower' : m.avg > 0 && used > m.avg * 3 ? 'high' : 'ok';
+  v = units(m, v); const tile = (a, b) => h('.tile', {}, h('small', {}, a), h('b', {}, b)), lv = before?.v ?? m.lv, p = before ?? (m.lm && m.la ? { m: m.lm, v: m.lv, at: m.la } : null), used = v === null || lv == null ? null : Math.round((v - lv) * 1e4) / 1e4, j = used === null ? '' : used < 0 ? 'lower' : m.avg > 0 && used > m.avg * 3 ? 'high' : 'ok';
   if (R.test) return { j: '', parts: null }; // While testing there is nothing to compare with.
-  return { j, parts: v === null ? null : [h('.tiles', {}, tile(p ? monthName(p.m) : 'Last reading', lv != null ? `${num(lv)} ${unit(m)}` : 'None yet'), tile('Used', used != null ? `${num(used)} ${unit(m)}${j === 'ok' && m.avg > 0 ? ', normal' : ''}` : '-')), p && m.k !== 'water' && !m.net && +v >= p.v ? amount(between(p, { m: month, v: +v, at }, R.prices, m.fee), !!before) : null, (j === 'lower' || j === 'high') && h('.note.bad', {}, icon('warn', 21), h('span', {}, `${j === 'lower' ? 'This is lower than last time.' : 'This is much higher than usual.'} Look at the meter again. If you save it, someone checks it.`))] };
+  return { j, parts: v === null ? null : [h('.tiles', {}, tile(p ? monthName(p.m) : 'Last reading', lv != null ? `${num(lv)} ${unit(m)}` : 'None yet'), tile('Used', used != null ? `${num(used)} ${unit(m)}${j === 'ok' && m.avg > 0 ? ', normal' : ''}` : '-')), p && m.k !== 'water' && !m.net && +v >= p.v ? amount(between(p, { m: month, v: +v, at }, R.prices, m.fee, true), !!before) : null, (j === 'lower' || j === 'high') && h('.note.bad', {}, icon('warn', 21), h('span', {}, `${j === 'lower' ? 'This is lower than last time.' : 'This is much higher than usual.'} Look at the meter again. If you save it, someone checks it.`))] };
 }
 // One meter. The number is what counts. The photo helps, and "Confirm later" keeps it for the office.
 export function readPage(m, { show, back, nth, pic, access }, after) {
-  const u = find(m.a), again9 = !!m.r; let at = null, photo = null, kept = null, old = null;
+  const u = find(m.a), again9 = !!m.r; let at = null, photo = null, kept = null, old = null, file = null;
   const place = h('.note.warn', { hidden: true }), spot = h('span.pill.l'), shot = h('.ph'), way = pickers((p, g) => take(p, g)), say = h('div');
   const showLoc = () => { if (old) { place.hidden = true; spot.hidden = false; return put(spot, icon('image', 17), old.taken ? `From gallery, ${dayTime(old.taken)}` : 'From gallery'); } place.hidden = !!L9.loc || L9.wait(); if (!place.hidden) put(place, icon('warn', 21), h('span', {}, L9.why)); spot.hidden = !place.hidden; put(spot, icon('pin', 17), L9.loc ? `Location found, ${Math.round(L9.loc.acc)} m` : 'Finding location'); }, L9 = locate(showLoc);
-  const two = second(m), field = input(valueName(m, `Number on the meter, ${unit(m)}`), 'value', '', { inputMode: 'decimal', maxLength: 16, autocomplete: 'off' }), inp = field.querySelector('input'), help = helper(inp); inp.classList.add('big');
+  const two = second(m), field = input(valueName(m, `Number on the meter, ${unit(m)}`), 'value', '', { inputMode: 'decimal', maxLength: 16, autocomplete: 'off' }), inp = field.querySelector('input'), help = helper(inp, 'number', UNCLEAR); inp.classList.add('big');
+  const look = reader9({ m, inp, help, month: thisMonth(), src: () => file, live: () => shot.isConnected });
   const drawShot = () => put(shot, photo ? [h('button.full', { type: 'button', 'aria-label': 'Show the whole photo', onclick: e => e.currentTarget.classList.toggle('on') }, h('img', { src: photo, alt: 'Photo of the meter' })), old ? h('button.pill.r', { type: 'button', onclick: drop }, 'Change') : h('button.pill.r', { type: 'button', onclick: way.camera }, icon('cam', 17), 'Retake')] : way.choice(), spot);
-  const drop = () => { photo = old = at = kept = null; drawShot(); showLoc(); f.dispatchEvent(new Event('input')); };
-  const take = async (p, g) => { if (!p) return; try { const o = g ? await whenTaken(p) : null; if (g && !o) return; const s = await shrink(p); if (!shot.isConnected) return; photo = s; old = o; at = o?.at ?? new Date().toISOString(); kept = !o && L9.loc ? { ...L9.loc } : null; if (!kept && !o) { const now = at; setTimeout(() => { if (!kept && at === now && L9.loc) kept = { ...L9.loc }; }, 15000); } drawShot(); showLoc(); f.dispatchEvent(new Event('input')); help.look(() => lookAt(m, photo)); } catch (e) { toast(e.message); } };
+  const drop = () => { photo = old = at = kept = file = null; look.fresh(); help.say(); drawShot(); showLoc(); f.dispatchEvent(new Event('input')); };
+  const take = async (p, g) => { if (!p) return; try { const o = g ? await whenTaken(p) : null; if (g && !o) return; const s = await shrink(p); if (!shot.isConnected) return; photo = s; old = o; file = p; look.fresh(); at = o?.at ?? new Date().toISOString(); kept = !o && L9.loc ? { ...L9.loc } : null; if (!kept && !o) { const now = at; setTimeout(() => { if (!kept && at === now && L9.loc) kept = { ...L9.loc }; }, 15000); } drawShot(); showLoc(); f.dispatchEvent(new Event('input')); look.go(false); } catch (e) { toast(e.message); } };
   drawShot(); showLoc();
   const first = m.lv == null && !R.test, pv = input('Previous reading', 'pv', '', { inputMode: 'decimal', maxLength: 16 }), day = new Date(Date.now() + 5 * 36e5), lastDay = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 0)).toISOString().slice(0, 10), pd = input('Its date', 'pd', lastDay, { type: 'date', max: lastDay }), prev = first && h('.pv', { hidden: true }, h('b.pt', {}, icon('clock', 17), 'Previous reading, if you know it'), h('.two', {}, pv, pd), h('.wt', {}, icon('lock', 15), 'Counts after someone approves it'));
   const before = () => { const v = numberIn(pv.querySelector('input').value), d = pd.querySelector('input').value; return first && v && /^\d{4}-\d\d-\d\d$/.test(d) ? { m: d.slice(0, 7), v: +v, at: d + 'T12:00:00+05:00', raw: v, date: d } : null; };
@@ -145,10 +162,10 @@ export function readPage(m, { show, back, nth, pic, access }, after) {
   const save = async (later) => {
     const typed = inp.value.trim(), v = numberIn(typed); if (typed && v === null || !later && v === null) { inp.focus(); throw Error('Write the number on the meter, such as 4512.7.'); } if (later && !photo && v === null) throw Error('Take a photo first, or write the number.'); const b = two && (later ? two.typed() : two.need());
     const past = pv.querySelector('input').value.trim(), was = before(); if (!later && first && past && !was) throw Error('Write the previous reading as a number, such as 4512.7, with its date.'); if (!later && was && was.v > +v) throw Error('The previous reading cannot be higher than this one.');
-    const q = { ...work(m, at ?? new Date().toISOString(), old ? null : kept ?? L9.loc, old ? GALLERY : L9.why), ...(!later && was && { prev: { id: uuid(), value: was.raw, date: was.date } }), value: v ?? '', ...(two && { back: b ?? '' }), photo: photo ? photo.slice(photo.indexOf(',') + 1) : '', ...(later && { way: 'later' }) };
+    const q = { ...work(m, at ?? new Date().toISOString(), old ? null : kept ?? L9.loc, old ? GALLERY : L9.why), ...(!later && was && { prev: { id: uuid(), value: was.raw, date: was.date } }), value: v ?? '', ...(two && { back: b ?? '' }), photo: photo ? photo.slice(photo.indexOf(',') + 1) : '', ...(later ? { way: 'later' } : lesson(look.cut())) };
     try { await keepWork(q); } catch { await (later ? api('POST', 'readings/visits', { ...q, kind: 'photo' }) : api('POST', 'readings', q)); await loadMonth(); } L9.stop(); clean(); R.last = m.a; after(later ? 'confirm' : 'done');
   };
-  const f = form('Confirm', () => save(false), field, help.box, two?.field, ask9, prev, say); f.lastChild.prepend(icon('check'));
+  const f = form('Confirm', () => save(false), field, help.box, look.button, two?.field, ask9, prev, say); f.lastChild.prepend(icon('check'));
   if (!again9) f.append(h('button.btn.yel9', { type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { await save(true); } catch (x) { toast(x.message); } finally { b.disabled = false; } } }, icon('clock'), 'Confirm later'));
   show([headOf(m, title(u), [nth, full(m), m.net && 'net meter', m.lv != null && !m.net && `last ${num(m.lv)}`, listName(m, u)].filter(Boolean).join(', '), back), way.files, shot, place, f, access && !again9 && h('button.link.ctr9', { type: 'button', onclick: async () => { if (await mayLeave()) { clean(); L9.stop(); access(); } } }, icon('lock', 17), 'No access')]);
   if (R.test) f.parentNode.querySelector('.hd .sub')?.append(testMark()); clean(); whenGone(f, L9.stop); if (pic) pic.then(take);

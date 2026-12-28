@@ -12,6 +12,7 @@ import { listsPage } from './lists.js';
 import { metersPage } from './all.js';
 import { pricesPage } from './prices.js';
 import { trialPage } from './trial.js';
+import { samplesPage } from './samples.js';
 const can = r => app.can(r), on = r => can(r) && !app.offline();
 
 /* ---------- colours on the map ---------- */
@@ -58,7 +59,7 @@ async function everyCard(u) {
 }
 /* ---------- checking ---------- */
 let checks = [];
-const billLine = r => { if (r.kind !== 'electricity' || !r.last) return null; const b = between(r.last, { m: r.month, v: r.value, at: r.at }, R.prices, r.fee); return b && row('Used', `${num(b.used)} kWh in ${b.days} days${!r.net && b.bill?.total != null ? `, MVR ${b.bill.total.toLocaleString('en', { minimumFractionDigits: 2 })}` : ''}`); };
+const billLine = r => { if (r.kind !== 'electricity' || !r.last) return null; const b = between(r.last, { m: r.month, v: r.value, at: r.at }, R.prices, r.fee, true); return b && row('Used', `${num(b.used)} kWh in ${b.days} days${!r.net && b.bill?.total != null ? `, MVR ${b.bill.total.toLocaleString('en', { minimumFractionDigits: 2 })}` : ''}`); };
 async function checkCard(u) {
   try { checks = await api('GET', 'checks'); } catch (e) { return toast(e.message); } if (M.sel !== u.id) return;
   const L = checks.filter(r => r.a === u.id), F = { lower: 'Lower than last time', high: 'Much higher than usual', nolocation: 'No location was saved', gallery: 'The photo is from the gallery', second: 'This meter has two readings this month', far: 'The reader was far from this house', noback: 'The power sent back was not written', backlow: 'The power sent back is lower than last time' };
@@ -96,7 +97,7 @@ export default function start() {
       { id: 'lists', icon: 'people', name: 'Give out lists', about: 'Who reads which houses', can: () => can('assign'), open: () => listsPage() },
       { id: 'report', icon: 'file', name: 'Monthly report', about: 'All readings, with Excel', can: () => can('check'), open: () => monthPage() },
       { id: 'waiting', icon: 'up', name: 'Waiting to send', about: 'Not sent from this phone yet', can: () => can('read'), open: () => waitPage(), badge: () => waiting().length }],
-    settings: [{ icon: 'money', name: 'Electricity prices', text: 'For the bill amount of a reading', can: () => can('settings'), open: pricesPage }, { icon: 'colors', name: 'Reading colours', text: 'To read, to confirm, no access and done', can: () => can('check') || can('fields'), open: back => readingColors(back) }, { icon: 'spin', name: 'Test mode', text: 'Try the reading in the field. Nothing counts.', can: () => can('settings'), open: trialPage }],
+    settings: [{ icon: 'money', name: 'Electricity prices', text: 'For the bill amount of a reading', can: () => can('settings'), open: pricesPage }, { icon: 'colors', name: 'Reading colours', text: 'To read, to confirm, no access and done', can: () => can('check') || can('fields'), open: back => readingColors(back) }, { icon: 'spin', name: 'Test mode', text: 'Try the reading in the field. Nothing counts.', can: () => can('settings'), open: trialPage }, { icon: 'image', name: 'Photos for training', text: 'How well photos are read, and the file to download', can: () => can('settings'), open: samplesPage }],
     quick: (u, a) => [can('read') && a?.meters?.some(m => !m.hid) && { name: 'New reading', icon: 'cam', main: true, mode: 'read' }, on('addmeters') && { name: 'Meters', icon: 'bolt', mode: 'meters' }].filter(Boolean),
     rows: (u, a, b) => houseRows(u, a, b, (id, back) => openHistory(u, id, back)),
     house: (u, a) => a.meters?.length > 1 && together(a.meters),

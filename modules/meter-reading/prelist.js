@@ -58,10 +58,12 @@ export function fromWords(W) {
 }
 let line = Promise.resolve();
 // One photo at a time, in its own process, so the app stays quick and gets its memory back.
-export const readPhotoFile = (jpg, dir) => { const go = async () => {
+const reader = script => (jpg, dir) => { const go = async () => {
   const id = randomUUID(), a = path.join(dir, id + '.jpg'), b = path.join(dir, id + '.json'); fs.writeFileSync(a, jpg);
-  try { return await new Promise((ok, no) => { const c = fork(path.join(import.meta.dirname, 'ocr', 'read.mjs'), [a, b], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [] }), t = setTimeout(() => c.kill('SIGKILL'), 85000); c.on('error', () => { clearTimeout(t); no(Error('start')); }); c.on('exit', () => { clearTimeout(t); try { const r = JSON.parse(fs.readFileSync(b, 'utf8')); r.words ? ok(r.words) : no(Error(r.error)); } catch { no(Error('stopped')); } }); }); } finally { for (const f of [a, b]) fs.rmSync(f, { force: true }); }
+  try { return await new Promise((ok, no) => { const c = fork(path.join(import.meta.dirname, 'ocr', script), [a, b], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [] }), t = setTimeout(() => c.kill('SIGKILL'), 85000); c.on('error', () => { clearTimeout(t); no(Error('start')); }); c.on('exit', () => { clearTimeout(t); try { const r = JSON.parse(fs.readFileSync(b, 'utf8')); r.words ? ok(r.words) : no(Error(r.error)); } catch { no(Error('stopped')); } }); }); } finally { for (const f of [a, b]) fs.rmSync(f, { force: true }); }
 }; const p = line.then(go, go); line = p.catch(() => {}); return p; };
+// All words of a photo, or only the number of a meter in the frame.
+export const readPhotoFile = reader('read.mjs'), readFrame = reader('meter.mjs');
 
 export function prelistRoutes({ on, need, str, q, tx, log, dataDir, changed, setting }, printed) {
   const dir = path.join(dataDir, 'tmp'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });

@@ -168,7 +168,7 @@ His words: "menu names should be self explanatory, or keep a small description u
 - The line under the name, and the page where he changes both, are in the main app (2.3.0, module kit 1.3.0).
 - Sample: `menu-names/Menu names.png` in the project files.
 
-## 17. Read digital screens from the photo (28 December 2026): waiting for "build"
+## 17. Read the number from the photo, in a frame (28 December 2026): built in 1.9.0
 His words: "how do i train it to what to look for from a photo?", then photos of two electricity meters with the reading circled.
 
 - The old wheel meter is read right already. The red wheel after the comma is left out.
@@ -179,8 +179,19 @@ His words: "how do i train it to what to look for from a photo?", then photos of
 - Bring `kit` in `module.json` up to 1.3.0 with this change.
 - His rule, "they don't use the number after the dot in electric meter reading. but they use it in water meter": electricity keeps the whole number only, cut off and never rounded up (from the photo, typed, and from lists). Water keeps the digits after the dot, the red digits too. The dot must still be found on an electricity screen, or the last digit is taken as part of the whole number.
 - Readings already saved with a part after the dot stay as they are.
-- Five more photos (17:07): digital screens in glare, shade and at a slant, and an old wheel meter behind dull glass. Both readers failed on them. A small reader trained only on drawn pictures of meters (`photo-reading/reader/` in the project files, 1.2 MB) reads the digital screens right. Number wheels still need work. His photos are only for testing, never for training.
-- He sends more photos first: do not build before he writes "build".
+- Five more photos (17:07): digital screens in glare, shade and at a slant, and an old wheel meter behind dull glass. Both readers failed on them. A small reader trained only on drawn pictures of meters (`photo-reading/reader/` in the project files, 1.2 MB) found the number by itself and read the whole number right on all seven photos (one last digit is half hidden by light, he has to say what it is). It was improved while looking at these seven, so only new photos can show how good it is. It is still slow, 6 to 25 seconds a photo: that has to come down before it goes in. His photos are only for testing, never for training.
+- He confirmed the numbers of the seven photos. On one, light hides the last digit and he cannot read it either: then the app must not guess. It says that the number is not clear, and the person types it or takes the photo again.
+- One digital screen has a last digit after the dot that the reader misses. It does not matter for electricity. For water it would.
+- Seven water meters (18:49): searching the whole photo takes the number of the meter itself, printed above the wheels. So the person puts the number in a frame, on the photo that was just taken or chosen. They move, zoom and turn the photo, and only the frame is read. "Type it myself" skips it. Sample: `photo-frame/Number in the frame.png` in the project files.
+- The small last wheel with only marks on a water meter is not part of the number.
+- The last reading helps to choose between numbers that look alike.
+- His words for the build: "include how much you have trained the water meter in the update, its ok to not to depend on it since we are confirming or confirming later. there will also be the previous reading and you can use that too. the hose reading will not be different drastically throughout out the year. you can use that data once it has enough of it", and "now build the update with the data that you have".
+- The previous reading, and from three months on the usual use of the meter, choose between numbers that were seen in the photo. They never make a number that was not seen.
+- On the page "Confirm" the photo is not read by itself any more: "Read the number from the photo" opens the frame there too.
+- **Photos for training** (Settings): "yes keep the data downloadable for me to give it to you. and i might need the text reader for another app". With every reading the small picture from the frame is kept with the number that was confirmed and what the app had read, also in test mode. At most 3,000. One ZIP with `numbers.csv`, for people with the right to the settings. No names, houses or meter numbers. These pictures may be used for training, but never go into the repository.
+- The reader works without the rest of the module: see `ocr/NOTICE.txt`.
+- Tried on his fourteen photos, each in four frames, with a made-up previous reading: electricity 28 of 28 whole numbers right. Water 17 of 28 whole parts right, 10 not clear, 1 wrong. The reader was improved while looking at these photos, so new ones have to show how good it is. Two water photos are too blurred or shiny for it.
+- Later: train again with his new photos, water meters first.
 
 ## 18. Names only count on their own island (28 December 2026): built in 1.8.1
 Asked by the main app chat, for the four islands of 2.5.0.

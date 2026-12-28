@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { can } from './kit.js';
+import { whole } from './dial.js';
 const KEY = 'meter-reading.test', BLANK = { r: null, v: null, b: null, lb: null, s: null, ph: false, rb: null, vis: null, ra: null, me: false, ck: false, was: null, ea: null, lv: null, lm: null, la: null, avg: null, lt: 0 };
 
 // h: the checks for what a phone sends, the same as for real readings.
@@ -20,11 +21,11 @@ export function trialRoutes({ on, need, q, tx, log, dataDir, setting, saveSettin
       return await tx(async t => {
         const meter = V ? V.meter_id : Number(body.meter) || 0; await t('SELECT pg_advisory_xact_lock($1)', [meter]); if ((await t('SELECT 1 FROM meter_reading_tests WHERE id=$1', [body.id])).length) return { status: 'accepted', again: true, test: true };
         if (V) need((await t('SELECT 1 FROM meter_reading_tests WHERE id=$1 AND done_at IS NULL FOR UPDATE', [V.id])).length, 'This photo was already confirmed.', 409);
-        const [m] = await t('SELECT id,net FROM meters WHERE id=$1', [meter]); need(m, 'This meter is no longer in the list.', 404); if (photo) { fs.mkdirSync(path.join(dir, 'test'), { recursive: true }); fs.writeFileSync(path.join(dir, file), photo); made = true; }
+        const [m] = await t('SELECT id,net,kind FROM meters WHERE id=$1', [meter]); need(m, 'This meter is no longer in the list.', 404); if (photo) { fs.mkdirSync(path.join(dir, 'test'), { recursive: true }); fs.writeFileSync(path.join(dir, file), photo); made = true; }
         // Work can arrive late from a phone. What is newer stays in front, and a reading stays before a photo or "No access".
         const over = !V && (await t("SELECT 1 FROM meter_reading_tests WHERE meter_id=$1 AND month=$2 AND done_at IS NULL AND (kind='read' AND $4<>'read' OR kind='photo' AND $4='access' OR taken_at>$3 AND kind=$4) LIMIT 1", [m.id, M, at, kind])).length > 0;
         if (!over) await t('UPDATE meter_reading_tests SET done_at=now() WHERE meter_id=$1 AND month=$2 AND done_at IS NULL', [m.id, M]);
-        await t('INSERT INTO meter_reading_tests(id,meter_id,month,kind,value,back,photo_file,reason,note,lat,lng,accuracy_m,no_location_reason,taken_at,added_by,done_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CASE WHEN $16 THEN now() END)', [body.id, m.id, M, kind, value, m.net ? back : null, file, reason, note, L.lat, L.lng, L.acc, L.why, at, V ? V.added_by : user.id, over]);
+        await t('INSERT INTO meter_reading_tests(id,meter_id,month,kind,value,back,photo_file,reason,note,lat,lng,accuracy_m,no_location_reason,taken_at,added_by,done_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CASE WHEN $16 THEN now() END)', [body.id, m.id, M, kind, whole(value, m.kind), m.net ? whole(back, m.kind) : null, file, reason, note, L.lat, L.lng, L.acc, L.why, at, V ? V.added_by : user.id, over]);
         return { status: 'accepted', flags: [], test: true };
       });
     } catch (e) { if (made) fs.rmSync(path.join(dir, file), { force: true }); throw e; }
