@@ -171,6 +171,7 @@ function paint2(q, ox, oy, cover, on, da) {
   if (M.line) { at0(); net(g, view.k, [M.line], true); if (M.line.sample) sampleMarks(g, D, toScreen, view.k, [M.line]); }
   if (M.way) { at0(); road(g, view.k, M.way); }
   if (M.signs) { g.setTransform(D, 0, 0, D, 0, 0); M.signs(g); }
+  if (M.under) { g.setTransform(D, 0, 0, D, 0, 0); M.under(g); }
   if (M.me) { const [x, y] = toScreen(M.me.x, M.me.y), r = M.me.r * view.k; g.setTransform(D, 0, 0, D, 0, 0); if (r > 13) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#0b6fd620'; g.fill(); g.lineWidth = 1.3; g.strokeStyle = '#0b6fd670'; g.stroke(); } if (M.head != null) { const a = M.head + angle() - Math.PI / 2, q = g.createRadialGradient(x, y, 8, x, y, 62); q.addColorStop(0, '#0b6fd6c8'); q.addColorStop(1, '#0b6fd600'); g.beginPath(); g.moveTo(x, y); g.arc(x, y, 62, a - .42, a + .42); g.fillStyle = q; g.fill(); } g.beginPath(); g.arc(x, y, 11.5, 0, 7); g.fillStyle = '#fff'; g.shadowColor = '#0006'; g.shadowBlur = 8 * D; g.shadowOffsetY = 2 * D; g.fill(); g.shadowColor = 'transparent'; g.shadowBlur = g.shadowOffsetY = 0; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fillStyle = '#0b6fd6'; g.fill(); }
   if (M.paintOver) { g.setTransform(D, 0, 0, D, 0, 0); M.paintOver(g); }
   M.painted?.();

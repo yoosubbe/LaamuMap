@@ -90,6 +90,8 @@ export async function open(opts) {
   });
   // 011: houses that are lived in, under construction or empty.
   if (!had.has('011')) await tx(async t => { await t(fs.readFileSync(here('011.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('011')"); if (before) nothingLost(before, await countAll(t)); });
+  // 012: blocks drawn by driving.
+  if (!had.has('012')) await tx(async t => { await t(fs.readFileSync(here('012.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('012')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

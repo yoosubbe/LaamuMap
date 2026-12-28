@@ -1,0 +1,106 @@
+// "Collect map data": drive around a block and the app draws it. It writes down the drive only while this is open and started.
+// The blocks stay beside the map. They change nothing on it.
+import { $, h, put, icon, api, toast, card, item, btn, ask, safe, page, closePage, num, when, store } from './ui.js';
+import { M, view, kick, toScreen, toMap, show, boxOf, leading } from './map.js';
+import { okPlace, distance, fromLl, toLl } from './geo.js';
+import { G } from './layers.js';
+import { along, unfollow } from './turn.js';
+import { trace, inset, longOf, tangled } from './block.js';
+import { able, exact, HELP } from './where.js';
+const ROAD = 6, KEEP = 'drive', RAD = Math.PI / 180;
+// step: home, drive, pause, edit. T: the drive. C: the corners. All of it in latitude and longitude.
+let X = null, L = [], lock = null;
+const P = () => G.place, at = p => fromLl(P(), p[0], p[1]), scr = p => toScreen(...at(p)), me = () => String(G.app.me()?.id ?? G.app.me()?.username ?? '');
+const flat = o => { const k = Math.cos(o[0] * RAD) * 111320; return { to: p => [(p[1] - o[1]) * k, (o[0] - p[0]) * 111320], from: p => [o[0] - p[1] / 111320, o[1] + p[0] / k] }; };
+const gone = T => T.length ? longOf(T.map(flat(T[0]).to)) : 0, near = p => distance(X.T[0][0], X.T[0][1], p[0], p[1]);
+const keep = () => store.set(KEEP, X.T.length ? JSON.stringify({ who: me(), T: X.T.map(p => p.map(v => +v.toFixed(6))) }) : ''), kept = () => { try { const k = JSON.parse(store.get(KEEP)); return k?.who === me() && k.T.length > 1 ? k.T : null; } catch { return null; } };
+const awake = async on => { try { if (on) { const l = await navigator.wakeLock?.request('screen'); if (X?.step === 'drive') { lock?.release(); lock = l; } else l?.release(); } else { lock?.release(); lock = null; } } catch {} };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && X?.step === 'drive') awake(true); });
+
+export async function collect() {
+  X = { step: 'home', T: [], C: null, id: null, road: ROAD, now: null, why: null, sel: null, was: [], new: false }; document.body.classList.add('placing'); document.body.append(h('', { id: 'pbar' }), h('', { id: 'pbot' })); M.under = under; M.paintOver = over; M.grab = grab;
+  const T = kept(); if (T) { X.T = T; X.step = 'pause'; X.old = true; } screen(); if (okPlace(P()) && able()) exact(heard); await reload();
+}
+export function collectEnd() { if (!X) return; if (X.step === 'drive' || X.step === 'pause') { keep(); if (X.T.length > 1) toast('Your drive is kept. Open this again to go on.'); } X = null; awake(false); exact(null); unfollow(); M.under = M.paintOver = M.grab = null; for (const i of ['pbar', 'pbot']) $(i)?.remove(); document.body.classList.remove('placing'); G.app.room(); kick(); }
+// Asks before corners that were moved are lost.
+export const collectLeave = async () => !X || X.step !== 'edit' || !X.new && !X.was.length || await ask('Leave without saving?', X.new ? 'This block is not saved yet. The drive is kept.' : 'What you moved is not saved yet.', 'Leave', 'Stay here');
+const reload = safe(async () => { const r = await api('GET', 'blocks'); L = r.blocks; screen(); kick(); });
+
+/* ---------- the drive ---------- */
+function heard(p, e) {
+  if (!X) return; if (!p) { X.why = e.code === 1 ? `${HELP} Allow it in the phone settings.` : X.now && Date.now() - X.now.t < 20000 ? null : 'No GPS now. Wait a moment.'; return screen(); }
+  X.now = p; X.why = null; if (X.step === 'drive') { const q = [p.lat, p.lng], l = X.T.at(-1), d = l ? distance(l[0], l[1], ...q) : 1e9;
+    // Weak places and jumps are left out. When the new place stays, it was no jump.
+    if (p.acc <= 25 && d >= 3) { const s = Math.max(1, (p.t - (X.t ?? 0)) / 1000); if (l && X.t && d / s > 35 && ++X.jump < 4) return screen(); X.jump = 0; X.t = p.t; X.T.push(q); X.m = gone(X.T); X.far = Math.max(X.far ?? 0, near(q)); if (X.T.length % 4 === 0) keep(); const b = X.far > 25 && X.m > 100 && near(q) < 15; if (b && !X.back) try { navigator.vibrate?.([60, 80, 60]); } catch {} X.back = b; }
+    if (X.T.length >= 2900) { X.step = 'pause'; keep(); awake(false); toast('This drive is long enough. Finish it.'); } } screen(); kick();
+}
+const start = () => { X.T = []; X.t = null; X.m = X.far = X.jump = 0; X.back = false; X.old = false; store.set(KEEP, ''); on(); };
+const on = () => { X.step = 'drive'; X.t = null; X.jump = 0; X.m = gone(X.T); X.far = X.T.reduce((s, p) => Math.max(s, near(p)), 0); X.old = false; if (X.why) { X.why = null; exact(heard); } awake(true); screen(); if (M.me) along(); else toast('Looking for your place. Go outside if it takes long.'); };
+const pause = () => { X.step = 'pause'; keep(); awake(false); screen(); };
+const drop = async () => { if (!await ask('Delete this drive?', 'The block is not drawn.', 'Delete', 'Keep it', true) || !X) return; X.T = []; keep(); home(); };
+const home = () => { X.step = 'home'; X.T = []; X.C = null; X.id = X.sel = null; X.was = []; X.new = false; X.back = false; awake(false); unfollow(); screen(); kick(); };
+const finish = async () => {
+  if (X.T.length < 8) return toast('Drive around the block first.'); const F = flat(X.T[0]), r = trace(X.T.map(F.to)), C = r && inset(r.P, ROAD / 2); if (!C) return ask('No block to draw yet', 'Drive all the way around the block, along each side, and come back to the start.', 'Go on driving', 'Close').then(y => { if (y && X) on(); });
+  if (r.open > 30 && !await ask('Finish here?', `You are ${num(Math.round(r.open))} m from the start. The app closes the block with a straight line.`, 'Finish', 'Go on driving') || !X) return;
+  keep(); awake(false); unfollow(); Object.assign(X, { step: 'edit', C: C.map(F.from), id: null, road: ROAD, sel: null, was: [], new: true }); screen(); see();
+};
+const see = () => { const b = boxOf(X.C.map(at)), g = 14 / (G.unit || 1); Object.assign(b, { x0: b.x0 - g, x1: b.x1 + g, y0: b.y0 - g, y1: b.y1 + g }); G.app.room(); show(b, { min: .5, max: 6 }); };
+
+/* ---------- the corners ---------- */
+const open = b => { Object.assign(X, { step: 'edit', id: b.id, C: b.corners.map(p => [...p]), T: b.track, road: b.road, sel: null, was: [], new: false }); unfollow(); screen(); see(); };
+const copy = () => ({ C: X.C.map(p => [...p]), road: X.road }), done = was => { X.was.push(was); if (X.was.length > 60) X.was.shift(); screen(); kick(); };
+const mid = i => { const a = X.C[i], b = X.C[(i + 1) % X.C.length]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+// A finger on a corner moves it. On a small dot between two corners it makes a new one.
+function grab(x, y) {
+  if (X?.step !== 'edit') return null; let b = null; const find = (p, i, r, add) => { const s = scr(p), d = Math.hypot(s[0] - x, s[1] - y); if (d < r && (!b || d < b.d)) b = { d, i, add, dx: s[0] - x, dy: s[1] - y }; }; X.C.forEach((p, i) => find(p, i, 28)); if (!b) X.C.forEach((_, i) => { const [p, q] = [scr(X.C[i]), scr(X.C[(i + 1) % X.C.length])]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 60) find(mid(i), i + 1, 22, true); }); if (!b) return null;
+  const was = copy(), sel = X.sel; if (b.add) X.C.splice(b.i, 0, mid(b.i - 1)); X.sel = b.i; X.drag = true;
+  return { move(n) { const o = toLl(P(), ...toMap(n[0] + b.dx, n[1] + b.dy)); if (X?.C[b.i]) X.C[b.i] = [o.lat, o.lng]; }, end(tap) { if (!X) return; X.drag = false; if (tap) { X.C = was.C; X.sel = b.add || sel === b.i ? null : b.i; screen(); return kick(); } done(was); } };
+}
+const wide = by => { const F = flat(X.C[0]), C = inset(X.C.map(F.to), by / 2); if (!C || X.road + by < 0 || X.road + by > 40) return toast('It cannot go further.'); const was = copy(); X.C = C.map(F.from); X.road += by; done(was); };
+const less = () => { const was = copy(); X.C.splice(X.sel, 1); X.sel = null; done(was); };
+const undo = () => { Object.assign(X, X.was.pop(), { sel: null }); screen(); kick(); };
+const save = safe(async () => {
+  const F = flat(X.C[0]); if (tangled(X.C.map(F.to))) return toast('The lines cross each other. Move a corner first.'); if (X.busy) return; X.busy = true; screen(); const fresh = X.new;
+  try { await api(X.id ? 'PUT' : 'POST', X.id ? 'blocks/' + X.id : 'blocks', { corners: X.C, road: X.road, ...X.id ? {} : { track: X.T } }); } finally { if (X) { X.busy = false; screen(); } }
+  if (fresh) store.set(KEEP, ''); if (!X) return; home(); toast('Saved'); await reload();
+});
+const remove = safe(async () => { if (!await ask('Remove this block?', 'The map itself stays as it is.', 'Remove', 'Keep it', true)) return; await api('PUT', 'blocks/' + X.id, { remove: true }); if (!X) return; home(); toast('Removed'); await reload(); });
+const back = async () => { if (!await collectLeave() || !X) return; if (X.new) { X.step = 'pause'; X.C = null; X.new = false; X.was = []; screen(); kick(); } else home(); };
+const again = async () => { if (await ask('Drive this block again?', 'This drive is deleted.', 'Drive again', 'Go back', true) && X) { home(); start(); } };
+// A tap on a block that is there already opens it, which is easy with a mouse.
+export function collectTap([x, y]) { if (X?.step !== 'home') return; const on = b => { const Q = b.corners.map(scr); let r = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > y) !== (Q[j][1] > y) && x < (Q[j][0] - Q[i][0]) * (y - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) r = !r; return r; }, b = okPlace(P()) && L.findLast(on); if (b) open(b); }
+const sizes = b => { const F = flat(b.corners[0]), Q = b.corners.map(F.to); return `${b.corners.length} corners, ${num(Math.round(longOf([...Q, Q[0]])))} m around`; };
+const listPage = () => page('Drawn blocks', { sub: 'They are beside the map and change nothing on it' }, L.length ? card(L.map(b => item('way', `Block ${b.id}`, `${sizes(b)}. ${when(b.at)}${b.by ? `, ${b.by}` : ''}`, null, async () => { await closePage(true); if (X) open(b); }))) : h('p.none', {}, 'No blocks yet.'));
+
+/* ---------- what is drawn on the map ---------- */
+const line = (g, T, end) => { g.beginPath(); T.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...scr(p))); if (end) g.closePath(); };
+function under(g) {
+  if (!X || !okPlace(P())) return; g.save(); g.lineJoin = g.lineCap = 'round';
+  for (const b of L) if (b.id !== X.id) { line(g, b.corners, true); g.fillStyle = '#0b6fd61f'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#435d70'; g.stroke(); }
+  if (X.T.length > 1) { const D = X.step === 'edit'; line(g, X.T); if (!D) { g.lineWidth = Math.max(9, ROAD / (G.unit || 1) * view.k); g.strokeStyle = '#8b99a4'; g.lineWidth += 2; g.stroke(); g.lineWidth -= 2; g.strokeStyle = '#fff'; g.stroke(); } g.lineWidth = D ? 2 : 4; g.setLineDash(D ? [2, 7] : []); g.strokeStyle = '#0b6fd6'; g.stroke(); g.setLineDash([]); if (!D) dot(g, scr(X.T[0]), 9, '#435d70', 5); }
+  g.restore();
+}
+const dot = (g, [x, y], r, col, w = 4) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = w; g.strokeStyle = col; g.stroke(); };
+function over(g) {
+  if (X?.step !== 'edit' || !X.C) return; g.save(); g.lineJoin = 'round'; line(g, X.C, true); g.fillStyle = '#f4efe3b8'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#435d70'; g.stroke();
+  if (!X.drag) X.C.forEach((p, i) => { const a = scr(p), b = scr(X.C[(i + 1) % X.C.length]); if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 60) dot(g, scr(mid(i)), 4.5, '#8195a2', 2); }); X.C.forEach((p, i) => dot(g, scr(p), i === X.sel ? 13 : 10, i === X.sel ? '#b3261e' : '#435d70')); g.restore();
+}
+
+/* ---------- the words and the buttons ---------- */
+const HEAD = { home: ['Collect map data', 'Draw blocks while you drive'], drive: ['Driving', ''], pause: ['Paused', ''], edit: ['Is this block right?', 'Move a corner if it is not in its place'] };
+function screen() {
+  if (!X || !$('pbar')) return; const s = X.step, f = X.now, no = !okPlace(P()), way = s === 'drive' || s === 'pause', bar = $('pbar'), T = [...HEAD[s]]; if (way) T[1] = `${num(Math.round(X.m ?? gone(X.T)))} m until now`; if (s === 'edit' && !X.new) T[0] = `Block ${X.id}`;
+  const k1 = s + X.id + X.new; if (bar.dataset.k !== k1) { bar.dataset.k = k1; put(bar, h('div', {}, h('b', {}), h('small', {})), h('span.gp', { hidden: s === 'edit' }), h('button.rb.grey', { type: 'button', 'aria-label': s === 'edit' ? 'Back' : 'Leave Collect map data', onclick: () => s === 'edit' ? back() : G.app.mode('view') }, icon(s === 'edit' ? 'left' : 'x', 18))); }
+  bar.querySelector('b').textContent = T[0]; bar.querySelector('small').textContent = T[1]; const gp = bar.querySelector('.gp'); gp.className = 'gp ' + (f?.acc <= 15 ? 'ok' : 'wn'); put(gp, icon('target', 15), f ? `GPS ${num(Math.round(f.acc))} m` : 'GPS...'); gp.hidden = s === 'edit' || no || !able();
+  const say = (t, kind = 'good') => h('.sv.' + kind, {}, h('i', {}, icon(kind === 'good' ? 'way' : 'warn', 20)), h('span', {}, t)), lost = s === 'drive' && X.lost, k2 = JSON.stringify([k1, no, X.why, f?.acc > 25, X.back, X.old, L.length, X.sel, X.was.length > 0, X.road, X.busy, lost, X.T.length > 7]); const bot = $('pbot'); if (bot.dataset.k === k2) return; bot.dataset.k = k2;
+  const two = (...b) => h('.two', {}, b), weak = X.why ? say(X.why, 'warn') : f?.acc > 25 ? say('The GPS is weak here. Drive on, away from trees and walls.', 'warn') : null;
+  put(bot, no ? [say('The app has to know where this map lies first.', 'warn'), btn('Set map position', 'pin', () => G.app.mode('place'))]
+    : s === 'home' ? [able() ? weak ?? say('Drive once around one block, in the middle of the road. The app draws it.') : say('Driving works only on the https address. You can correct blocks here.', 'warn'), able() && btn('Start driving', 'way', start), L.length > 0 && btn(`Drawn blocks, ${L.length}`, 'list', listPage, '.soft')]
+    : s === 'drive' ? [h('', { id: 'ptool' }, lost && h('button.chip', { type: 'button', onclick: () => { along(); screen(); } }, icon('pin', 16), 'Follow me')), weak ?? say(X.back ? 'You are back at the start. Finish now.' : 'Go around the block and come back to the round mark. Leave this open.'), two(btn('Pause', 'clock', pause, '.soft'), btn('Finish', 'check', safe(finish)))]
+    : s === 'pause' ? [say(X.old ? 'This drive was not finished.' : 'Nothing is written down now.'), two(btn('Go on', 'way', on, '.soft'), btn('Finish', 'check', safe(finish))), btn('Delete this drive', 'trash', safe(drop), '.soft.redt')]
+    : [h('.sv.rdw', {}, h('span', {}, 'Road width'), h('button.rb.grey', { type: 'button', 'aria-label': 'Road smaller, block larger', onclick: () => wide(-1) }, icon('minus', 18)), h('b', {}, `${num(X.road)} m`), h('button.rb.grey', { type: 'button', 'aria-label': 'Road wider, block smaller', onclick: () => wide(1) }, icon('plus', 18))),
+      (X.was.length > 0 || X.sel !== null) && two(X.was.length > 0 && btn('Undo', 'undo', undo, '.soft'), X.sel !== null && X.C.length > 3 && btn('Remove corner', 'trash', less, '.soft.redt')), two(X.new ? btn('Drive again', 'way', safe(again), '.soft') : btn('Remove', 'trash', remove, '.soft.redt'), h('button.btn', { type: 'button', disabled: !!X.busy, onclick: save }, icon('check'), X.busy ? 'Saving' : 'Save'))]);
+  G.app.room(); kick();
+}
+// The map says when it no longer follows.
+export const collectTick = () => { if (X?.step === 'drive' && X.lost !== (!leading() && !!X.now && !!M.me)) { X.lost = !X.lost; screen(); } };
