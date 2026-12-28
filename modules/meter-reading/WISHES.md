@@ -87,3 +87,15 @@ His words: "create a meter list, and filters: not binded to house, binded to hou
 - When a meter moves: "Meter 2" gets the next number of the new house, the monthly fee stays one for each house, the link to a business ends, and it joins the reading list of its new house when it is on none this month.
 - The rights are `addmeters` (Add meters), `meter-reading.edit`, `meter-reading.move`, `meter-reading.delete`. The server checks them on the older addresses too. Removing a whole house from Houses now also needs Delete meters.
 - In the menu it is "All meters", because "Meters" is the mode on the map.
+
+## 9. The list of all meters as a PDF, and the Reading list name (28 December 2026): waits for "build"
+His words: "i have the pdf list of all the meters now, there is one difference in address in the meter list. so if a house name matches the meter list name that becomes the actual address, if not that address should be added as a note or Reading list name and bind to that block, do not show meter reading address in public view. it should only show in meter reading module".
+
+- The name matches a house: the meter goes to that house.
+- It does not match: the name becomes the "Reading list name" of the house. Someone chooses the block once, and the app remembers it.
+- The Reading list name shows only inside this module. The server never sends it to people who are not signed in.
+- The app takes photos and Excel today, not PDF. He sends the PDF in the chat first. Nothing from it goes into code, tests or notes.
+- No sample picture yet.
+
+## 10. Net meters (28 December 2026): waits for his photo
+His words: "there are net meters in included in the list", then "i will show you how to identify net meters later with a photo". Still to ask: one number or two (used, and sent back). Idea: a switch "Net meter" on the meter, a tag and a filter in All meters.
