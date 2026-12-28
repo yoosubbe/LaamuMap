@@ -114,11 +114,18 @@ async function guess(t, island, r) {
   return { a: k, b: 0, tx: cx - k * (x0 + x1) / 2, ty: cy - k * (y0 + y1) / 2 };
 }
 // The drawings of Gan come with the update, in a file that is not in the public repository. They are put on the map once.
-export async function seedGan({ q, tx, log }) {
-  const f = path.join(import.meta.dirname, 'gan.json'); if (!fs.existsSync(f) || (await q("SELECT 1 FROM settings WHERE key='gan'")).length || !okPlace(await placeNow(q))) return false;
+// 2.7.0 knows a better first place, from the open map of the roads. Only a drawing that still lies exactly where the app put it goes there: not one with points, and not one that was moved.
+const still = (a, b, w, h) => [[0, 0], [w, 0], [0, h]].every(([x, y]) => { const p = toWorld(a, x, y), q = toWorld(b, x, y); return Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-7; });
+async function betterGan(t, G, tell, log) {
+  let n = 0; for (const g of G) for (const d of g.was ? await t('SELECT * FROM drawings WHERE location_id=4 AND file_name=$1 AND NOT EXISTS(SELECT 1 FROM place_points p WHERE p.drawing_id=drawings.id) ORDER BY id FOR UPDATE', [g.file]) : []) {
+    if (!still(only(d.place), g.was, d.width, d.height)) continue; await moveDrawing(t, tell, d, only(g.place), null); await t('UPDATE drawings SET rough=$2,unsure=$3 WHERE id=$1', [d.id, json(only(g.place)), g.unsure === true]); await log(t, null, 'Drawing moved to a better first place', `Gan, ${d.name}`); n++;
+  } await t("UPDATE settings SET value='2' WHERE key='gan'"); return n > 0;
+}
+export async function seedGan({ q, tx, log, tell }) {
+  const f = path.join(import.meta.dirname, 'gan.json'); if (!fs.existsSync(f) || (await q("SELECT 1 FROM settings WHERE key='gan' AND value='2'")).length || !okPlace(await placeNow(q))) return false;
   const G = JSON.parse(fs.readFileSync(f, 'utf8'));
   return tx(async t => {
-    await t('SELECT pg_advisory_xact_lock(1902)'); if ((await t("SELECT 1 FROM settings WHERE key='gan'")).length) return false; await t("INSERT INTO settings VALUES('gan','true')"); if ((await t('SELECT 1 FROM drawings WHERE location_id=4')).length) return false;
+    await t('SELECT pg_advisory_xact_lock(1902)'); const [was] = await t("SELECT value FROM settings WHERE key='gan'"); if (was) return was.value !== 2 && betterGan(t, G, tell, log); await t("INSERT INTO settings VALUES('gan','2')"); if ((await t('SELECT 1 FROM drawings WHERE location_id=4')).length) return false;
     for (const d of G) { await addDrawing(t, { island: 4, name: d.name, file: d.file, r: d.r, rough: d.place, unsure: d.unsure === true }); await log(t, null, 'Drawing added', `Gan, ${d.name}`); } return true;
   });
 }

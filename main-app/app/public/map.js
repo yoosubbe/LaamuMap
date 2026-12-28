@@ -1,7 +1,7 @@
 // The map: the drawing's own lines, smooth movement, and finding what was tapped.
 import { $, drawing } from './ui.js';
 import { within, onEdge } from './cut.js';
-import { metresPerUnit } from './geo.js';
+import { metresPerUnit, fromLl } from './geo.js';
 export const M = { shapes: [], driven: [], words: [], byId: new Map(), places: new Map(), loose: new Map(), biz: new Map(), roads: [], units: [], cats: [], sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, guest: () => false, dots: false, preview: false, layer: 'my', place: null, islands: [], maxZoom: 20, nets: [], line: null, z: 1 };
 const cv = $('map'), g = cv.getContext('2d'), off = document.createElement('canvas'), o = off.getContext('2d');
 let W = 0, H = 0, D = 1, lines = [], texts = new Map(), loose = [], plain = false, lim = { x0: 0, x1: 1e4, y0: 0, y1: 9e3 };
@@ -44,12 +44,39 @@ export const LAND = {};
 // What a house can be marked as.
 export const MARK = { live: 'Lived in', build: 'Under construction', empty: 'Empty plot' };
 let coast = null, reef = null, grounds = [], own9 = null; const tinted = () => !!coast && !over(), isGreen = f => { const m = /^#(..)(..)(..)$/.exec(f ?? ''); if (!m) return false; const [r, g, b] = m.slice(1).map(x => parseInt(x, 16)); return g > r * 1.15 && g > b * 1.15; };
+// The open map of the four islands (openmap.js): beach, reef, trees, roads, houses and airport. It lies under the drawings, so a drawing always wins.
+// Where a drawing is, the roads and houses of the open map are covered: every plot has a white edge as wide as half a road.
+let OM = null, laidOM = null, others9 = null, halfRoad = 0, keyOM = '', lateOM = false;
+async function openMap() { if (lateOM) return; lateOM = true; try { OM = (await import('./openmap.js')).OPEN; layOpen(); redraw(); M.opened?.(); } catch { lateOM = false; } }
+function layOpen() {
+  if (!OM || !M.place) { laidOM = null; return; } own9 ??= document.createElement('canvas').getContext('2d'); others9 = new Path2D(); const P = M.shapes.filter(s => s.w); for (const s of P) others9.addPath(s.path); halfRoad = 9 / metresPerUnit(M.place);
+  const key = JSON.stringify(M.place); if (keyOM !== key || !laidOM) {
+    const [a0, b0] = OM.from, at = (u, v) => fromLl(M.place, a0 + v / 1e6, b0 + u / 1e6), u9 = metresPerUnit(M.place), turned = Math.atan2(M.place.b, M.place.a), o = {}; keyOM = key;
+    const ring = (q, s, end) => { let x = 0, y = 0; for (let i = 0; i < s.length; i += 2) { x += s[i]; y += s[i + 1]; const p = at(x, y); if (end) { if (p[0] < end.x0) end.x0 = p[0]; if (p[0] > end.x1) end.x1 = p[0]; if (p[1] < end.y0) end.y0 = p[1]; if (p[1] > end.y1) end.y1 = p[1]; } i ? q.lineTo(...p) : q.moveTo(...p); } if (end) q.closePath(); };
+    for (const k in OM.areas) { o[k] = new Path2D(); const L = o[k + 's'] = []; for (const p of OM.areas[k]) { const path = new Path2D(), b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }; for (const s of p) ring(path, s, b); o[k].addPath(path); L.push({ ...b, path }); } }
+    o.lines = OM.lines.map(l => { const path = new Path2D(); ring(path, l.p); return { path, w: l.w / u9 }; }); o.roads = OM.roads.map(([t, u, v, a]) => [t, ...at(u, v), a * Math.PI / 180 - turned]); o.spots = OM.spots.map(([t, u, v]) => [t, ...at(u, v)]); laidOM = o;
+  }
+  // A road name only where no drawing is: a drawing has its own names.
+  laidOM.names = laidOM.roads.filter(([, x, y]) => !(coast && own9.isPointInPath(coast, x, y, 'evenodd')) && !P.some(s => x > s.x0 - 40 && x < s.x1 + 40 && y > s.y0 - 40 && y < s.y1 + 40));
+}
+export const openShown = () => !!laidOM && tinted();
+// Close by, only the pieces on the screen are drawn. That is what keeps the map quick.
+function openLand(c, vis) {
+  const t = c.getTransform(), k = Math.hypot(t.a, t.b), O = laidOM, near9 = vis && k > .3, each = (q, f) => { if (near9) { for (const p of O[q + 's']) if (vis(p)) f(p.path); } else f(O[q]); }, f = (q, col) => { c.fillStyle = col; each(q, p => c.fill(p, 'evenodd')); }; c.lineJoin = 'round'; f('deep', LAND.deep); f('reef', LAND.reef); f('sand', LAND.sand); f('base', LAND.road); f('plot', LAND.plot); f('wild', LAND.wild); f('green', LAND.green); f('pitch', mix(LAND.green, LAND.plot, .6));
+  c.strokeStyle = LAND.line; c.lineWidth = .8 / k; if (k > .12) { c.globalAlpha = Math.min(.75, k * 1.6); each('plot', p => c.stroke(p)); c.globalAlpha = 1; } c.lineCap = 'butt'; for (const [col, by] of [[LAND.line, 1.6 / k], ['#e3e7ea', 0]]) { c.strokeStyle = col; for (const l of O.lines) { c.lineWidth = l.w + by; c.stroke(l.path); } }
+  f('pier', LAND.road); c.strokeStyle = LAND.line; c.lineWidth = .8 / k; c.stroke(O.pier); f('road', LAND.road); if (k > .09) { f('house', mix(LAND.line, LAND.plot, .15)); if (k > .5) { c.globalAlpha = .5; each('house', p => c.stroke(p)); c.globalAlpha = 1; } }
+}
+// Names of the open map: roads close by, harbours and the airport from farther away.
+function halo(c, d, t, X, Y, f, a = 0) { c.save(); c.setTransform(d, 0, 0, d, X * d, Y * d); if (a) { a += Math.atan2(S, C); if (Math.cos(a) < -.02) a += Math.PI; c.rotate(a); } c.font = `650 ${f * M.z}px Figtree,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = f * .28; c.strokeStyle = '#ffffffe0'; c.strokeText(t, 0, 0); c.fillStyle = '#33475a'; c.fillText(t, 0, 0); c.restore(); }
+function openNames(c, d, P, k, vis) {
+  const on = (x, y) => vis({ x0: x - 40, x1: x + 40, y0: y - 40, y1: y + 40 }); if (k > .45) for (const [t, x, y, a] of laidOM.names) if (on(x, y)) halo(c, d, t, ...P(x, y), Math.min(14, 8 + 4 * k), a); if (k > .1 && k < 1.4) for (const [t, x, y] of laidOM.spots) if (on(x, y)) halo(c, d, t, ...P(x, y), 13);
+}
 // Sea, sand, land and plots, under everything else. The canvas counts in the numbers of the drawing here.
 function shore(c, vis) {
-  c.lineJoin = 'round'; for (const [col, w] of [[LAND.deep, 520], [LAND.reef, 220]]) { c.strokeStyle = col; if (reef) { c.lineWidth = w === 520 ? 380 : 40; c.stroke(reef); if (w === 220) { c.fillStyle = col; c.fill(reef); } } c.lineWidth = w; c.stroke(coast); }
+  if (laidOM) openLand(c, vis); else { c.lineJoin = 'round'; for (const [col, w] of [[LAND.deep, 520], [LAND.reef, 220]]) { c.strokeStyle = col; if (reef) { c.lineWidth = w === 520 ? 380 : 40; c.stroke(reef); if (w === 220) { c.fillStyle = col; c.fill(reef); } } c.lineWidth = w; c.stroke(coast); } }
   // The real coast. The land outside a drawing is green, with sand along the water.
-  for (const i of M.islands) if (i.path) { c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(i.path); c.fillStyle = LAND.wild; c.fill(i.path); }
-  c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(coast); c.fillStyle = LAND.road; c.fill(coast, 'evenodd'); for (const p of grounds) c.fill(p, 'evenodd'); drivenRoads(c);
+  for (const i of M.islands) if (i.path && !(laidOM && i.id <= 4)) { c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(i.path); c.fillStyle = LAND.wild; c.fill(i.path); }
+  c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(coast); c.fillStyle = LAND.road; c.fill(coast, 'evenodd'); if (laidOM) { c.fillStyle = c.strokeStyle = LAND.road; c.lineWidth = halfRoad * 2; if (vis) { for (const s of M.shapes) if (s.w && vis(s)) c.stroke(s.path); } else c.stroke(others9); } else for (const p of grounds) c.fill(p, 'evenodd'); drivenRoads(c);
   c.fillStyle = LAND.plot; for (const s of M.shapes) if (!vis || vis(s)) c.fill(s.path);
 }
 // Roads drawn by driving. A road that a drawing shows already is not drawn a second time.
@@ -79,7 +106,7 @@ export function setMap(m, preview) {
   for (const l of lines) if (l.cut) { const [a, b, c, d] = l.d.match(/-?[\d.]+/g).map(Number); for (const s of M.shapes) if (onEdge(s.p, (a + c) / 2, (b + d) / 2).d < 1) s.cut = heart(s); }
   // How far every island reaches, and all of them together.
   const first = lim.first !== false, ends = L => L.flatMap(s => [[s.x0, s.y0], [s.x1, s.y1]]), own = edges(plain ? [] : b.lines); for (const i of M.islands) { const L = M.shapes.filter(s => s.i === i.id), P = [...ends(L), ...i.id === 1 ? own : [], ...i.c && !L.length ? i.c : []]; i.n = L.length; i.box = P.length ? box({}, P) : null; }
-  lim = { ...box({}, [...ends(M.shapes), ...own, ...M.islands.flatMap(i => i.c ?? []), ...(M.driven ?? []).flatMap(d => d.p)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) start(); if (!preview && 'place' in m) setLayer(M.layer, m.place); redraw();
+  lim = { ...box({}, [...ends(M.shapes), ...own, ...M.islands.flatMap(i => i.c ?? []), ...(M.driven ?? []).flatMap(d => d.p)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) start(); if (!preview && 'place' in m) setLayer(M.layer, m.place); if (!preview && M.place && coast) { layOpen(); openMap(); } redraw();
 }
 // Everything that is not a road, for finding the way.
 export const ground = c => { for (const l of lines) if (l.f && !/^#(f{3}|f{6})$/i.test(l.f)) c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); for (const s of M.shapes) c.fill(s.path); };
@@ -154,6 +181,7 @@ function render() {
   if (a > 0 && nm) { o.globalAlpha = a; names(o, d, P, k, V.filter(u => !u.place), '#231f20'); o.globalAlpha = 1; }
   if (k > .3 && nm) names(o, d, P, k, V.filter(u => u.place && placeSize(u) * k > 8.5), '#231f20', true);
   if (k > .62 && nm) { o.globalAlpha = Math.min(1, (k - .62) / .25); roadNames(o, d, P, k, vis); o.globalAlpha = 1; }
+  if (laidOM && tinted()) openNames(o, d, P, k, vis);
   if (M.fade && !on) { world(o, d, w, h, view.x, view.y, k); o.fillStyle = '#ffffff9c'; for (const s of M.shapes) if (vis(s) && M.fade(s, unitOf(s))) o.fill(s.path); }
   if (M.nets.length) { world(o, d, w, h, view.x, view.y, k); net(o, k, M.nets); if (k > .45) sampleMarks(o, d, P, k, M.nets); }
   if (M.dots && k > .5) { o.setTransform(d, 0, 0, d, 0, 0); o.fillStyle = '#d98a00'; for (const u of V) if (u.h && !u.en && !u.dv && !u.as) { o.beginPath(); o.arc(...P(u.cx, u.cy), Math.min(3.2, 1.5 * k + 1), 0, 7); o.fill(); } }

@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 28 December 2026. Newest version: **2.6.0**, with Meter reading 1.8.1 and Cables 1.2.2 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 28 December 2026. Newest version: **2.7.0**, with Meter reading 1.8.1 and Cables 1.2.2 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -448,7 +448,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.6.0 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.7.0 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
 - The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
@@ -479,6 +479,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.4.0 | First test: Collect map data. Drive around a block and the app draws it, beside the map |
 | 2.5.0 | Several islands on one map: Fonadhoo, Kahdhoo, Maandhoo, Gan. Add an island, upload its drawings, set points by phone or by typing. Real beach and reef. Module kit 1.4.0. Meter reading 1.8.1 inside |
 | 2.6.0 | Drive to draw the road between the islands, directions over it, checks where a map is, and drives that correct the map in small steps. Module kit 1.4.1 (text only). Cables 1.2.2 inside |
+| 2.7.0 | Beaches, reef, trees, roads, houses, harbours and the airport of all four islands, from open maps. Better first places for the wards of Gan |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -506,6 +507,15 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
 
+## Built in 2.7.0: the four islands look like Fonadhoo
+He tapped "Build" on "Build the four islands to look like this sample?" (28 December 2026, sample `gan-map/7 Four islands in Fonadhoo style.jpg`).
+- **The open map** is `main-app/app/public/openmap.js`: beach, two kinds of shallow water, trees, roads with names, houses, piers, harbours and the airport of all four islands, in latitude and longitude. `tools/openmap.py <project files>/gan-map` makes it (needs shapely). It may be in this public repository: it is open data (ODbL), and it stays apart from his houses and drives. Names of buildings are not in it, and words that nobody may see without signing in are left out. Kahdhoo is written his way.
+- **Drawn** by `openLand` in `map.js`, under the drawings, in the colours of Settings, Map colours. Where a drawing is, it wins: Fonadhoo covers it with its own land, and every plot of another drawing has a white edge of 9 m. No open road names inside a drawing. Only when Fonadhoo has its place; otherwise the map looks as before.
+- The open roads are **only a picture**. Directions do not use them, and "Collect map data" does not count them as drawn: a drive there still makes a new road.
+- **Credit**: "© OpenStreetMap" stands on the map, bottom left, and leads to the licence. "and others" beside it opens the whole list, also for people without an account. Also in Settings, Islands, and small on the pictures of shared links. Never take it away.
+- **Better first places for Gan** (`betterGan` in `islands.js`, setting `gan` = 2): the wards are placed by the open roads. An update moves a ward only when it has no points and still lies exactly where the app put it. Thundi about 5 m, Mukurimagu 7 to 25 m off (was about 100), Mathimaradhoo 30 to 60 m off in parts.
+- Test: `tests/openmap.py`.
+
 ## Built in 2.6.0: driving draws and corrects the map
 "yes. build" (28 December 2026, in the Gan chat) and "Build" on the card for "drives that correct the map". What he asked for:
 - **Driving the roads through the islands**, second half of "yes. build" (28 December 2026, in the Gan chat). One drive draws the road over the causeways, its ends join the nearest road of each island, directions go across. No trees or roads of the empty areas. The six words that may be names of people stay off the map until he says yes. Everything about the drawings: `design/notes/gan-map.md` on `claude/project-thread-gt4itl`.
@@ -529,9 +539,9 @@ How it works:
 "yes. build" (28 December 2026, in the Gan chat).
 - **One world.** The numbers of Fonadhoo's drawing are the numbers of the whole map. Every other drawing (table `drawings`, `013.sql`) has `place` (its sheet on the world) and `q` (its sheet on the map). Its plots are kept in `plot_shapes` in map numbers. When a point is added or removed, or Fonadhoo gets another place, `moveDrawing` in `islands.js` moves everything on it: plots, doors, businesses, corrections, splits, road names, closed roads. Modules hear `map.moved`.
 - **Points** (`place_points.drawing_id`, null for Fonadhoo): the drawing under the pin gets the point. One moves, two that are more than 60 m apart also turn and resize, with four a wrong one is found and not used. Typed coordinates must be near the island.
-- **Gan** comes in with the update from `gan.json`, once, when Fonadhoo has a place (`seedGan`). That file is not in this repository. Placed roughly from the satellite picture; Mukurimagu may be 100 m off or more. The app says so.
+- **Gan** comes in with the update from `gan.json`, once, when Fonadhoo has a place (`seedGan`). That file is not in this repository. Since 2.7.0 it is placed by the open roads, see there.
 - **The public** gets nothing of an island until "Show to everyone" is on (Settings, Islands). `SHOWN` in `islands.js` is the condition. Gan starts hidden.
-- Coast and reef: `islands.json`, from Sentinel-2. The credit stands under Settings, Islands.
+- Coast and reef: `islands.json`, from Sentinel-2. Used for names, the menu and maps where the open map is not shown.
 - Each island rests at its own angle, so that it looks straight on the screen (`rest` in `map.js`).
 - Not in it: PDF drawings (only SVG), lists of meters for Gan (Meter reading does not ask for the island yet), the map file as SVG for other islands than Fonadhoo.
 - Test: `tests/islands.py`, 99 checks with an invented island.

@@ -4,15 +4,16 @@ import { G } from './layers.js';
 import { pointsPage, toDrawing } from './place.js';
 import { mapPage } from './mapfile.js';
 import { app } from './mods.js';
+import { creditsPage } from './layers.js';
 let back = null; const next = () => icon('next', 17), can = r => app.can(r), many = (n, a, b) => `${num(n)} ${n === 1 ? a : b}`;
 // In few words how well a drawing lies on the map.
-const lies = d => d.points > 2 ? d.good ? ['Exact', 'ok', `${d.points} points, they agree within ${Math.max(1, d.off)} m`] : ['Check', 'wn', d.bad !== null ? `Point ${d.bad + 1} does not fit the others` : `${d.points} points, up to ${d.off} m off`] : d.points ? ['Rough', 'wn', `${many(d.points, 'point', 'points')}. ${3 - d.points} more ${d.points === 2 ? 'shows' : 'show'} a mistake.`] : ['Rough', 'wn', d.unsure ? 'Placed roughly, 100 m off or more. Set its points.' : 'Placed roughly. Set its points.'];
+const lies = d => d.points > 2 ? d.good ? ['Exact', 'ok', `${d.points} points, they agree within ${Math.max(1, d.off)} m`] : ['Check', 'wn', d.bad !== null ? `Point ${d.bad + 1} does not fit the others` : `${d.points} points, up to ${d.off} m off`] : d.points ? ['Rough', 'wn', `${many(d.points, 'point', 'points')}. ${3 - d.points} more ${d.points === 2 ? 'shows' : 'show'} a mistake.`] : ['Rough', 'wn', d.unsure ? 'Placed roughly, up to 60 m off or more. Set its points.' : 'Placed roughly. Set its points.'];
 
 export const islandsPage = safe(async from => {
   if (typeof from === 'function') back = from; const s = await api('GET', 'islands');
   page('Islands', { back, sub: 'All islands lie on one map' }, card(s.islands.map(i => item(i.houses ? 'map' : 'leaf', i.name, [i.houses ? many(i.houses, 'plot', 'plots') : 'No drawing yet', i.drawings.length > 1 && `${i.drawings.length} drawings`, i.houses > 0 && !i.shown && 'only after sign-in'].filter(Boolean).join(', '), i.drawings.some(d => lies(d)[1] === 'wn') ? tag('Set points', 'wn') : next(), () => islandPage(i.id)))),
     can('map') && btn('Add an island', 'plus', () => page('Add an island', { back: () => islandsPage() }, form('Add', async f => { const r = await api('POST', 'islands', { en: f.get('en'), dv: f.get('dv') }); clean(); await app.reload(); await islandPage(r.id); }, input('English name', 'en', '', { required: true, maxLength: 60 }), input('Dhivehi name', 'dv', '', { dir: 'rtl', lang: 'dv', maxLength: 60 }))), '.soft'),
-    h('.note', {}, h('span', {}, 'The coast and the reef are from satellite pictures and are rough. Contains modified Copernicus Sentinel data 2025-2026.')));
+    btn('Who made this map', 'info', () => creditsPage(() => islandsPage()), '.soft'));
 });
 const islandPage = safe(async id => {
   const s = await api('GET', 'islands'), i = s.islands.find(x => x.id === id), again = () => islandPage(id); if (!i) return islandsPage(); const set = can('settings'), map = can('map');
