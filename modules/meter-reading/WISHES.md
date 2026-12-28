@@ -53,3 +53,7 @@ His words: "why no photo upload? i think we have build it right?" and "its the n
 - "it can use a pre taken photo too, so the 3 option looks good". Decided: three buttons on the card, "Open the camera", "Photos" and "Excel", as in samples 2 and 3. The Excel button takes every kind of Excel, so the tile "House names in Excel" stays gone.
 - Built so: `public/scan.js` has the camera card, the pages and "Who reads this list?", `public/walk.js` the panel and the cards of Read. On a computer with a mouse the card has "Choose photos" and "Excel", because a computer has no camera for paper. The Excel with the columns House and Reader, or only house names, replaces the list of that month as before. The printed list is added to it.
 - In Meters the list goes by house, with the nearest first on a phone and by name on a computer. A search also finds the meter number and the Sub.
+
+## 6. From the main app chat (28 December 2026): built in 1.4.0, together with LaamuMaps 2.2.0
+- **Download the map as an SVG with layers:** this module gives the layer Meters, with the kind and the number of every meter in use. No names, contact numbers or readings, and only with the right `meters`.
+- **View is the same for everyone:** the meters of a house show in Names, "All about this house", and in the modes of this module. The main app does this.
