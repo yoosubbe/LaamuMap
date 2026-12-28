@@ -33,3 +33,14 @@ In the project files, `gan-map/` (not here, this repository is public):
 - `PRIVATE Gan names.xlsx`: the list for him to check. 180 pieces were read by eye. Six may be names of people and wait for his yes.
 - `source/names.py` makes both, after `clean.py` and one run of `mapscan.js`.
 - Sample of the islands screens, by the main app chat: `islands/islands-sample.png`. That chat builds when he writes "build Gan".
+
+## His answer to the islands sample (28 December 2026)
+"yes i like it, i can select a point in the map and give you the coordinates for that location from google map, an when i use the mapping point like i used in fonadhoo. gan map needs to update them accordingly. even when i upload a new island it should do that instead of asking here in chat"
+
+So, for every island and every drawing, all inside the app and without a chat:
+- He taps a spot on the drawing and sets it in one of two ways: measure it with the phone while standing there, or type the coordinates ("latitude, longitude" pasted in one field). Both kinds can be mixed.
+- One point only moves the drawing, two also turn and resize it, a third shows a mistake. Adding, changing or removing a point moves the map again.
+- A new island: add it, upload one or more drawings, set the points, use the map.
+- Told him that points from Google Maps may not be allowed. The field takes coordinates from any source.
+- Sample: project files, `gan-map/4 Set the points in the app.jpg`. He has not written "build" yet.
+- Open: his Gan files were PDFs from CorelDRAW. The app reads only SVG. A PDF needs the work of `source/clean.py` and `names.py`.
