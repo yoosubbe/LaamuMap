@@ -1,4 +1,4 @@
-# A long drive in "Collect map data" (2.8.1): the buttons stay the same ones, a slow tap works, a long drive draws no more than a short one, and every place is kept when the app stops. On any map with a place. Nothing is saved on the server.
+# A long drive in "Collect map data" (2.8.1): the buttons stay the same ones, a slow tap works, a long drive draws no more than a short one, and every place is kept when the app stops. On any map with a real place, such as after islands.py (t18.py sets one at the South Pole). Nothing is saved on the server.
 import os,math,json
 from playwright.sync_api import sync_playwright
 H=os.environ.get('FM_URL','http://localhost:8080');bad=[];n=0

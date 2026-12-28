@@ -1,4 +1,4 @@
-# Fingers that an iPhone takes away without telling the page (2.8.1): the next tap must work. On any map, no sign-in needed.
+# Fingers that an iPhone takes away without telling the page (2.8.1): the next tap must work. On a map with names that everyone sees, such as after setup_fresh.py. No sign-in needed.
 import os
 from playwright.sync_api import sync_playwright
 H=os.environ.get('FM_URL','http://localhost:8080');bad=[];n=0
@@ -7,7 +7,7 @@ def ok(t,c,x=''):
   if not c:bad.append(t);print('WRONG',t,x)
 LIB="""const B=/\\/v\\/(\\w+)\\//.exec([...document.querySelectorAll('script[src]')].map(s=>s.src).join())[1];const map=await import(`/v/${B}/map.js`),M=map.M,cv=document.getElementById('map'),wait=n=>new Promise(r=>setTimeout(r,n));
 const ev=(t,id,x,y,pr=true,on=cv)=>on.dispatchEvent(new PointerEvent(t,{pointerId:id,isPrimary:pr,pointerType:'touch',clientX:x,clientY:y,button:t==='pointermove'?-1:0,bubbles:true}));
-const u=M.units.find(u=>u.h&&u.en&&!u.b&&!u.place&&u.x1-u.x0>30&&(u.i??1)===1),go=async()=>{map.stop();Object.assign(map.view,{x:u.cx,y:u.cy,k:3});map.kick();await wait(300)},open=()=>!!document.querySelector('#pop,#sheet>*');
+const u=M.units.find(u=>u.h&&u.en&&!u.b&&!u.place&&u.x1-u.x0>30&&(u.i??1)===1)??M.units.find(u=>u.h&&u.en),go=async()=>{map.stop();Object.assign(map.view,{x:u.cx,y:u.cy,k:3});map.kick();await wait(300)},open=()=>!!document.querySelector('#pop,#sheet>*');
 const tap=async id=>{const c=map.toScreen(u.cx,u.cy);ev('pointerdown',id,...c);await wait(40);ev('pointerup',id,...c);await wait(500);const o=open();if(o){const e=document.querySelector('#pop');e?.remove();document.querySelector('#sheet').replaceChildren();document.body.classList.remove('open')}return o};
 const drag=async id=>{const k=map.view.k,x=map.view.x;ev('pointerdown',id,200,400);for(let i=1;i<6;i++){ev('pointermove',id,200+i*12,400);await wait(16)}const r=[Math.abs(map.view.k-k)<1e-9,map.view.x!==x];ev('pointerup',id,260,400);return r};await go();"""
 with sync_playwright() as p:
