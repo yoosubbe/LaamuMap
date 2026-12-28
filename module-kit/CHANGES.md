@@ -13,6 +13,7 @@ Made together with LaamuMaps 2.8.0: the map file of one island, or of all. A mod
 - `marks` need no change. They follow their house.
 - An island can be changed with a file (`drawings/add`). Houses keep their ids. Nothing to do for a module.
 
+Idea for the next version, from Meter reading: `lifted(f)` of `ui.js` in the kit. It runs when no finger is left, also when an iPhone took it away without `pointerup`.
 Idea for the next version, asked by Cables: `block: true` in `map.moved` when only one block moved.
 
 ## 1.4.1
