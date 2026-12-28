@@ -39,10 +39,10 @@ export async function others(q, all) {
   for (const s of await q('SELECT s.id,s.lines FROM block_splits s JOIN addresses a ON a.id=s.address_id WHERE s.joined_at IS NULL AND a.drawing_id=ANY($1)', [D.map(d => d.id)])) for (const [a, b, c, d] of s.lines) o.lines.push({ d: `M ${a} ${b} L ${c} ${d}`, ...INK, cut: s.id });
   return o;
 }
-// Every island with its coast in the numbers of the map, and the reef around them. Without a place for Fonadhoo only the names.
-export async function islandsOf(q) {
+// Every island with its coast in the numbers of the map, and the reef around them. Without a place for Fonadhoo only the names. all: also an island that is not public and that nobody can see on a map.
+export async function islandsOf(q, all) {
   const P = await placeNow(q), put = L => okPlace(P) && L ? L.map(([lat, lng]) => fromLl(P, lat, lng).map(v => Math.round(v * 10) / 10)) : undefined;
-  return { islands: (await q('SELECT id,name,name_dv dv,shown,coast FROM locations ORDER BY position,id')).map(i => ({ id: i.id, name: i.name, dv: i.dv ?? undefined, hid: i.shown ? undefined : true, c: put(i.coast) })), reef: put((await q("SELECT value FROM settings WHERE key='reef'"))[0]?.value) };
+  return { islands: (await q('SELECT id,name,name_dv dv,shown,coast FROM locations' + (all ? '' : ' WHERE shown OR coast IS NOT NULL') + ' ORDER BY position,id')).map(i => ({ id: i.id, name: i.name, dv: i.dv ?? undefined, hid: i.shown ? undefined : true, c: put(i.coast) })), reef: put((await q("SELECT value FROM settings WHERE key='reef'"))[0]?.value) };
 }
 
 /* ---------- moving a drawing ---------- */

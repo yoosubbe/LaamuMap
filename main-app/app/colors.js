@@ -4,6 +4,9 @@ export const MARKS = { live: 'Lived in', build: 'Under construction', empty: 'Em
 const ok = v => typeof v === 'string' && /^#[\da-f]{6}$/i.test(v);
 export const colorsOf = v => Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, ok(v?.[k]) ? v[k].toLowerCase() : c]));
 
+// Land outside a drawing: the green, mixed with the sand of the plots. The browser does the same, see LAND.wild in map.js.
+export const wildOf = K => '#' + [1, 3, 5].map(i => Math.round(parseInt(K.green.slice(i, i + 2), 16) * .38 + parseInt(K.plot.slice(i, i + 2), 16) * .62).toString(16).padStart(2, '0')).join('');
+
 export function colorRoutes({ on, need, tx, log, save, setting, changed }) {
   const done = p => p.then(r => { changed(); return r; });
   on('PUT', 'mapcolors', 'settings', ({ user, body }) => done(tx(async t => {
