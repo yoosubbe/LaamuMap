@@ -496,7 +496,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 5. Real underground lines, as SVG layers.
 
 ## Left to do, after he writes "build"
-1. More locations, such as Gan. The database has a table `locations` with Fonadhoo in it; adding one is not built yet.
+1. More locations, such as Gan. The database has a table `locations` with Fonadhoo in it; adding one is not built yet. Sample: `design/samples/islands.jpg`. Agreed on 28 December 2026: the main app chat builds it, the Gan chat prepares the three drawings (its notes: `design/notes/gan-map.md` on its branch). Needed: maps, houses, points, roads and lines know their island, drawings may have any size, three points for each ward drawing with `fit()`, then one drawing; a whole Gan file later keeps names and meters. An island is hidden from the public until its switch is on. Starts when he writes "build Gan". Collecting map data by driving on a new island needs this first.
 2. **Read the number from the meter photo.** The person always confirms or edits. An unsure number leaves the box empty. Sample: `design/approved-samples/photo-reading-sample.jpg`. Plan in the notes, item 11 after 1.7.1.
 3. The monthly fee for each Sub, if he says yes.
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
