@@ -5,6 +5,7 @@ import { between } from './public/bill.js';
 import { readPhotoFile } from './prelist.js';
 import { CODE, CODE_COLS } from './codes.js';
 import { numberOf, serialOf } from './dial.js';
+import { trialRoutes } from './trial.js';
 import { can, workbook, bareJpeg, okPlace, toLl, distance, location, businesses } from './kit.js';
 const ZONE = 5 * 3600e3; // Maldives time
 export const monthOf = (d = new Date()) => new Date(d.getTime() + ZONE).toISOString().slice(0, 7);
@@ -24,7 +25,10 @@ export const historySql = (lim, user) => `SELECT coalesce(json_agg(json_build_ob
   FROM (SELECT r.*,u.username by,c.username cb FROM readings r JOIN users u ON u.id=r.read_by LEFT JOIN users c ON c.id=r.checked_by WHERE r.meter_id=m.id AND r.status<>'replaced'${seesAll(user) ? '' : ` AND (r.read_by=${Number(user.id)} OR ${onList(user, 'm.id')})`} ORDER BY r.month DESC,r.taken_at DESC LIMIT ${lim}) x`;
 
 export const REASONS = { locked: 'Door locked', nobody: 'Nobody home', blocked: 'Meter blocked', other: 'Other' };
-export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
+// The phone writes this in place of a location, when the photo was chosen from the gallery. Someone looks at such a reading.
+export const GALLERY = 'From gallery', noPlace = why => why === GALLERY ? 'gallery' : 'nolocation';
+export function readingRoutes(app) {
+  const { on, need, str, q, tx, log, dataDir, setting } = app;
   const dir = path.join(dataDir, 'photos'); fs.mkdirSync(dir, { recursive: true });
   const okTime = at => at.getTime() < Date.now() + 9e5 && at.getTime() > Date.now() - 62 * 864e5;
   // A photo is a help, not a must. When there is one, it has to be a real one.
@@ -35,6 +39,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
   const maySee = async (user, by, meter) => seesAll(user) || String(by) === String(user.id) || (await q(`SELECT ${onList(user, Number(meter))} ok`))[0].ok;
   const give = (res, file) => { const f = file && path.join(dir, file); need(f && fs.existsSync(f), 'The photo was not found.', 404); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' }); fs.createReadStream(f).pipe(res); return res; };
   const month = v => { v = v || monthOf(); need(/^20\d\d-(0[1-9]|1[0-2])$/.test(v), 'Choose a month.'); return v + '-01'; };
+  const T = trialRoutes(app, { UUID, okTime, parse, second, place9, picture, monthOf, REASONS });
   // Everything a reader needs for the month, also kept on the phone for work without internet.
   on('GET', 'month', ['read', 'check', 'assign', 'meter-reading.all'], async ({ user, url }) => {
     const M = month(url.searchParams.get('m')), all = await q('SELECT l.meter_id::int id,u.username by,l.own,l.name,l.taken_from f FROM reading_lists l LEFT JOIN users u ON u.id=l.given_by WHERE l.user_id=$1 AND l.month=$2', [user.id, M]), given = all.filter(x => !x.own), own = all.filter(x => x.own), every = seesAll(user), now = M === monthOf() + '-01';
@@ -50,9 +55,12 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
     const left = now ? await q(`SELECT v.id,v.meter_id::int meter,to_char(v.month,'YYYY-MM') AS month,v.taken_at at,v.photo_file IS NOT NULL photo,v.value::float AS value,v.back::float AS back,u.username by,(v.added_by=$2) me,p.value::float lv,p.back::float lb,m.net,m.list_name ln,to_char(p.month,'YYYY-MM') lm,p.taken_at la,m.address_id a,m.kind k,m.label l,m.meter_number no,m.fee,m.business::int FROM meter_reading_visits v JOIN meters m ON m.id=v.meter_id AND m.active AND m.address_id IS NOT NULL JOIN users u ON u.id=v.added_by
       LEFT JOIN LATERAL (SELECT value,back,month,taken_at FROM counted WHERE meter_id=m.id AND month<v.month ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true WHERE v.kind='photo' AND v.done_at IS NULL AND v.month<$1 AND ($3 OR v.added_by=$2) ORDER BY v.taken_at LIMIT 500`, [M, user.id, every]) : [];
     const people = every ? await q(`SELECT u.id::int,u.username name,array_agg(DISTINCT l.meter_id::int) ids FROM reading_lists l JOIN users u ON u.id=l.user_id JOIN meters m ON m.id=l.meter_id AND m.active AND m.address_id IS NOT NULL WHERE l.month=$1 GROUP BY 1,2 ORDER BY lower(u.username)`, [M]) : undefined;
-    return { month: M.slice(0, 7), all: every, meters, left, people, given: given.length ? { by: given[0].by, ids: given.map(x => x.id) } : null, own: own.map(x => x.id), lists: Object.values(all.filter(x => x.name).reduce((o, x) => { (o[`${x.own}|${x.name}`] ??= { own: x.own, name: x.name, from: x.f, by: x.by, ids: [] }).ids.push(x.id); return o; }, {})) };
+    const out = { month: M.slice(0, 7), all: every, meters, left, people, given: given.length ? { by: given[0].by, ids: given.map(x => x.id) } : null, own: own.map(x => x.id), lists: Object.values(all.filter(x => x.name).reduce((o, x) => { (o[`${x.own}|${x.name}`] ??= { own: x.own, name: x.name, from: x.f, by: x.by, ids: [] }).ids.push(x.id); return o; }, {})) };
+    // Only a phone that knows test mode asks for it. An older one goes on with the real readings.
+    const test = now && url.searchParams.get('t') === '1' ? await T.state() : null; return test ? { ...await T.month(out, user, M), test } : out;
   });
   on('POST', 'readings', 'read', async ({ user, body }) => {
+    if (body.test || body.visit && await T.get(String(body.visit))) return T.save(user, body, 'read');
     const id = str(body.id, 40); need(UUID.test(id), 'Bad request.');
     const value = parse(body.value); need(value !== null, 'Write the number on the meter, such as 4512.7.'); const sent = second(need, body.back);
     // With a visit the photo, the time and the place were saved before. Only its number is new.
@@ -71,7 +79,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
         const [m] = await t('SELECT m.*,a.name_en,a.name_dv FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [meter]); need(m, 'This meter is no longer in the list.', 404);
         const [p] = await t("SELECT value::float v,back::float b FROM counted WHERE meter_id=$1 AND month<$2 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1", [m.id, M]), back = m.net ? sent : null;
         const [u] = await t("SELECT avg(d)::float a FROM (SELECT value-lag(value) OVER (ORDER BY month) d,month FROM readings WHERE meter_id=$1 AND month<$2 AND status='accepted' ORDER BY month DESC LIMIT 6) x WHERE d>=0", [m.id, M]);
-        const flags = []; if (p && +value < p.v) flags.push('lower'); if (p && u.a > 0 && value - p.v > u.a * 3) flags.push('high'); if (m.net) flags.push(...backFlags(back, p?.b)); if (!L) flags.push('nolocation');
+        const flags = []; if (p && +value < p.v) flags.push('lower'); if (p && u.a > 0 && value - p.v > u.a * 3) flags.push('high'); if (m.net) flags.push(...backFlags(back, p?.b)); if (!L) flags.push(noPlace(why));
         // With the map matched to the world, a reading taken far from the house is noticed.
         if (L) { const place = await setting('place'); if (okPlace(place)) { const [s] = await t("SELECT points FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=(SELECT id FROM map_versions WHERE is_current) AND (a.id=$1 OR a.place_id=$1) LIMIT 1", [m.address_id]); if (s) { const X = s.points.map(p => p[0]), Y = s.points.map(p => p[1]), c = toLl(place, (Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Y) + Math.max(...Y)) / 2); if (distance(c.lat, c.lng, lat, lng) > 90 + 2 * Math.min(acc, 100)) flags.push('far'); } } }
         if ((await t("SELECT 1 FROM counted WHERE meter_id=$1 AND month=$2 LIMIT 1", [m.id, M])).length) flags.push('second');
@@ -87,6 +95,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
   });
   // A photo to confirm later, or a meter nobody could get to. The meter is not read yet.
   on('POST', 'readings/visits', 'read', async ({ user, body }) => {
+    if (body.test) return T.save(user, body, body.kind === 'access' ? 'access' : 'photo');
     const id = str(body.id, 40), kind = body.kind === 'access' ? 'access' : 'photo'; need(UUID.test(id), 'Bad request.'); const at = new Date(body.at); need(okTime(at), 'The date on this phone is not right. Correct it and try again.');
     const photo = picture(body.photo), typed = String(body.value ?? '').trim(), value = kind === 'photo' && typed ? parse(typed) : null; need(!typed || kind === 'access' || value !== null, 'Write the number on the meter, such as 4512.7.'); need(kind === 'access' || photo || value !== null, 'Take a photo of the meter, or write its number.');
     const back = kind === 'photo' ? second(need, body.back) : null; const reason = kind === 'access' ? str(body.reason, 20) : null, note = kind === 'access' ? str(body.note, 200) || null : null; need(kind === 'photo' || REASONS[reason], 'Choose why you could not get to the meter.'); need(reason !== 'other' || note, 'Write a few words about why.');
@@ -104,31 +113,32 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
       });
     } catch (e) { if (made) fs.rmSync(path.join(dir, file), { force: true }); throw e; }
   });
-  on('PUT', 'readings/visits/([0-9a-f-]{36})', ['read', 'check'], async ({ user, m, body }) => { need(body.remove, 'Bad request.'); const V = await visit(m[1]); mine(user, V); return tx(async t => { const r = await t('UPDATE meter_reading_visits SET done_at=now(),done_by=$2 WHERE id=$1 AND done_at IS NULL RETURNING 1', [V.id, user.id]); need(r.length, 'This was already done.', 409); const [x] = await t('SELECT a.name_en en,a.name_dv dv,m.meter_number no FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [V.meter_id]); await log(t, user, V.kind === 'access' ? 'No access removed' : 'Photo to confirm removed', `${x.en || x.dv || 'Plot'}, ${x.no}`); return {}; }); });
-  on('GET', 'readings/visits/([0-9a-f-]{36})/photo', 'meters', async ({ user, m, res }) => { const V = await visit(m[1]); need(await maySee(user, V.added_by, V.meter_id), 'The photo was not found.', 404); return give(res, V.photo_file); });
+  on('PUT', 'readings/visits/([0-9a-f-]{36})', ['read', 'check'], async ({ user, m, body }) => { need(body.remove, 'Bad request.'); const X = await T.get(m[1]); if (X) return T.remove(user, X); const V = await visit(m[1]); mine(user, V); return tx(async t => { const r = await t('UPDATE meter_reading_visits SET done_at=now(),done_by=$2 WHERE id=$1 AND done_at IS NULL RETURNING 1', [V.id, user.id]); need(r.length, 'This was already done.', 409); const [x] = await t('SELECT a.name_en en,a.name_dv dv,m.meter_number no FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [V.meter_id]); await log(t, user, V.kind === 'access' ? 'No access removed' : 'Photo to confirm removed', `${x.en || x.dv || 'Plot'}, ${x.no}`); return {}; }); });
+  on('GET', 'readings/visits/([0-9a-f-]{36})/photo', 'meters', async ({ user, m, res }) => { const V = await T.get(m[1]) ?? await visit(m[1]); need(await maySee(user, V.added_by, V.meter_id), 'The photo was not found.', 404); return give(res, V.photo_file); });
   // The number on a photo, read on this server. It is only a help: a person always looks at it. null: it could not be read.
-  const dial = async (jpg, meter, before) => {
+  const dial = async (jpg, meter, before, test) => {
     const [x] = await q("SELECT m.kind,m.meter_number no,(SELECT value::float FROM counted WHERE meter_id=m.id AND month<$2 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) AS last,(SELECT avg(d)::float FROM (SELECT value-lag(value) OVER (ORDER BY month) d,month FROM readings WHERE meter_id=m.id AND month<$2 AND status='accepted' ORDER BY month DESC LIMIT 6) y WHERE d>=0) AS avg FROM meters m WHERE m.id=$1", [meter, before]); need(x, 'This meter is no longer in the list.', 404);
-    try { return numberOf(await readPhotoFile(jpg, path.join(dataDir, 'tmp')), { last: x.last, avg: x.avg, no: x.no, water: x.kind === 'water' }); } catch (e) { console.error('Photo of a meter:', e.message); return null; }
+    try { return numberOf(await readPhotoFile(jpg, path.join(dataDir, 'tmp')), { last: test ? null : x.last, avg: test ? null : x.avg, no: x.no, water: x.kind === 'water' }); } catch (e) { console.error('Photo of a meter:', e.message); return null; }
   };
-  on('POST', 'readings/look', 'read', async ({ url, body }) => { const jpg = bareJpeg(body); need(jpg, 'This photo could not be read. Take it again.'); return { value: await dial(jpg, Number(url.searchParams.get('meter')) || 0, monthOf() + '-01') }; }, 8e6);
+  on('POST', 'readings/look', 'read', async ({ url, body }) => { const jpg = bareJpeg(body); need(jpg, 'This photo could not be read. Take it again.'); return { value: await dial(jpg, Number(url.searchParams.get('meter')) || 0, monthOf() + '-01', url.searchParams.get('t') === '1') }; }, 8e6);
   // For a new meter: its own number, from a photo that is not kept.
   on('POST', 'meters/look', 'addmeters', async ({ body }) => {
     const jpg = bareJpeg(body); need(jpg, 'This photo could not be read. Take it again.'); const usual = (await q('SELECT length(meter_number)::int n FROM meters WHERE active GROUP BY 1 ORDER BY count(*) DESC LIMIT 3')).map(x => x.n);
     try { return { value: serialOf(await readPhotoFile(jpg, path.join(dataDir, 'tmp')), usual) }; } catch (e) { console.error('Photo of a meter:', e.message); return { value: null }; }
   }, 8e6);
   on('GET', 'readings/visits/([0-9a-f-]{36})/look', ['read', 'check'], async ({ user, m }) => {
-    const V = await visit(m[1]); mine(user, V); if (V.guess != null || !V.photo_file) return { value: V.guess || null }; const f = path.join(dir, V.photo_file); if (!fs.existsSync(f)) return { value: null };
-    const v = await dial(fs.readFileSync(f), V.meter_id, V.month); await q('UPDATE meter_reading_visits SET guess=$2 WHERE id=$1', [V.id, v ?? '']); return { value: v };
+    const X = await T.get(m[1]), V = X ?? await visit(m[1]); mine(user, V); if (V.guess != null || !V.photo_file) return { value: V.guess || null }; const f = path.join(dir, V.photo_file); if (!fs.existsSync(f)) return { value: null };
+    const v = await dial(fs.readFileSync(f), V.meter_id, V.month, !!X); await q(`UPDATE ${X ? 'meter_reading_tests' : 'meter_reading_visits'} SET guess=$2 WHERE id=$1`, [V.id, v ?? '']); return { value: v };
   });
   // Readers fix their own number in the same month, until someone has checked it. The first number is kept.
   on('PUT', 'readings/([0-9a-f-]{36})/fix', 'read', async ({ user, m, body }) => {
+    const X = await T.get(m[1]); if (X) return T.fix(user, X, body);
     const v = parse(body.value), sent = second(need, body.back); need(v !== null, 'Write the number on the meter, such as 4512.7.'); let photo = null; if (body.photo) { photo = bareJpeg(Buffer.from(String(body.photo), 'base64')); need(photo, 'This photo could not be read. Take it again.'); }
     let file = null; try { return await tx(async t => {
       const [r] = await t('SELECT r.*,m.meter_number,m.kind,m.net,a.name_en,a.name_dv FROM readings r JOIN meters m ON m.id=r.meter_id LEFT JOIN addresses a ON a.id=m.address_id WHERE r.id=$1', [m[1]]); need(r && r.status !== 'replaced', 'This reading was already changed. Open the list again.', 409); await t('SELECT pg_advisory_xact_lock($1)', [r.meter_id]);
       const [now] = await t('SELECT status,checked_at,value,back FROM readings WHERE id=$1', [r.id]), back = r.net && sent !== null ? sent : now.back; need(String(r.read_by) === String(user.id), 'You can only change your own readings.', 403); need(now.status !== 'replaced' && !now.checked_at, 'Someone has already checked this reading. Ask them to change it.', 409); need(!r.late && monthOf(r.taken_at) === monthOf(), 'This month is closed. Ask someone who checks readings.', 409);
       if (+v === +now.value && +(back ?? -1) === +(now.back ?? -1) && !photo) return { status: now.status }; const M = monthOf() + '-01', [p] = await t("SELECT value::float v,back::float b FROM counted WHERE meter_id=$1 AND month<$2 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1", [r.meter_id, M]), [u] = await t("SELECT avg(d)::float a FROM (SELECT value-lag(value) OVER (ORDER BY month) d,month FROM readings WHERE meter_id=$1 AND month<$2 AND status='accepted' ORDER BY month DESC LIMIT 6) x WHERE d>=0", [r.meter_id, M]);
-      const flags = r.flags.filter(f => !['lower', 'high', 'noback', 'backlow'].includes(f)); if (r.net) flags.push(...backFlags(back, p?.b)); if (p && +v < p.v) flags.push('lower'); if (p && u.a > 0 && v - p.v > u.a * 3) flags.push('high'); const status = flags.length ? 'check' : 'accepted';
+      const flags = r.flags.filter(f => !['lower', 'high', 'noback', 'backlow', photo && 'gallery'].includes(f)); if (photo && body.gallery) flags.push('gallery'); if (r.net) flags.push(...backFlags(back, p?.b)); if (p && +v < p.v) flags.push('lower'); if (p && u.a > 0 && v - p.v > u.a * 3) flags.push('high'); const status = flags.length ? 'check' : 'accepted';
       if (photo) { file = `${M.slice(0, 7)}/${r.id}-${Date.now()}.jpg`; fs.mkdirSync(path.join(dir, M.slice(0, 7)), { recursive: true }); fs.writeFileSync(path.join(dir, file), photo); }
       await t('UPDATE readings SET value=$2,was=CASE WHEN $2::numeric<>value THEN coalesce(was,value) ELSE was END,edited_at=now(),flags=$3,status=$4,photo_file=coalesce($5,photo_file),back=$6 WHERE id=$1', [r.id, v, flags, status, file, back]);
       await log(t, user, 'Own reading fixed', `${r.name_en || r.name_dv || 'Plot'}, ${r.kind} ${r.meter_number}`, { value: +now.value, ...(r.net && { back: now.back && +now.back }) }, { value: +v, ...(r.net && { back: back && +back }) }); return { status, flags };
@@ -152,7 +162,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
       await log(t, user, 'Missing reading added', `${m.name_en || m.name_dv || 'Plot'}, ${m.kind} ${m.meter_number}, ${M.slice(0, 7)}`); return {};
     });
   });
-  on('GET', 'readings/([0-9a-f-]{36})/photo', 'meters', async ({ user, m, res }) => { const [r] = await q('SELECT photo_file f,read_by,meter_id FROM readings WHERE id=$1', [m[1]]); need(r && await maySee(user, r.read_by, r.meter_id), 'The photo was not found.', 404); return give(res, r.f); });
+  on('GET', 'readings/([0-9a-f-]{36})/photo', 'meters', async ({ user, m, res }) => { const X = await T.get(m[1]); if (X) { need(can(user, 'settings') || await maySee(user, X.added_by, X.meter_id), 'The photo was not found.', 404); return give(res, X.photo_file); } const [r] = await q('SELECT photo_file f,read_by,meter_id FROM readings WHERE id=$1', [m[1]]); need(r && await maySee(user, r.read_by, r.meter_id), 'The photo was not found.', 404); return give(res, r.f); });
   on('GET', 'meters/(\\d+)', 'meters', async ({ user, m }) => {
     const [x] = await q(`SELECT m.id::int,m.kind,m.label,m.meter_number number,m.fee,m.net,m.address_id a,${names},${hidden(user)} hid,(${historySql(240, user)}) h FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1`, [m[1]]); need(x, 'Not found.', 404); return x;
   });
@@ -180,7 +190,7 @@ export function readingRoutes({ on, need, str, q, tx, log, dataDir, setting }) {
       LEFT JOIN LATERAL (SELECT * FROM counted WHERE meter_id=m.id AND month=$1 ORDER BY (status='accepted') DESC,taken_at DESC LIMIT 1) r ON true LEFT JOIN users u ON u.id=r.read_by LEFT JOIN users c ON c.id=r.checked_by LEFT JOIN LATERAL (SELECT kind,reason,note FROM meter_reading_visits WHERE meter_id=m.id AND month=$1 AND done_at IS NULL ORDER BY taken_at DESC LIMIT 1) x ON true
       LEFT JOIN LATERAL (SELECT value,back,month,taken_at FROM counted WHERE meter_id=m.id AND month<$1 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true WHERE m.active AND m.address_id IS NOT NULL OR r.id IS NOT NULL ORDER BY a.name_en NULLS LAST,a.id,m.kind,m.id`, [M]);
     const S = new Map((await businesses.list(q)).map(b => [Number(b.id), b.en || b.dv]));
-    const F = { lower: 'Lower than last month', high: 'Unusually high', nolocation: 'No location', second: 'Second reading', far: 'Far from the house', noback: 'Second number missing', backlow: 'Sent back is lower than last month' };
+    const F = { lower: 'Lower than last month', high: 'Unusually high', nolocation: 'No location', gallery: 'Photo from the gallery', second: 'Second reading', far: 'Far from the house', noback: 'Second number missing', backlow: 'Sent back is lower than last month' };
     const B = r => r.v != null && r.last != null ? between({ m: r.lm, v: r.last, at: r.la }, { m: M.slice(0, 7), v: r.v, at: r.at }, prices, r.fee) : null;
     const rows = R.map(r => [r.en, r.dv, r.n, r.kind === 'water' ? 'Water' : 'Electricity', r.label, r.meter_number, r.last, r.v, r.v != null && r.last != null ? Math.round((r.v - r.last) * 1e4) / 1e4 : null, B(r)?.days ?? null, r.kind === 'electricity' && !r.net ? B(r)?.bill?.total ?? null : null, r.at && new Date(r.at.getTime() + ZONE).toISOString().slice(0, 16).replace('T', ' '), r.username, r.cb, r.lat, r.lng, r.acc && Math.round(r.acc), r.lat != null ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}` : null, r.v == null ? r.vk === 'photo' ? 'To confirm' : r.vk ? 'No access' : 'Not read' : r.status === 'check' ? 'To check' : 'Accepted', [...(r.flags ?? []).map(f => F[f] ?? f), r.v == null && REASONS[r.vr], r.v == null && r.vn].filter(Boolean).join(', '), r.sub, r.ctype, S.get(r.business) ?? null, r.ln, r.net ? 'Yes' : null, r.lb, r.b, r.b != null && r.lb != null ? Math.round((r.b - r.lb) * 1e4) / 1e4 : null, r.cn, r.cc]);
     const b = workbook(M.slice(0, 7), ['English name', 'Dhivehi name', 'Plot number', 'Type', 'Meter', 'Meter number', 'Last reading', 'This reading', 'Used', 'Days', 'Bill MVR (estimate)', 'Time', 'Read by', 'Checked by', 'Latitude', 'Longitude', 'Accuracy (m)', 'Map link', 'Status', 'Notes', 'Sub', 'Customer type', 'Business', 'Reading list name', 'Net meter', 'Sent back, last', 'Sent back, this', 'Sent back in this time', 'Name of the code', 'Category'], rows, [24, 24, 12, 12, 20, 16, 13, 13, 11, 8, 18, 17, 14, 14, 12, 12, 13, 30, 12, 28, 15, 14, 24, 24, 11, 15, 15, 15, 20, 18]);

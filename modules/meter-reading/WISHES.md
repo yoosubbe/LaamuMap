@@ -131,7 +131,7 @@ His words: "when we add house names make it auto bind to the addresses".
 - A block that someone chose keeps no name, or its own. The name from the list is never put on the map.
 - Still open: whether the second number of a net meter is power sent back, and how its bill is counted. One net meter has two numbers on the two lists, and one water meter number is there twice. They wait under "To check".
 
-## 13. Test mode (28 December 2026): waits for "build"
+## 13. Test mode (28 December 2026): built in 1.8.0
 His words: "keep a test mode i settings as test mode, so we can test it in the field, when test is on no previous reading to show so we can do the reading".
 
 - A line "Test mode" under Meter reading in Settings, for people with the Settings right. One switch, for everyone who reads.
@@ -141,7 +141,7 @@ His words: "keep a test mode i settings as test mode, so we can test it in the f
 - Test readings can be looked at, with photos, and deleted together. Switching off deletes nothing.
 - Sample: `test-mode/Test mode.png` in the project files.
 
-## 14. Photo from the gallery when reading (28 December 2026): waits for "build"
+## 14. Photo from the gallery when reading (28 December 2026): built in 1.8.0
 His words, with a picture of the reading page: "there should be an upload button to upload a photo from gallery".
 
 - Next to "Take the photo" a second button "From gallery". The same where the photo of a reading is changed, for No access, and for a new meter.
@@ -150,7 +150,7 @@ His words, with a picture of the reading page: "there should be an upload button
 - A photo from another month: say it, and do not put it in this month without asking.
 - Sample: `photo-from-gallery/Photo from gallery.png` in the project files.
 
-## 15. "Reading" and "Upload my list" in the menu (28 December 2026): waits for "build"
+## 15. "Reading" and "Upload my list" in the menu (28 December 2026): built in 1.8.0
 His words, with a picture of the menu: "change the read to reading, and create another tab to upload their reading list. for the people who do the reading sheet, photo, excel, pdf should support".
 
 - The menu says "Reading" in place of "Read". The mode keeps its id `read`.
@@ -159,3 +159,11 @@ His words, with a picture of the menu: "change the read to reading, and create a
 - A PDF without text (a scan of the paper) goes the same way as a photo.
 - Before saving, the person sees how many meters were found, and which were not. A reader without the right to add meters makes no new meters with it.
 - Sample: `upload-my-list/Upload my list.png` in the project files.
+- A list with last readings of this month is for the next month. While test mode is on it is for this month, so it can be tried at once.
+
+## 16. Clear names in the menu (28 December 2026): names built in 1.8.0
+His words: "menu names should be self explanatory, or keep a small description under the tab name. but i should be able to change the description and what name it shows", then "now build".
+
+- New names: Reading, Upload my list, Progress of everyone, Add meters, All meters, Houses, Give out lists, Monthly report, Waiting to send. Each has a short line (`about`) and a fixed `id`. Never change an id: his own words are saved under it.
+- The line under the name, and the page where he changes both, are in the main app (2.3.0, module kit 1.3.0).
+- Sample: `menu-names/Menu names.png` in the project files.
