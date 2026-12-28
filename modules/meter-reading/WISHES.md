@@ -73,3 +73,14 @@ His words: "show me a good workflow for meter reading and adding, a minimal user
 He said "looks good, start. use the text reader from the photo, if you can't read it show a small message, photo is not a must. the textbox is a must". So: the app reads the number from the photo and puts it in the box, for the person to look at. If it cannot, a small line says so. "Confirm" needs the number, not the photo. "Confirm later" needs one of the two. The reader is on the server, so without internet the number is typed.
 
 Not tried with real photos of his meters yet, only with invented ones. The photo of a new meter only fills in its number and is not kept.
+
+## 8. A list of all meters (28 December 2026): waits for "build"
+His words: "create a meter list, and filters: not binded to house, binded to house, (you can use a simple/ simpler words, i can't think of it now) needs to edit rebind and delete all with user rights. show me first". Samples in the project files, `meter-list`:
+
+- **Meters**, a page with every meter: number, house, Sub, last reading. Search by number, house or Sub.
+- **Filters:** All, With house, No house, Not on the map. "Not on the map" is a meter whose house came from a list and has no place yet.
+- **One meter:** Edit, Move to another house (its old readings go with it), Take off this house (it goes to No house), Delete (old readings stay saved, asked once more first).
+- **Move:** search the house, or tap it on the map.
+- **Computer:** a table. Several meters can be chosen, then moved or deleted together.
+- **Rights, one switch each:** Add meters, Edit meters, Move meters, Delete meters. Someone who has "Add and change meters" now keeps all four. Who may only see meters gets the list without buttons. Readers still see last readings only of their own houses.
+- To settle while building: today the database wants a house for every meter (`meters.address_id`, a table of the main app). "No house" needs the main app chat, or a way inside the module.
