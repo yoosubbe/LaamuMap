@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 28 December 2026. Newest version: **2.8.0**, with Meter reading 1.8.1 and Cables 1.2.2 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 28 December 2026. Newest version: **2.8.1**, with Meter reading 1.9.0 and Cables 1.2.3 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -448,7 +448,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 ## Updates
 - **With a file:** Settings, Updates. From another computer the file must be signed with the secret key that belongs to `main-app/app/update.pub`.
 - **From GitHub:** a private repository with `updates.json` and the ZIP files. `node tools/publish.mjs <folder> <zip> "What is new"` puts a finished file there. The owner connects it once in Settings, Updates, with a read-only key that he types only there. The app looks once a day and installs only after he types his password.
-- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.8.0 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
+- The updates repository is `yoosubbe/LaamuMaps-Updates` (private, branch `main`). 2.8.1 is in it, also Meter reading 1.8.0 and Cables 1.2.0 as updates of their own.
 - The owner chose "Trust my private GitHub" on 27 December 2026: an update from there does not need the signature, so `GITHUB_NEEDS_KEY` in `updates.js` stays `false`. A file uploaded from another computer still needs it.
 - **From 1.9.0 to 2.0.0:** the key of 1.9.0 is gone. `tools/first-update.sh` runs once on the container and lets the running map accept the new key. Then the ZIP goes in as usual.
 
@@ -482,6 +482,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.7.0 | Beaches, reef, trees, roads, houses, harbours and the airport of all four islands, from open maps. Better first places for the wards of Gan |
 | 2.7.1 | The causeways between the islands, and drives that give a driven road and the causeway a better shape. Roads no longer vanish when zooming in |
 | 2.8.0 | Each island as an SVG file, or all in one, and a changed island goes back in. One clean land colour with a green edge. Drives move the roads of the open map a little. The driving data as a file |
+| 2.8.1 | Touch no longer stops when an iPhone takes a finger away without telling the page. With Meter reading 1.9.0 (the photo reader) and Cables 1.2.3 |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -508,6 +509,13 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.8.1: touch that stopped working
+"sometimes the touch function stops working when i'm using the app" (28 December 2026).
+- The map counts fingers. An iPhone can take one away without "up" or "cancel": iOS 27 does it when a touch becomes something of its own (found and fixed by Flutter too, issue 188781), and it may happen when another app comes in front. From then on the map thought that a finger was still down: no tap counted, one finger zoomed instead of moving, until the app was opened again. `tests/touch.py` shows it on 2.8.0.
+- `lifted(f)` in `ui.js`: whoever waits for a finger gives a function. It runs when the last touch ends, when a new first finger comes down, and when the app goes to the back. Used by the map, the zoom buttons (they could go on zooming), the card, the side and the list. **Every new thing that is dragged must use it.**
+- Two fingers on a bar over the map no longer zoom the whole page. After typing, the page goes back to its place when the iPhone leaves it pushed up. Both are only precautions.
+- It was found by reading and by a test with invented fingers, not on his iPhone.
 
 ## Built in 2.8.0: island files, one land colour, drives that correct open roads
 His words (28 December 2026): "can i download the svg file of the map?", "yes as a separate island, or in full", "make both", "so if i needs a change in the island i can do it and upload it", "yes for the question, i want it to be able to draw a little. and i need its data downloadable so i can give it you to adjust it". He chose "Build A, with green edge" (sample `gan-map/8 One clean land colour.jpg`).
