@@ -14,6 +14,8 @@ const KINDS = ['electricity', 'water', 'net'], loud = s => String(s ?? '').toUpp
 const run = (data, dir) => { const id = randomUUID(), a = path.join(dir, id + '.pdf'), b = path.join(dir, id + '.json'); fs.writeFileSync(a, data); return new Promise((ok, no) => { const c = fork(path.join(import.meta.dirname, 'pdf', 'read.mjs'), [a, b], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [] }), t = setTimeout(() => c.kill('SIGKILL'), 60000); c.on('error', () => { clearTimeout(t); no(Error('start')); }); c.on('exit', () => { clearTimeout(t); try { const r = JSON.parse(fs.readFileSync(b, 'utf8')); r.rows ? ok(r) : no(Error(r.error)); } catch { no(Error('stopped')); } }); }).finally(() => { for (const f of [a, b]) fs.rmSync(f, { force: true }); }); };
 export async function readPrinted(data, dir, need) {
   let r; try { r = await run(data, dir); } catch (e) { console.error('A list as PDF:', e.message); need(false, 'This PDF could not be read. Save it again from the program it comes from.'); }
+  // Paper that was scanned to a PDF: the pages come back as photos, and go the way of photos.
+  if (r.pages?.length) return { pages: r.pages };
   need(r.words, 'This PDF has only pictures in it. Take photos of the pages instead.'); need(r.rows.length, 'No meters were found in this PDF. Use the "Pre Reading List".');
   const kind = /net\s*meter/i.test(r.title) ? 'net' : /water/i.test(r.title) ? 'water' : 'electricity';
   const rows = r.rows.map(x => { let type = x.type.toUpperCase(), addr = x.addr; if (!type && /\bSTELCO\b/.test(addr)) { type = 'STELCO'; addr = addr.replace(/\s*\bSTELCO\b/, ''); } return { n: x.n, sub: x.sub.replace(/\D/g, ''), ...splitAddress(addr), type, no: loud(x.no), date: dateOf(x.date), last: reading(x.last) }; });

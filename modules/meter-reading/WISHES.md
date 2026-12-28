@@ -130,3 +130,40 @@ His words: "when we add house names make it auto bind to the addresses".
 - More than one house with the name, or only almost the same: a person looks, under "Names without a house".
 - A block that someone chose keeps no name, or its own. The name from the list is never put on the map.
 - Still open: whether the second number of a net meter is power sent back, and how its bill is counted. One net meter has two numbers on the two lists, and one water meter number is there twice. They wait under "To check".
+
+## 13. Test mode (28 December 2026): built in 1.8.0
+His words: "keep a test mode i settings as test mode, so we can test it in the field, when test is on no previous reading to show so we can do the reading".
+
+- A line "Test mode" under Meter reading in Settings, for people with the Settings right. One switch, for everyone who reads.
+- While it is on: every meter starts as To read, also when it is already read this month. No previous reading, no "used", no amount and no "lower than last time". The word Test shows in Read and on the page of the meter.
+- Test readings, photos to confirm and No access are kept apart from the real ones. The server must keep them out of history, checking, bills, Excel and the reading colours after the test. The real readings are never changed or hidden for good.
+- What waits on a phone keeps the mark from the moment it was read. A test reading that is sent after the switch is off is still a test reading, and the other way round. Only add to `queue`.
+- Test readings can be looked at, with photos, and deleted together. Switching off deletes nothing.
+- Sample: `test-mode/Test mode.png` in the project files.
+
+## 14. Photo from the gallery when reading (28 December 2026): built in 1.8.0
+His words, with a picture of the reading page: "there should be an upload button to upload a photo from gallery".
+
+- Next to "Take the photo" a second button "From gallery". The same where the photo of a reading is changed, for No access, and for a new meter.
+- The number is read from the photo in the same way.
+- The date and time come from the photo when it holds them, otherwise it is the moment of choosing. The place of the phone is not the place of an older photo, so it is not saved as such. The photo keeps the mark "From gallery", so the one who checks sees it.
+- A photo from another month: say it, and do not put it in this month without asking.
+- Sample: `photo-from-gallery/Photo from gallery.png` in the project files.
+
+## 15. "Reading" and "Upload my list" in the menu (28 December 2026): built in 1.8.0
+His words, with a picture of the menu: "change the read to reading, and create another tab to upload their reading list. for the people who do the reading sheet, photo, excel, pdf should support".
+
+- The menu says "Reading" in place of "Read". The mode keeps its id `read`.
+- A new line under it, "Upload my list", for everyone with the right to read. It opens the page that is now hidden behind "Get my list", with Open the camera, Photos, Excel and PDF.
+- Camera, photos and Excel already make a person's own list. A PDF does not yet: today it only adds to the list of all meters. Here it has to become the person's own list, found by meter number and Sub.
+- A PDF without text (a scan of the paper) goes the same way as a photo.
+- Before saving, the person sees how many meters were found, and which were not. A reader without the right to add meters makes no new meters with it.
+- Sample: `upload-my-list/Upload my list.png` in the project files.
+- A list with last readings of this month is for the next month. While test mode is on it is for this month, so it can be tried at once.
+
+## 16. Clear names in the menu (28 December 2026): names built in 1.8.0
+His words: "menu names should be self explanatory, or keep a small description under the tab name. but i should be able to change the description and what name it shows", then "now build".
+
+- New names: Reading, Upload my list, Progress of everyone, Add meters, All meters, Houses, Give out lists, Monthly report, Waiting to send. Each has a short line (`about`) and a fixed `id`. Never change an id: his own words are saved under it.
+- The line under the name, and the page where he changes both, are in the main app (2.3.0, module kit 1.3.0).
+- Sample: `menu-names/Menu names.png` in the project files.

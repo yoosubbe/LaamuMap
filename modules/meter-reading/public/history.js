@@ -24,7 +24,7 @@ export function together(M2) {
   return T.length > 1 && h('.card.mrs', {}, h('.rw.sum', {}, h('span', {}, `Together, ${monthName(m)}`), h('b', {}, money(T.reduce((s, l) => s + l.sum, 0)))));
 }
 
-const FL = { lower: 'Lower than before', high: 'Unusually high', nolocation: 'No location', second: 'Second reading', far: 'Far from the house' };
+const FL = { lower: 'Lower than before', high: 'Unusually high', nolocation: 'No location', gallery: 'Photo from the gallery', second: 'Second reading', far: 'Far from the house' };
 const colour = n => ['#435d70', '#7a5200', '#0b6b57', '#8c3a2b', '#0a4fa8', '#5c5145', '#4d6b1f'][[...n].reduce((s, c) => s + c.charCodeAt(0), 0) % 7];
 export function historyCard(u, meters, id, ctx) {
   const m = meters.find(x => x.id === id) ?? meters[0]; if (!m) return ctx.back(); const mayAdd = !m.hid && (ctx.can('read') || ctx.can('check')) && !ctx.offline, { rows, one, C } = rowsOf(m), water = m.kind === 'water', body = h('tbody'), first = rows.slice(0, 7), redo = () => ctx.again(m.id);

@@ -3,6 +3,7 @@ import { $, h, put, icon, api, toast, form, input, sw, seg, select, item, card, 
 import { rowText, rowEnd } from './history.js';
 import { loadMonth, shopOf, helper, lookAt, touch } from './read.js';
 import { nearer, finder, tabs, EDIT, DELETE } from './parts.js';
+import { pickers } from './gallery.js';
 export const kindName = m => { const k = m.kind === 'water' ? 'Water' : 'Electricity'; return !m.label || m.label.toLowerCase() === k.toLowerCase() ? k : m.kind === 'water' ? `${k}, ${m.label}` : m.label; };
 // With the business in front, where the meters of a house are mixed.
 export const named = (m, u) => [shopOf(m, u), kindName(m)].filter(Boolean).join(', ');
@@ -39,9 +40,8 @@ const kindOf = m => m.kind === 'water' ? 'Water' : 'Electricity', ic = m => m.ki
 export const figures = (k, A = all) => { const L = (A ?? []).filter(m => m.kind === k); return L.length > 9 && L.every(m => /^\d+$/.test(m.number)); };
 // On a phone a photo can fill in the number of a new meter. The photo itself is not kept.
 export function numberPhoto(number) {
-  const inp = number.querySelector('input'), help = helper(inp, 'meter number'), file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true }), shot = h('.ph.add9'), draw9 = src => put(shot, h('button.take', { type: 'button', onclick: () => file.click() }, src ? h('img', { src, alt: 'Photo of the meter' }) : [icon('cam', 28), h('b', {}, 'Photo of the meter number')])); draw9();
-  file.addEventListener('change', async () => { const p = file.files[0]; file.value = ''; if (!p) return; try { const s = await shrink(p); draw9(s); help.look(() => lookAt(null, s)); } catch (e) { toast(e.message); } });
-  return { file, shot, box: help.box };
+  const inp = number.querySelector('input'), help = helper(inp, 'meter number'), shot = h('.ph.add9'), way = pickers(async p => { try { const s = await shrink(p); draw9(s); help.look(() => lookAt(null, s)); } catch (e) { toast(e.message); } }), draw9 = src => put(shot, src ? h('button.take', { type: 'button', 'aria-label': 'Choose another photo', onclick: () => draw9() }, h('img', { src, alt: 'Photo of the meter' })) : way.choice('Photo of the number')); draw9();
+  return { file: way.files, shot, box: help.box };
 }
 // L: the meters the house has now. m: the one to change, or nothing for a new one. want: the kind that was chosen already.
 // more: the name of a second button for a new meter. done(true) comes after that one.
