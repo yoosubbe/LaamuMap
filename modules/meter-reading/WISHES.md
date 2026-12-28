@@ -181,6 +181,8 @@ His words: "how do i train it to what to look for from a photo?", then photos of
 - Readings already saved with a part after the dot stay as they are.
 - Five more photos (17:07): digital screens in glare, shade and at a slant, and an old wheel meter behind dull glass. Both readers failed on them. A small reader trained only on drawn pictures of meters (`photo-reading/reader/` in the project files, 1.2 MB) found the number by itself and read the whole number right on all seven photos (one last digit is half hidden by light, he has to say what it is). It was improved while looking at these seven, so only new photos can show how good it is. It is still slow, 6 to 25 seconds a photo: that has to come down before it goes in. His photos are only for testing, never for training.
 - He sends more photos first: do not build before he writes "build".
+- He confirmed the numbers of the seven photos. On one, light hides the last digit and he cannot read it either: then the app must not guess. It says that the number is not clear, and the person types it or takes the photo again.
+- One digital screen has a last digit after the dot that the reader misses. It does not matter for electricity. For water it would.
 
 ## 18. Names only count on their own island (28 December 2026): built in 1.8.1
 Asked by the main app chat, for the four islands of 2.5.0.
