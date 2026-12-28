@@ -109,7 +109,7 @@ export const roadNameAt = (x, y) => { if (view.k < .7) return null; let best = n
 const strokes = (c, k) => {
   const hair = .75 / k, on = over(); if (on && M.layer === 'google') return; c.lineJoin = 'miter';
   if (on) { c.globalAlpha = .6; c.strokeStyle = '#fff'; for (const l of lines) if (l.s) { c.lineWidth = Math.max(l.w, hair) + 2 / k; c.stroke(l.path); } c.globalAlpha = 1; }
-  const own = tinted(); for (const l of lines) { if (l.f && !((on || own) && /^#f{6}/i.test(l.f))) { c.fillStyle = own && isGreen(l.f) ? LAND.green : l.f; if (on) c.globalAlpha = .4; c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); c.globalAlpha = 1; } if (l.s) { c.strokeStyle = own ? LAND.line : l.s; c.lineWidth = Math.max(l.w, own ? hair * 1.25 : hair); c.stroke(l.path); } }
+  const own = tinted(); for (const l of lines) { if (l.f && !((on || own) && /^#f{6}/i.test(l.f))) { c.fillStyle = own && isGreen(l.f) ? LAND.green : l.f; if (on) c.globalAlpha = .4; c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); c.globalAlpha = 1; } if (l.s) { c.strokeStyle = own ? LAND.line : l.s; c.lineWidth = Math.max(l.w, own && k > .7 ? hair * 1.25 : hair); if (own) c.globalAlpha = Math.max(.3, Math.min(.8, .25 + k * .55)); c.stroke(l.path); c.globalAlpha = 1; } }
   if (plain) { c.strokeStyle = '#231f20'; c.lineWidth = hair; for (const s of M.shapes) c.stroke(s.path); }
 };
 // Underground lines keep the same width on the screen at every zoom.

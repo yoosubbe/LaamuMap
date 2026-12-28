@@ -1,4 +1,4 @@
-# LaamuMaps module kit 1.1.0
+# LaamuMaps module kit 1.2.0
 
 Read this before every change of a module. Then read `CHANGES.md` from the version in your `module.json` up to now, and bring the module up to date.
 
@@ -102,6 +102,7 @@ When a whole house moves, its businesses move along and keep their `id`. Then yo
 | `options({ user })`, `saveOptions({ t, user, body })` | Extra settings in Settings |
 | `drawing(what, data)` | When a new map drawing is looked at, kept, saved or put back. Cables uses it |
 | `visitors()` | True when people who are not signed in have something to see. Goes with `open` |
+| `svg({ user, q })` | New in 1.2.0: your layers in the map file that can be downloaded. See section 12 |
 | `clash(name)` | The text for a broken rule of the database, by its name |
 
 Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFERENCES addresses(id)`. Your tables start with `<id>_`.
@@ -116,9 +117,9 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | `modes` | A way to use the map, in the menu. See below |
 | `pages` | `{ icon, name, can(), open(), badge() }`: a page in the menu |
 | `settings` | `{ icon, name, text, can(), open(back) }`: a line in Settings |
-| `quick(u, a)` | Buttons in the window of a house: `{ name, icon, main, mode }` or `{ name, icon, go() }` |
-| `rows(u, a, b)` | Lines in the window and the card of a house, such as its meters. See section 8 |
-| `house(u, a)` | Something in the details of a house. `a` holds what the server hook `house` added |
+| `quick(u, a)` | Buttons on the full card of a house: `{ name, icon, main, mode }` or `{ name, icon, go() }` |
+| `rows(u, a, b)` | Lines on the full card of a house, such as its meters. See section 8 |
+| `house(u, a)` | Something on the full card of a house. `a` holds what the server hook `house` added |
 | `map(m)` | The map was loaded. `m` holds what the server hook `map` added |
 | `lines()` | Lines to draw: `{ id, p: [[x, y], ...], color, dash }` |
 | `layers()`, `layersName` | Switches in the layer menu: `{ name, icon, color, on, note, set(on) }` or `{ name, icon, go() }` |
@@ -179,7 +180,7 @@ An icon that is missing is asked from the main app chat.
 - The app saves the database first, tries the new version, and goes back to the old one by itself when it does not start.
 - The owner switches a module off in Settings, Modules. Its data and its rights stay.
 
-## 8. Lines in the window of a house, and contact numbers (1.1.0)
+## 8. Lines on the card of a house, and contact numbers (1.1.0)
 
 The browser hook `rows(u, a, b)` returns `null` or:
 ```
@@ -190,7 +191,9 @@ The browser hook `rows(u, a, b)` returns `null` or:
 - Only `name` of a row is needed. `phone` becomes a call button. `tone` is the colour of the icon: `'bolt'`, `'drop'` or nothing. `end` is something at the end of the line, such as `tag('To read')`.
 - `a` is the answer about the house, with what your server hook `house` added. The main app draws the lines. They are never asked for people who are not signed in.
 - `b` is a business `{ id, en, dv }`: then return only the lines of that business. Without `b` return only the lines of the house itself.
-- The lines stand in the small window and in the full card. A row can have `phone` and `end` together.
+- The lines stand on the full card in Names, and those of a business in its form. A row can have `phone` and `end` together.
+- **Since 1.2.0 never in View.** "View" (it was "Explore") is the same for everyone, signed in or not: name, direction, share, businesses, corrections. `quick`, `rows` and `house` are not asked there. Someone who has no right to edit but does have a module with `rows` or `house` can open Names to look.
+- `app.openHouse(u)` goes from View to the full card by itself. In a mode of your own it opens the house in that mode. `app.open(u, false, true)` opens the full card, also in Names. `app.open(find('b12'), false)` in Names opens the form of that business.
 - After you change something, call `app.reload()` or open the house again.
 
 Contact numbers belong to a meter, not to an address. A module that keeps them says `"keeps": ["contact"]` in its `module.json`. While that version runs:
@@ -250,3 +253,15 @@ A mode can have `panel()`. It returns `null` (then `summary` is used as before) 
 - `row` and `card` are only called for houses that are in view, so `ids` may be long.
 - Call `app.panel()` when something changed. The place in the list stays as it is. Give the same parts in `top` again when they did not change (make a search box only once), so the person can go on typing.
 - While the panel shows, `summary` is not used and the search bar of the map makes room: on a computer give your own search in `top`, on a phone the search is at the top of the screen.
+
+## 12. Layers in the map file (1.2.0)
+
+Someone with the right "Download the map file" can download the map as one SVG with layers, for Illustrator. A module adds its own with the server hook `svg({ user, q })`. It returns a list of layers, or `null` when the person has no right to see them. **You check the right.**
+```
+[{ name: 'Meters',
+   marks: [{ house: 'p0001', color: '#f2b705', text: '95670001' }],
+   lines: [{ name: 'Main', p: [[x, y], ...], color: '#d92d20', dash: [9, 6] }] }]
+```
+- `marks` stand under the name of their house, a dot with the text. `lines` are in the numbers of the drawing. Use one or both.
+- Never in it: owners, contact numbers, readings, samples.
+- When a drawing is uploaded, the layers Sea and land, Road names, Addresses, Businesses and Meters are left out, and the lines are read by their layer names. A new layer with another name must be told to the main app chat, or its marks become plots.
