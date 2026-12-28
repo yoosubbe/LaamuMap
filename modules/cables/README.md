@@ -4,7 +4,7 @@ The underground lines on the map (electricity, fiber, water and sewerage) and th
 
 `server.js` starts it. `lines.js` holds the lines, `work.js` the drawing tools, points and files, `ai.js` reads an Illustrator or PDF file. `public/view.js` is the small part for everyone. The rest of `public/` is only for people who are signed in: `main.js` starts it, `show.js` paints, `road.js` finds the way along a road, `draw.js` draws a line, `tools.js` works on a line that is there, `file.js` brings in a file.
 
-Test, on a new test map after `setup_fresh.py`: `python3 modules/cables/tests/pipes.py`.
+Test, on a new test map after `setup_fresh.py`: `python3 modules/cables/tests/pipes.py`. After `tests/islands.py`: `python3 modules/cables/tests/islands.py`.
 
 ## Since 1.2.0 (28 December 2026)
 The owner asked for tools to draw, then sent his own drawing and wrote "start this module only". Sample pictures: project files, `cables-drawing-tools/`.
@@ -17,7 +17,14 @@ The owner asked for tools to draw, then sent his own drawing and wrote "start th
 
 Depth and distance are kept in metres and shown in feet. Levels are in metres. Lines to houses, points, levels and distances never go to people who are not signed in.
 
+## Since 1.2.2: several islands (kit 1.4.0)
+Not a wish of the owner for Cables, only keeping up with the kit.
+- When the drawing of an island moves, its lines and points go along, also in the copies kept with older maps (`moveAlong` in `lines.js`).
+- The map file and the older maps are of Fonadhoo, so they leave out the lines of other islands.
+- A cabling file is compared with one island at a time, and the card names the island.
+
 ## Wanted from the main app
+- `islandAt` for many spots at once. It reads all plots for every spot, so `lines.js` asks once for every 20 units.
 - The road finder of the main app in `kit.js`. The module has its own now (`road.js`).
 - Icons: magnet, right angle, beside, cut, continue.
 - Mouse move and double click while `app.busy` is on.

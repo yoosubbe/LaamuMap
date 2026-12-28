@@ -4,8 +4,8 @@ B = os.environ.get('FM_URL', 'http://localhost:8080') + '/api/'; bad = 0
 a = requests.Session(); a.headers['X-App'] = '1'; assert a.post(B + 'login', json=dict(username='admin01', password='admin-pass-1')).ok
 def ok(name, good, more=''):
   global bad; bad += not good; print('ok ' if good else 'BAD', name, '' if good else more)
-def post(p, **k):
-  r = a.post(B + p, json=k); assert r.ok, (p, r.text); return r.json()
+def post(to, **k):
+  r = a.post(B + to, json=k); assert r.ok, (to, r.text); return r.json()
 get = lambda: a.get(B + 'map').json(); M = get(); mid = lambda s: [sum(p[i] for p in s['p']) / len(s['p']) for i in (0, 1)]
 far = [s for s in M['shapes'] if s.get('i', 1) == 2]; home = [s for s in M['shapes'] if s.get('i', 1) == 1]; F, G, H = far[0]['id'], far[-1]['id'], home[300]['id']
 def spots(): m = {s['id']: mid(s) for s in get()['shapes']}; return m[F], m[G], m[H]
