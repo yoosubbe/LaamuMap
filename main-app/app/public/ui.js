@@ -29,6 +29,16 @@ const L9 = {}; export const drawing = k => L9[k] ??= new Path2D([...I[k].matchAl
 let tt; export const toast = m => { $('toast').textContent = m; clearTimeout(tt); tt = setTimeout(() => $('toast').textContent = '', 3800); };
 export const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
+/* ---------- fingers that are gone ---------- */
+// An iPhone can take a finger away without telling the page: no "up" and no "cancel" (iOS 27, and when another app comes in front).
+// Whoever waits for a finger gives a function here. It runs as soon as it is sure that no finger is left from before.
+const lifts = []; export const lifted = f => { lifts.push(f); }; const lift = () => { for (const f of lifts) try { f(); } catch {} };
+for (const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if (!e.touches.length) lift(); }, { passive: true });
+addEventListener('pointerdown', e => { if (e.isPrimary && e.pointerType !== 'mouse') lift(); }, true);
+addEventListener('pagehide', lift); addEventListener('blur', lift); document.addEventListener('visibilitychange', () => { if (document.hidden) lift(); });
+// After typing, an iPhone sometimes leaves the page pushed up. Then a tap lands beside the button that is seen.
+addEventListener('focusout', () => setTimeout(() => { const v = window.visualViewport; if (v && Math.abs(v.scale - 1) < .01 && (v.offsetTop > .5 || scrollY > 0) && !document.activeElement?.matches?.('input,textarea,select')) scrollTo(0, 0); }, 350));
+
 export const hook = { lost: () => {}, newer: () => {} };
 export const BUILD = /\/v\/(\w+)\//.exec(import.meta.url)?.[1];
 export async function api(method, url, body, { raw, headers, silent } = {}) {

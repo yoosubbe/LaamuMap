@@ -1,6 +1,6 @@
 // A list of houses beside the map, for a mode of a module: a panel on a computer, cards to swipe on a phone.
 // What a module gives is described in module-kit/KIT.md, section 11.
-import { $, h, put, icon } from './ui.js';
+import { $, h, put, icon, lifted } from './ui.js';
 import { M, find, title, show, kick } from './map.js';
 const wide = () => innerWidth >= 900, calm = matchMedia('(prefers-reduced-motion:reduce)');
 let D = null, A = null, box = null, seen = null, up = false, at = null, tops = [], ids = [], last = '', quiet = 0;
@@ -45,6 +45,6 @@ function settle() { if (!box || up || Date.now() < quiet || !D) return; const c 
 function pull(v) { if (up === v) return; up = v; panelDraw(D); if (v && at) go(at); }
 // Pull the bar up for the list, and the list down for the cards.
 function drag(e) { let y = null; e.addEventListener('pointerdown', x => { y = x.clientY; }); e.addEventListener('pointermove', x => { if (y !== null && y - x.clientY > 24) { y = null; pull(true); } }); e.addEventListener('pointerup', () => { y = null; }); }
-addEventListener('pointerdown', x => { const g = x.target.closest?.('#strip .gr'); if (!g) return; const y0 = x.clientY; let d = 0; const mv = e => { d = Math.max(0, e.clientY - y0); box.style.transform = `translateY(${d}px)`; }, end = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); if (box) box.style.transform = ''; if (d > 50 || d < 6) pull(false); }; addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end); });
+let drop9 = null; lifted(() => drop9?.()); addEventListener('pointerdown', x => { const g = x.target.closest?.('#strip .gr'); if (!g) return; const y0 = x.clientY; let d = 0; const mv = e => { d = Math.max(0, e.clientY - y0); box.style.transform = `translateY(${d}px)`; }, off = () => { drop9 = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', off); if (box) box.style.transform = ''; }, end = () => { off(); if (d > 50 || d < 6) pull(false); }; addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', off); drop9 = off; });
 addEventListener('resize', () => { if (D && box && (box.id === 'pan') !== wide()) panelDraw(D); });
 export { up as pulledUp };

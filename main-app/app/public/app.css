@@ -191,3 +191,5 @@ input.in:not(.big),.find1 input,.find input,textarea.in,select.in,#pop .in{font-
 .btn+.card{margin-top:12px}
 .note a{color:var(--accd)}
 #osm{order:9;font-size:11.5px;font-weight:600;color:#33475a;background:#ffffffb8;border-radius:9px;padding:2px 8px;display:flex;gap:4px;line-height:20px}#osm a,#osm button{color:inherit;text-decoration:none;position:relative}#osm button{text-decoration:underline;font:inherit;padding:0;border:0;background:none;cursor:pointer}#osm a:after,#osm button:after{content:'';position:absolute;inset:-9px -3px}.placing #osm{display:none}
+/* Two fingers on a bar over the map must not zoom the whole page: on the map there is no way back from that. */
+#top,#chips,#dock,#tool,#low,#pbar,#pbot,#mbar,#sheet,#pop,#strip,#wcd{touch-action:pan-x pan-y}.gr,.stp{touch-action:none}

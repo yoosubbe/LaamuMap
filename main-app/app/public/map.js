@@ -1,5 +1,5 @@
 // The map: the drawing's own lines, smooth movement, and finding what was tapped.
-import { $, drawing } from './ui.js';
+import { $, drawing, lifted } from './ui.js';
 import { within, onEdge } from './cut.js';
 import { metresPerUnit, fromLl } from './geo.js';
 import { closest, openShape } from './measure.js';
@@ -349,7 +349,10 @@ cv.addEventListener('pointerup', e => {
   }
   const now = e.timeStamp, T = trail.filter(q => now - q[0] < 110); if (T.length > 1 && !calm.matches) { const a = T[0], b = T.at(-1), d = Math.max(12, now - a[0]); vx = Math.max(-4, Math.min(4, (b[1] - a[1]) / d)); vy = Math.max(-4, Math.min(4, (b[2] - a[2]) / d)); if (Math.hypot(vx, vy) < .08) vx = vy = 0; } kick();
 });
-cv.addEventListener('pointercancel', e => { clearTimeout(holdT); held = null; pts.delete(e.pointerId); kick(); });
+const letGo = p => { const q = held; held = null; if (q) q.end?.(false, p); };
+cv.addEventListener('pointercancel', e => { clearTimeout(holdT); const p = pts.get(e.pointerId); pts.delete(e.pointerId); letGo(p ?? [e.clientX, e.clientY]); kick(); });
+// A finger that is still counted but no longer there would turn every tap into nothing and every drag into a zoom.
+lifted(() => { if (!pts.size) return; const p = [...pts.values()][0]; clearTimeout(holdT); pts.clear(); trail = []; letGo(p); kick(); });
 cv.addEventListener('contextmenu', e => { e.preventDefault(); if (e.pointerType !== 'touch') M.hold?.(hit(e.clientX, e.clientY), [e.clientX, e.clientY]); });
 // The nearest visible line within reach of a finger.
 export function lineAt(cx, cy, reach = 13) { let best = null, bd = reach; for (const l of M.nets) for (let i = 1; i < l.p.length; i++) { const a = toScreen(...l.p[i - 1]), b = toScreen(...l.p[i]), u = b[0] - a[0], v = b[1] - a[1], q = u * u + v * v, t = q ? Math.max(0, Math.min(1, ((cx - a[0]) * u + (cy - a[1]) * v) / q)) : 0, d = Math.hypot(a[0] + u * t - cx, a[1] + v * t - cy); if (d < bd) { bd = d; best = l; } } return best; }
