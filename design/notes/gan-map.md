@@ -66,3 +66,10 @@ So, for every island and every drawing, all inside the app and without a chat:
 - Sample: `gan-map/6 Four islands.jpg`. Sample 5 is removed, it was wrong.
 - Ideas given to him: the real coast and reef on the map, trees and roads of the empty areas, driving for roads, names from people, places by category on the new islands.
 - His spelling is Kahdhoo; Google and the airport write Kadhdhoo. To ask.
+
+## Asked to build
+To "Shall I build the islands and points first, then the driving, with ideas 1 and 2 included?" he answered "this looks good" (28 December 2026). A card with "Build" is posted; the app work starts with that tap.
+
+- `satellite/reef.geojson`: the edge of the shallow reef around the four islands, cut straight where the picture ends.
+- Picture dots to metres (EPSG:32643): east = 331480 + 10 x, north = 217270 - 10 y. In `wards-place.json` each ward has [k real, k imaginary, t real, t imaginary]: dot = k * sheet point + t, with the sheet of `ready/<ward> clean.svg`.
+- Mukurimagu cannot be placed surely from the picture: several places fit about as well, up to 100 m or more apart. The one in the file keeps the stadium on the field and every plot on land. Measure this ward first.
