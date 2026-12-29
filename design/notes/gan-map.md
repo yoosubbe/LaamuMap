@@ -112,3 +112,11 @@ One drawing of all of Gan (PDF, page 9071 x 3685). "here is an updated gan map u
 - Some plots carry the name of a person. They stay off the map, and out of this repository, until he says so.
 - Shore: Yoosuf wants the shore of the drawing where it has one. `ready-2/coast.json` has the drawn lines and one closed outline. The drawn shore is usually 14 to 28 m from the open map's shore. The open map still gives Thundi harbour, the north tip, the south end, the harbour walls at Mukurimagu and the main road south of the last houses, so its credit stays.
 - "keep a list of converted names for users with rights so i can correct it manually" (29 December 2026). `names.json` and the roads in `gan.json` now say which English is converted from Dhivehi: 847 different place names and 180 road names. The app makes the list.
+
+## Green along the shore of Gan (29 December 2026)
+"and also update gan map to look like fonadhoo map, use my drawing create a green area around the island like i have in fonadhoo, but not harbor area. show me first". Not built. Waits for the answer on the card.
+
+- Samples: project files, `gan-map/11 Gan with green shore.jpg` and `12 Gan harbours without green.jpg`. Data: `ready-2/green.json`.
+- The green of Fonadhoo is about 14 m wide, with a thin beach outside, and roads to the sea cut it. Gan gets the same, along the shore of his drawing. In the south-west and north, where the drawing has no shore, it follows the open map's.
+- No green at Thundi harbour, Mukurimagu harbour, the jetty in the west and the two stone arms. About 87% of the shore gets green.
+- Gan is much larger, so on a view of the whole island the green looks thinner than in Fonadhoo.
