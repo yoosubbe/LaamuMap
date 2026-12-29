@@ -49,14 +49,16 @@ function sync() {
   if (!live) return; const c = toLl(M.place, ...toMap(l + w / 2, hh / 2)), z = Math.log2(view.k / Math.hypot(M.place.a, M.place.b)); try { frame.contentWindow.fmMove(c.lat, c.lng, z); } catch {}
 }
 // Who made the open map. The name is on the map as long as the open map is, and leads to its licence.
+let told = null;
 function credit() {
-  const on = openShown(), e = $('osm'); if (!on === !e) return; if (!on) return e.remove();
-  $('low').append(h('', { id: 'osm' }, h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap'), h('button', { type: 'button', 'aria-label': 'Who made this map', onclick: safe(async () => { if (await mayLeave()) { clean(); await creditsPage(); } }) }, 'and others')));
+  const on = openShown(), e = $('osm'); if (!on === !e) return; if (!on) return e.remove(); const open = safe(async () => { if (await mayLeave()) { clean(); await creditsPage(); } });
+  // OpenStreetMap allows this: the whole line for more than five seconds, then a small "i" that leads to the same page.
+  told ??= setTimeout(() => { told = true; $('osm')?.classList.add('i9'); }, 7000);
+  $('low').append(h('' + (told === true ? '.i9' : ''), { id: 'osm' }, h('button.inf', { type: 'button', 'aria-label': 'Who made this map', onclick: open }, 'i'), h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap'), h('button', { type: 'button', 'aria-label': 'Who made this map', onclick: open }, 'and others')));
 }
 const ext = (u, t) => h('a', { href: u, target: '_blank', rel: 'noopener' }, t);
-export const creditsPage = back => page('Who made this map', { back, sub: 'Open data under the drawings' }, h('.note', { id: 'credits' }, h('span', {}, 'The plots and names of the drawings are from LaamuMaps.')),
-  h('.note', {}, h('span', {}, 'Coast, roads, harbours and airport around the drawings: © ', ext('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ' and ', ext('https://overturemaps.org', 'Overture Maps Foundation'), '. This part is open for everyone under the ', ext('https://opendatacommons.org/licenses/odbl/1-0/', 'Open Database License'), '. It was made simpler for this map.')),
-  h('.note', {}, h('span', {}, 'Beaches, reef and the green edge: contains modified Copernicus Sentinel data 2025-2026. They are rough, up to about 10 m.')));
+// The words that the licences ask for (ODbL, Copernicus), as short as they may be. The links must stay.
+export const creditsPage = back => page('Who made this map', { back }, h('.note', { id: 'credits' }, h('span', {}, h('p', {}, 'Map around the drawings: ', ext('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors'), ', ', ext('https://overturemaps.org', 'Overture Maps Foundation'), ', simplified (', ext('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL'), ').'), h('p', {}, 'Beaches and reef: contains modified Copernicus Sentinel data 2025-2026.'))));
 M.painted = () => { sync(); credit(); app.painted?.(); }; export const resetLayers = () => { drop(); G.busy = null; M.nets = []; M.line = null; M.free = false; M.paintOver = M.grab = M.pinch = M.wheel = null; M.layer = 'my'; closeMenu(); $('mbar')?.remove(); setLayer('my', null); endLead(); straight(); };
 
 /* ---------- matching with Google Maps ---------- */

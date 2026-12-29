@@ -22,13 +22,11 @@ const KIND = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolut
 function listen() { const go = want && !document.hidden && state === 'yes' && !!DO && (G.ok('dir') || G.ok('follow')); if (go === on) return; on = go; if (go) addEventListener(KIND, hear); else { removeEventListener(KIND, hear); H = shown = null; apply(); } }
 document.addEventListener('visibilitychange', listen);
 // An iPhone asks for the compass, only right after a tap, and forgets the answer when the app is closed. So nothing asks by itself:
-// the map turns the way someone moves, and only the button "Turn with the compass" asks.
+// the map turns the way someone moves, and only "Turn with the compass" in My settings asks.
 const askMotion = () => DO.requestPermission().then(r => { state = r === 'granted' ? 'yes' : 'no'; listen(); }).catch(() => {});
 export const byMoving = () => state !== 'yes';
-export function compassButton() {
-  const on = state === 'ask' && isTurning() && !document.body.classList.contains('guide'), b = $('cmpa'); if (!on) return b?.remove(); if (b) return;
-  $('low').prepend(h('button', { type: 'button', id: 'cmpa', onclick: async () => { await askMotion(); compassButton(); if (state !== 'ask') toast(state === 'yes' ? 'The map turns with the compass' : 'The map still turns the way you move'); } }, icon('spin', 18), 'Turn with the compass'));
-}
+// Only an iPhone needs this. The button is in My settings, no longer on the map. null: this phone does not need it.
+export const compassAsk = () => !asks ? null : { on: state === 'yes', ask: async () => { await askMotion(); return state === 'yes'; } };
 export const compass = go => { want = go; if (!go) { gps = null; M.head = null; if (leading()) endLead(); } listen(); };
 // On a motorbike the way someone moves says more than the compass beside the engine.
 export const course = (a, v) => { gps = Number.isFinite(a) && v > .8 ? { a: a * RAD, v, t: Date.now() } : gps && Date.now() - gps.t > 6000 ? null : gps; apply(); };

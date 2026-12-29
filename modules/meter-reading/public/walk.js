@@ -1,30 +1,33 @@
 // Read as a walk: the list beside the map on a computer, the cards to swipe on a phone.
 import { h, icon, btn, tag, find, title, norm, num, monthName, app } from '../../kit.js';
 import { R, STATES, stateOf, stateName, stateTone, together9, whyOf, isDone, said, usedOf, listOn, tally, meterName, meterUnit, waiting, waitPage, camera, touch } from './read.js';
-import { nearer, finder, filters } from './parts.js';
+import { nearer, finder, colours } from './parts.js';
 import { has, toConfirm, confirmPage, listPage, ownPage } from './list.js';
 
 /* ---------- Read ---------- */
-let tab = 'todo', words = '', straight = null, note = null, noted = 0; const near = nearer(), find9 = finder('Search this list', k => { words = k; app.panel(); }), flt9 = filters(k => { tab = k; app.panel(); });
+let tab = 'todo', words = '', straight = null, note = null, noted = 0; const near = nearer(), find9 = finder('Search this list', k => { words = k; app.panel(); }), pick9 = k => { tab = k; app.panel(); };
 export const startWalk = () => { tab = 'todo'; words = ''; near.forget(); find9.empty(); };
 // The button on a card goes straight to the meter. On a phone the camera opens with the same tap.
 export const goStraight = u => { const y = straight?.id === u.id ? straight : null; straight = null; return y; };
 const of = u => (R.by.get(u.id) ?? []).filter(m => !listOn() || m.mine), ic = m => m.k === 'water' ? 'drop' : 'bolt', kind = m => m.k === 'water' ? 'Water' : 'Electricity', count = n => `${n} ${n === 1 ? 'meter' : 'meters'}`, open9 = m => ['todo', 'access'].includes(stateOf(m));
 const month = m => monthName(m).slice(0, 3), about = m => { const s = stateOf(m); return s === 'done' ? `${num(said(m).v)} ${meterUnit(m)}${usedOf(m) != null ? `, used ${num(usedOf(m))}` : ''}` : s === 'confirm' ? 'The photo is saved' : s === 'access' ? whyOf(m.vis) : m.lv != null ? `Last ${num(m.lv)}${m.lm ? ` in ${month(m.lm)}` : ''}` : 'No reading yet'; };
-const meter = m => h('.wlk', {}, h('i.' + ic(m), {}, icon(ic(m), 19)), h('div', {}, h('b', { dir: 'auto' }, meterName(m)), h('small', { dir: 'auto' }, about(m))), tag(m.w ? 'Waiting' : stateName[stateOf(m)], stateTone[stateOf(m)]));
+const meter = m => h('.mt1.' + ic(m), {}, icon(ic(m), 20), h('div', {}, h('b', { dir: 'auto' }, meterName(m)), h('small', { dir: 'auto' }, m.w ? 'Waiting to be sent' : about(m))));
 const readIt = u => { straight = { id: u.id, pic: touch() ? camera() : null }; app.open(u); }, noWay = u => { straight = { id: u.id, access: true }; app.open(u); }, confirm9 = L => confirmPage(toConfirm(L), async () => { await app.mode('read'); });
 const nothing = h('.nol9', {}, h('p', {}, 'You have no list yet. Scan your list, or choose your houses on the map.'), h('button.btn', { type: 'button', onclick: () => ownPage(u => app.openHouse(u)) }, icon('list'), 'Get my list'));
-export function walkPanel() {
+export function walkPanel(pen) {
   if (!R.month) return { title: 'Reading', sub: 'Loading the meters', ids: [], empty: 'Loading the meters' };
   const U = [...R.by.keys()].map(id => find(id)).filter(u => u && of(u).length), { all, done } = tally(), W = waiting().length, wide = app.wide(), none = !R.all && !R.given && !R.own, N = { all: U.length }; for (const [k] of STATES) N[k] = U.filter(u => has(of(u), k)).length;
   const L = near.sort(U.filter(u => has(of(u), tab) && (!words || [u.en, u.dv, u.n, ...(u.b ?? []).flatMap(b => [b.en, b.dv]), ...of(u).flatMap(m => [m.no, m.sub, m.ln])].some(t => norm(t).includes(words)))), R.last);
   if (!W) note = null; else if (!note || noted !== W) { noted = W; note = h('button.note.warn.nt9', { type: 'button', onclick: () => waitPage() }, icon('off', 20), h('span', {}, `${W} waiting to send`), icon('arrow', 18)); }
   return {
-    title: `${R.test ? 'Test, ' : ''}${none ? 'Reading' : listOn() || !R.all ? 'My list' : 'Reading'}, ${monthName(R.month)}`, sub: all ? `${num(done)} of ${num(all)} meters done` : none ? 'You have no list yet' : 'No meters yet', short: none ? 'No list yet' : `${R.test ? 'Test, ' : ''}${num(done)} of ${num(all)}${N.confirm ? `, ${num(N.confirm)} to confirm` : ''}${W ? `, ${W} to send` : ''}`, bar: none ? null : all ? done / all : 0, tool: { icon: 'list', name: 'The list, with photos', go: () => listPage() },
-    top: none ? [note] : [note, wide && find9, flt9(N, tab)], ids: L.map(u => u.id),
+    title: `${R.test ? 'Test, ' : ''}${none ? 'Reading' : listOn() || !R.all ? 'My list' : 'Reading'}, ${monthName(R.month)}`, sub: all ? `${num(done)} of ${num(all)} meters done` : none ? 'You have no list yet' : 'No meters yet', short: none ? 'no list yet' : `${num(done)} of ${num(all)}`, bar: none ? null : all ? done / all : 0, tool: { icon: 'list', name: 'The list, with photos', go: () => listPage() },
+    colors: none ? null : colours(N, tab, pick9), top: none ? [note] : [note, wide && find9, pen], ids: L.map(u => u.id),
     row(u) { const M9 = of(u), S = M9.filter(m => has([m], tab)), m = S[0] ?? M9[0], s = tab === 'all' ? together9(M9) : tab, far = near.away(u); return { icon: ic(m), tone: ic(m), text: [S.length > 1 ? count(S.length) : s === 'access' ? whyOf((S.find(x => x.vis) ?? m).vis ?? {}) : s === 'done' && usedOf(m) != null ? `Used ${num(usedOf(m))} ${meterUnit(m)}` : kind(m), s !== 'done' && far].filter(Boolean).join(', '), end: s === 'done' && S.length === 1 ? tag(num(said(m).v), 'ok') : tag(stateName[s], stateTone[s]) }; },
-    card(u) { const M9 = of(u), left = M9.filter(open9), wait = M9.filter(m => stateOf(m) === 'confirm'), S = left.length ? left : wait.length ? wait : M9, far = near.away(u); return [h('.wlh', {}, app.bubble(u, 42, 21), h('div', {}, h('b', { dir: 'auto' }, title(u)), h('small', {}, [left.length ? L[0] === u ? 'Next house' : '' : wait.length ? 'Only the number is missing' : 'This house is done', far].filter(Boolean).join(', ') || count(left.length)))), S.slice(0, 2).map(meter), S.length > 2 && h('p.hn', {}, `And ${count(S.length - 2)} more`),
-      left.length > 0 ? [btn('Take the photo', 'cam', () => readIt(u)), left.some(m => !m.vis) && h('button.link.ctr9', { type: 'button', onclick: () => noWay(u) }, 'No access')] : wait.length > 0 && btn('Confirm the number', 'check', () => confirm9(wait))]; },
+    card(u) { const M9 = of(u), left = M9.filter(open9), wait = M9.filter(m => stateOf(m) === 'confirm'), S = left.length ? left : wait.length ? wait : M9, far = near.away(u), next = L[L.indexOf(u) + 1];
+      return [h('.wlh', {}, h('div', {}, h('h2', { dir: 'auto' }, title(u)), h('small', {}, [left.length ? L[0] === u ? 'Next house' : '' : wait.length ? 'Only the number is missing' : 'This house is done', far].filter(Boolean).join(', ') || count(left.length))),
+          !u.loose && h('button.rb.grey', { type: 'button', 'aria-label': 'Show direction', onclick: () => app.way(u) }, icon('nav', 21)), next && h('button.rb.grey', { type: 'button', 'aria-label': 'Next house', onclick: () => app.front(next.id) }, icon('next', 22))),
+        h('.mtl', {}, S.slice(0, 2).map(meter)), S.length > 2 && h('p.hn', {}, `And ${count(S.length - 2)} more`),
+        left.length > 0 ? h('.act', {}, left.some(m => !m.vis) && h('button.btn.soft.nac', { type: 'button', onclick: () => noWay(u) }, 'No access'), btn('Take the photo', 'cam', () => readIt(u))) : wait.length > 0 && btn('Confirm the number', 'check', () => confirm9(wait))]; },
     empty: words ? 'Nothing found' : none ? nothing : !all ? 'No meters yet. Someone adds them in Meters.' : { all: 'This list is empty', todo: N.confirm ? `Everything has a photo. ${num(N.confirm)} to confirm.` : listOn() ? 'Your list is done' : 'All meters are read this month', confirm: 'Nothing to confirm', access: 'No house without access', done: 'Nothing is read yet' }[tab]
   };
 }

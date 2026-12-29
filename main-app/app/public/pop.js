@@ -33,6 +33,7 @@ export function popUp(u, app, moving) {
     put(el, head(u, title(u), [c?.name, u.n && title(u) !== `Plot ${u.n}` && `Plot ${u.n}`].filter(Boolean).join(', ')), markLine(u), shopBox(shop), h('.act', {}, G.ok('way') && btn('Show direction', 'nav', () => A.way(u)), h('button.sq', { type: 'button', 'aria-label': 'Share', title: 'Share', onclick: () => share(title(u), u.id) }, icon('share', 20), !G.ok('way') && 'Share')),
       h('.qs', {}, shop?.phone && h('a.qa', { href: 'tel:' + shop.phone.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call')),
       h('.rsc', {}, bizList(u, a, true)),
+      A.more?.() && !u.biz && h('button.cor', { type: 'button', onclick: () => A.full(u) }, icon('list', 18), 'House details', icon('next', 17)),
       A.fix() && !A.offline() && h('button.cor', { type: 'button', onclick: () => u.en || u.dv ? choose(u) : suggest(u) }, icon('pen', 18), u.en || u.dv ? 'Suggest a correction' : 'Do you know this house?', icon('next', 17))); const n = el.querySelector('.qs'); n.hidden = !n.childElementCount; short(); popPlace(); };
   let still = !moving; fill(null); if (moving) setTimeout(() => { still = true; if (el === mine) fitIn(); }, 1000); else fitIn();
   if (!A.offline() && (A.shop(u) || u.biz || u.b?.length)) api('GET', 'address/' + (u.house?.id ?? u.id), null, { silent: true }).then(a => { if (el === mine && !el.querySelector('form')) { fill(a); if (still) fitIn(); } }).catch(() => {});

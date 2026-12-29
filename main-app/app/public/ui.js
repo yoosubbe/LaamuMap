@@ -6,7 +6,7 @@ export const h = (tag, a = {}, ...kids) => {
   e.append(...kids.flat(9).filter(x => x != null && x !== false).map(x => x instanceof Node ? x : String(x))); return e;
 };
 export const put = (el, ...k) => el.replaceChildren(...k.flat(9).filter(Boolean));
-const I = {
+const I = { grid: '<rect x="4" y="4" width="6.500" height="6.500" rx="1.800"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.800"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.800"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.800"/>', pause: '<path d="M8.500 5.500v13M15.500 5.500v13" stroke-width="3"/>',
   cup: '<path d="M5 9.500h11.500V14a4.500 4.500 0 0 1-4.500 4.500H9.500A4.500 4.500 0 0 1 5 14zM16.500 10.500h1.300a2.200 2.200 0 0 1 0 4.400h-1.400M8.200 3.800v2.500M11 3.800v2.500M13.800 3.800v2.500M4.500 21h13"/>',
   cable: '<circle cx="5" cy="18.5" r="2.200"/><circle cx="19" cy="5.500" r="2.200"/><path d="M7.200 18.500H11a3 3 0 0 0 3-3v-7a3 3 0 0 1 2.800-3"/>', chev: '<path d="m6.500 9.500 5.500 5.500 5.500-5.500"/>', next: '<path d="m9.500 6.500 5.500 5.500-5.500 5.500"/>', puzzle: '<path d="M9 4.500a2 2 0 0 1 4 0V7h5v5h-1.500a2 2 0 0 0 0 4H18v4.500h-5V19a2 2 0 0 0-4 0v1.500H4V15h1.500a2 2 0 0 0 0-4H4V7h5z"/>',
   door: '<path d="M6 20.500V4.500h12v16M3.500 20.500h17M14.500 12.500v.6"/>', road: '<circle cx="12" cy="12" r="8.700"/><path d="M7.500 12h9" stroke-width="3"/>',

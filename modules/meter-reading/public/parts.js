@@ -19,5 +19,8 @@ export const finder = (say, on) => { const i = h('input', { type: 'search', plac
 // The same tabs are given back while nothing on them changed.
 export const tabs = pick => { let was = '', e; return (opts, now) => { const k = JSON.stringify([opts, now]); if (k !== was) { was = k; e = seg(opts, now, pick); } return e; }; };
 
+// The colours of the map with how many houses each has, for the bar of the panel. A tap shows only those, a second tap shows all again.
+export const colours = (N, now, pick, more = []) => [...STATES, ...more].map(([id, name]) => ({ id, name, n: num(N[id] ?? 0), color: id === 'check' ? '#ffb4a8' : R.colors[id] ?? '#ffffff', on: id === now, go: () => pick(id === now ? 'all' : id) }));
+
 // The filters, each with its colour and how many. The same row is given back while nothing on it changed.
 export const filters = pick => { let was = '', e; return (N, now, more = []) => { const L = [['all', 'All'], ...STATES, ...more], k = JSON.stringify([N, now, R.colors]); if (k !== was) { was = k; e = h('.flt9', { role: 'group', 'aria-label': 'Show' }, L.map(([id, t]) => h('button' + (id === now ? '.on' : ''), { type: 'button', 'aria-pressed': String(id === now), onclick: () => pick(id) }, id !== 'all' && h('i', { style: `background:${id === 'check' ? '#d94a3a' : R.colors[id] ?? '#ffffff'}` }), `${t} ${num(N[id] ?? 0)}`))); } return e; }; };

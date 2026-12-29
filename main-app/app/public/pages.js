@@ -1,9 +1,10 @@
 // Pages that open from the side panel and from Settings.
-import { h, put, icon, api, toast, store, form, input, card, item, sw, btn, page, closePage, clean, ask, safe, when, shrink, uuid, sees } from './ui.js';
+import { h, put, icon, api, toast, store, form, input, card, item, tag, sw, btn, page, closePage, clean, ask, safe, when, shrink, uuid, sees } from './ui.js';
 import { M, find, title, redraw } from './map.js';
 import { G, matchPage } from './layers.js';
 import { call } from './mods.js';
 import { able, running, locPause } from './where.js';
+import { compassAsk } from './turn.js';
 import { okPlace } from './geo.js';
 
 /* ---------- text size, for each person ---------- */
@@ -13,7 +14,7 @@ export function applySize(k = sizeNow()) { const z = F()[k]; document.documentEl
 addEventListener('resize', () => applySize());
 export function mySettings(me, offline, password) {
   const box = h('.szs', { role: 'radiogroup', 'aria-label': 'Text size' }), draw = () => put(box, SIZES.map(([k, t], i) => h('button.sz' + (sizeNow() === k ? '.on' : ''), { type: 'button', role: 'radio', 'aria-checked': String(sizeNow() === k), onclick: async () => { store.set('size', k); applySize(); draw(); if (me && !offline) try { await api('PUT', 'prefs', { size: k }); me.prefs = { ...me.prefs, size: k }; } catch (e) { toast(e.message); } } }, h('b', { style: `font-size:${[15, 18, 22, 26][i]}px` }, 'Aa'), h('small', {}, t)))); draw();
-  page('My settings', me ? 'Only for you, on every phone and computer' : 'Kept on this device', h('h3', {}, 'Text size'), box, h('h3', {}, 'Preview'), card(item('home', 'Autumn Villa', 'House', h('b', {}, 'Plot 12'))), me && able() && okPlace(G.place) && [h('h3', {}, 'Location'), card(item('pin', running() ? 'Location is on' : 'Location is off now', running() ? 'Turn it off for a while to save battery' : 'Turn it on again', icon('next', 17), async () => { await closePage(); locPause(); }))], me && !offline && [h('h3', {}, 'Account'), card(item('key', 'Change password', me.username, icon('next', 17), () => password()))]);
+  page('My settings', me ? 'Only for you, on every phone and computer' : 'Kept on this device', h('h3', {}, 'Text size'), box, h('h3', {}, 'Preview'), card(item('home', 'Autumn Villa', 'House', h('b', {}, 'Plot 12'))), me && able() && okPlace(G.place) && [h('h3', {}, 'Location'), card(item('pin', running() ? 'Location is on' : 'Location is off now', running() ? 'Turn it off for a while to save battery' : 'Turn it on again', icon('next', 17), async () => { await closePage(); locPause(); }), compassAsk() && item('spin', 'Turn with the compass', compassAsk().on ? 'On until you close the app' : 'The map turns the way your phone points. The iPhone asks you each time.', compassAsk().on ? tag('On', 'ok') : icon('next', 17), async () => { const on = await compassAsk().ask(); toast(on ? 'The map turns with the compass' : 'The map still turns the way you move'); mySettings(me, offline, password); }))], me && !offline && [h('h3', {}, 'Account'), card(item('key', 'Change password', me.username, icon('next', 17), () => password()))]);
 }
 
 /* ---------- house photos ---------- */

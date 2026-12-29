@@ -1,8 +1,8 @@
 // Meter reading: the three ways to use the map (Read, Check, Meters), the pages, and what a house shows.
 import { h, icon, api, toast, form, input, select, card, row, item, tag, btn, page, closePage, ask, clean, safe, when, monthName, num, colorField, sees, M, view, find, show, boxOf, toScreen, pad, title, app } from '../../kit.js';
-import { R, STATES, stateOf, stateName, stateTone, whyOf, accessPage, kindOf9, said, usedOf, sentOf, listName, second, valueName, costOf, totalOf, mayFix, fixPage, money, loadMonth, loadQueue, flush, waiting, status, needsCheck, isDone, readPage, waitPage, meterName, meterUnit, thisMonth, mineOf, listOn} from './read.js';
+import { R, STATES, stateOf, stateName, stateTone, whyOf, accessPage, kindOf9, said, usedOf, sentOf, listName, second, valueName, costOf, totalOf, mayFix, fixPage, money, loadMonth, loadQueue, flush, waiting, status, needsCheck, isDone, readPage, waitPage, meterName, meterUnit, thisMonth, mineOf, listOn, tally} from './read.js';
 import { toConfirm, confirmPage, photoOf, ownPage } from './list.js';
-import { everyPanel, enterEvery, mineNow, checking } from './every.js';
+import { everyPanel, enterEvery, mineNow } from './every.js';
 import { metered, loadMetered, enterMeters, forgetMeters, metersPanel, meterCard, missing, houseRows, named } from './meters.js';
 import { walkPanel, startWalk, goStraight } from './walk.js';
 import { between } from './bill.js';
@@ -19,10 +19,12 @@ const can = r => app.can(r), on = r => can(r) && !app.offline();
 // White is drawn too, because the land has a colour of its own.
 const colorOf = t => R.colors[t] ?? null, sees9 = () => can('meter-reading.all') || can('check') || can('assign');
 const readFill = u => { const t = listOn() && !mineOf(u.id) ? null : status(u.id); return t ? colorOf(t) : null; }, key = (c, t) => h('span', {}, h('i', { style: `background:${c}` }), t);
+// The colours themselves are in the bar of the list. Here is only what is out of the ordinary.
 function readChips() {
-  const mine = on('check') || on('fields'), leg = STATES.map(([k, t]) => key(colorOf(k), t));
-  return [R.test && h('.legend.on8', { role: 'status' }, 'Test mode'), h((mine ? 'button' : '') + '.legend', mine ? { type: 'button', onclick: readingColors, 'aria-label': 'What the colours mean. Change the reading colours' } : {}, leg, mine && icon('pen', 15)), app.offline() && h('.legend.off', {}, icon('off', 18), 'No internet')];
+  const W = app.wide() ? 0 : waiting().length;
+  return [R.test && h('.legend.on8', { role: 'status' }, 'Test mode'), app.offline() && h('.legend.off', {}, icon('off', 18), 'No internet'), W > 0 && h('button.legend', { type: 'button', onclick: () => waitPage() }, icon('up', 18), `${W} waiting to send`)];
 }
+let pen = null; const penOf = () => on('check') || on('fields') ? pen ??= h('button.link.pen8', { type: 'button', onclick: () => readingColors() }, icon('pen', 15), 'Change the colours') : null;
 const openHistory = safe(async (u, id, back) => { const at = M.sel, a = await api('GET', 'address/' + u.id); if (M.sel !== at) return; clean(); historyCard(u, a.meters, id, { sheet: k => app.sheet(k), back: back ?? (() => app.open(u, false, true)), again: x => openHistory(u, x, back), can, offline: app.offline() }); });
 
 /* ---------- Read ---------- */
@@ -87,9 +89,9 @@ export default function start() {
   R.changed = () => { app.chips(); if (['read', 'check'].includes(app.now())) { app.base(); app.panel(); } app.badges(); };
   return {
     modes: [
-      { id: 'read', name: 'Reading', about: 'Read the meters, house by house', icon: 'gauge', can: () => can('read'), offline: true, follow: true, fill: readFill, fade: u => listOn() && !mineOf(u.id), chips: readChips, panel: walkPanel, card: readCard, enter: async () => { startWalk(); await loadMonth(); if (app.now() === 'read') toMine(); } },
-      { id: 'check', name: 'Progress of everyone', about: 'Who has read what this month', icon: 'people', can: sees9, fill: u => { const t = mineNow(u.id); return t === 'check' ? '#ffb4a8' : t && colorOf(t); }, chips: () => checking() ? h('.legend', {}, key('#ffb4a8', 'Needs checking')) : readChips(), panel: () => everyPanel(can('check') && monthPage), card: u => can('check') && needsCheck(u.id) ? checkCard(u) : everyCard(u), enter: () => { enterEvery(); return loadMonth(); } },
-      { id: 'meters', name: 'Add meters', about: 'Put a meter on a house', icon: 'bolt', can: () => can('addmeters'), fill: u => metered[u.id] ? '#c9deec' : u.h ? '#fff3d6' : null, chips: () => h('.legend', {}, key('#c9deec', 'Has a meter'), key('#fff3d6', 'No meter yet')), panel: metersPanel, card: meterCard, enter: enterMeters }],
+      { id: 'read', name: 'Reading', about: 'Read the meters, house by house', icon: 'gauge', can: () => can('read'), offline: true, follow: true, fill: readFill, fade: u => listOn() && !mineOf(u.id), chips: readChips, panel: () => walkPanel(penOf()), card: readCard, enter: async () => { startWalk(); await loadMonth(); if (app.now() === 'read') toMine(); } },
+      { id: 'check', name: 'Progress of everyone', about: 'Who has read what this month', icon: 'people', can: sees9, fill: u => { const t = mineNow(u.id); return t === 'check' ? '#ffb4a8' : t && colorOf(t); }, short: 'Everyone', chips: readChips, panel: () => everyPanel(can('check') && monthPage, penOf()), card: u => can('check') && needsCheck(u.id) ? checkCard(u) : everyCard(u), enter: () => { enterEvery(); return loadMonth(); } },
+      { id: 'meters', name: 'Add meters', short: 'Meters', about: 'Put a meter on a house', icon: 'bolt', can: () => can('addmeters'), fill: u => metered[u.id] ? '#c9deec' : u.h ? '#fff3d6' : null, chips: () => h('.legend', {}, key('#c9deec', 'Has a meter'), key('#fff3d6', 'No meter yet')), panel: metersPanel, card: meterCard, enter: enterMeters }],
     pages: [
       { id: 'upload', after: 'read', icon: 'file', name: 'Upload my list', about: 'Sheet, photo, Excel or PDF', can: () => can('read'), open: () => uploadPage() },
       { id: 'all', icon: 'list', name: 'All meters', about: 'Find, change or move a meter', can: () => can('meters'), open: () => metersPage() },
@@ -98,6 +100,8 @@ export default function start() {
       { id: 'report', icon: 'file', name: 'Monthly report', about: 'All readings, with Excel', can: () => can('check'), open: () => monthPage() },
       { id: 'waiting', icon: 'up', name: 'Waiting to send', about: 'Not sent from this phone yet', can: () => can('read'), open: () => waitPage(), badge: () => waiting().length }],
     settings: [{ icon: 'money', name: 'Electricity prices', text: 'For the bill amount of a reading', can: () => can('settings'), open: pricesPage }, { icon: 'colors', name: 'Reading colours', text: 'To read, to confirm, no access and done', can: () => can('check') || can('fields'), open: back => readingColors(back) }, { icon: 'spin', name: 'Test mode', text: 'Try the reading in the field. Nothing counts.', can: () => can('settings'), open: trialPage }, { icon: 'image', name: 'Photos for training', text: 'How well photos are read, and the file to download', can: () => can('settings'), open: samplesPage }],
+    // The card above the search, for someone with a list that is not finished.
+    work: () => { const { all, done } = tally(); return R.month && listOn() && can('read') && done < all && { mode: 'read', text: `${num(done)} of ${num(all)}`, bar: done / all }; },
     quick: (u, a) => [can('read') && a?.meters?.some(m => !m.hid) && { name: 'New reading', icon: 'cam', main: true, mode: 'read' }, on('addmeters') && { name: 'Meters', icon: 'bolt', mode: 'meters' }].filter(Boolean),
     rows: (u, a, b) => houseRows(u, a, b, (id, back) => openHistory(u, id, back)),
     house: (u, a) => a.meters?.length > 1 && together(a.meters),
