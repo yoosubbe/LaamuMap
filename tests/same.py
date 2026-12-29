@@ -1,12 +1,14 @@
 # same.py save before.json   on the old version,   same.py check before.json   after the update. Everything a person could see must still be there.
-import requests,sys,json,os,hashlib
+import requests,sys,json,os,hashlib,time
 B=os.environ.get('FM_URL','http://localhost:8080')+'/api/'
 def S(u,p):
   s=requests.Session();s.headers['X-App']='1';r=s.post(B+'login',json=dict(username=u,password=p));assert r.ok,r.text;return s
 WHO=[('admin01','admin-pass-1')]+[(n,'own-pass-99') for n in ('owner01','taker01','adder01','plain01','import01')]
 o={}
 def get(s,n,p):
-  r=s.get(B+p);o[n+' '+p]=dict(code=r.status_code,body=r.json() if 'json' in r.headers.get('content-type','') else hashlib.sha256(r.content).hexdigest() if 'xlsx' not in p else 'xlsx')
+  r=s.get(B+p)
+  if r.status_code==429:time.sleep(61);r=s.get(B+p) # so many questions in one minute are only allowed to people who are signed in
+  o[n+' '+p]=dict(code=r.status_code,body=r.json() if 'json' in r.headers.get('content-type','') else hashlib.sha256(r.content).hexdigest() if 'xlsx' not in p else 'xlsx')
 for n,p in WHO+[('public',None)]:
   s=S(n,p) if p else requests.Session();get(s,n,'map');m=o[n+' map']['body']
   for x in ('state','users','fields','history','options','houses','month','checks','lists','corrections','photos','lines/removed','points','mapversions','metered','readings.xlsx','settings','logo'):get(s,n,x)
