@@ -127,3 +127,11 @@ Then he wrote: "close the gaps, and still keep gan as partaly draft. open for im
 - At the sports field in Mukurimagu and at the narrow neck in the north the drawing leaves almost no room, so the green is thinner there and lies a few metres over the edge of the plot.
 - Gan stays partly a draft: drives, mapping points and a later drawing may still change it, also the green and the white pieces.
 - Built in 2.10.0: the green, the white pieces and the word "Draft" at Settings, Islands, Gan. The main app chat now corrects English names with another PDF from Yoosuf (ArcMap, December 2023). The drawing itself stays.
+
+## Clean roads and round corners on Gan (29 December 2026)
+"remove these kind of extra lines from gan map. it needs to update its drawings like other islands some wha, make the corner radius like all other maps for the roads in gan. and make an editing tool in the pannel." The editing tool belongs to another chat. Sample shown, not built. Waits for the answer on the card.
+
+- Extra lines are the road edges and second lines of the old drawing that lie on no plot. All are gone on the whole of Gan. Kept: lines between plots, football grounds, harbour walls.
+- Corners of blocks have a radius of 3.5 m, as on the nine islands. Narrow pieces have less. Corners of the open land beside roads are round too.
+- White roads reach the real road edge, without notches. Data: `ready-2/clean.json`. Samples: `gan-map/14 Gan clean roads.jpg` and `15 Gan clean, three wards.jpg`.
+- All 3,615 plots keep their number. Only the large field "New Plots" became smaller, because streets with houses lay on top of it.
