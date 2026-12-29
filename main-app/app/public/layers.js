@@ -1,6 +1,6 @@
 // What lies behind and on the drawing: Google Maps behind it, lines of modules on it.
 import { $, h, put, icon, toast, store, form, input, btn, ask, clean, safe, closePage, mayLeave, num, api, page } from './ui.js';
-import { M, setLayer, view, pad, kick, redraw, toScreen, toMap, stop, zoomBy, endLead, straight, openShown, hasExtra } from './map.js';
+import { M, setLayer, view, pad, kick, redraw, toScreen, toMap, stop, zoomBy, endLead, straight, openShown, hasExtra, openSeen } from './map.js';
 import { okPlace, toWorld, fromWorld, toLl, llToWorld, metresPerUnit, lengthOf, fit } from './geo.js';
 import { app, call } from './mods.js';
 // busy: someone draws, measures or matches on the map. { id, tap(point), cancel() }
@@ -49,12 +49,14 @@ function sync() {
   if (!live) return; const c = toLl(M.place, ...toMap(l + w / 2, hh / 2)), z = Math.log2(view.k / Math.hypot(M.place.a, M.place.b)); try { frame.contentWindow.fmMove(c.lat, c.lng, z); } catch {}
 }
 // Who made the open map. The name is on the map as long as the open map is, and leads to its licence.
-let told = null;
+// Where only the drawings show, nothing is from OpenStreetMap, and there is only the small "i" that leads to the page.
+// Where the map around them shows: the whole line for more than five seconds, then the "i". Their rules allow this.
+let told = null, seen9 = false, at9 = 0, late9 = null;
 function credit() {
-  const on = openShown(), e = $('osm'); if (!on === !e) return; if (!on) return e.remove(); const open = safe(async () => { if (await mayLeave()) { clean(); await creditsPage(); } });
-  // OpenStreetMap allows this: the whole line for more than five seconds, then a small "i" that leads to the same page.
-  told ??= setTimeout(() => { told = true; $('osm')?.classList.add('i9'); }, 7000);
-  $('low').append(h('' + (told === true ? '.i9' : ''), { id: 'osm' }, h('button.inf', { type: 'button', 'aria-label': 'Who made this map', onclick: open }, 'i'), h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap'), h('button', { type: 'button', 'aria-label': 'Who made this map', onclick: open }, 'and others')));
+  const on = openShown(), e = $('osm'); if (!on) return e?.remove(); const now = Date.now(); if (now - at9 > 400 || !e) { at9 = now; seen9 = openSeen(); } else late9 ??= setTimeout(() => { late9 = null; at9 = 0; credit(); }, 450);
+  if (seen9) told ??= setTimeout(() => { told = true; credit(); }, 7000); const small = told === true || !seen9; if (e) return e.classList.contains('i9') !== small && e.classList.toggle('i9', small);
+  const open = safe(async () => { if (await mayLeave()) { clean(); await creditsPage(); } });
+  $('low').append(h('' + (small ? '.i9' : ''), { id: 'osm' }, h('button.inf', { type: 'button', 'aria-label': 'Who made this map', onclick: open }, 'i'), h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap'), h('button', { type: 'button', 'aria-label': 'Who made this map', onclick: open }, 'and others')));
 }
 const ext = (u, t) => h('a', { href: u, target: '_blank', rel: 'noopener' }, t);
 // The words that the licences ask for (ODbL, Copernicus), as short as they may be. The links must stay.

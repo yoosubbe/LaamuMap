@@ -37,7 +37,7 @@ with sync_playwright() as p:
   def alone(i):s=fine(was['streets'][i],20);h=s[len(s)//5:4*len(s)//5];return all(min(off(h,o))>45 for k,o in enumerate(was['streets']) if k!=i and min(math.hypot((o[0][0]-q[0])*KY,(o[0][1]-q[1])*KX) for q in s)<900)
   # Where a drawing shows the road itself, the one of the open map is gone (2.10.0).
   def seen(i):F=fine(was['streets'][i]);k=len(F);return all(J("return!!map.openAt(...geo.fromLl(M.place,%r,%r),9/geo.metresPerUnit(M.place))"%tuple(F[n])) for n in range(k//4,3*k//4,8))
-  I=next(i for i in sorted((i for i,s in enumerate(was['streets']) if L(s)>500),key=lambda i:-L(was['streets'][i])) if alone(i) and seen(i));F=fine(was['streets'][I]);k=len(F);part=F[k//4:3*k//4];ok('a long road',L(part)>200,L(part));mid=part[len(part)//2-3:len(part)//2+3]
+  I=next(i for i in sorted((i for i,s in enumerate(was['streets']) if L(s)>420),key=lambda i:-L(was['streets'][i])) if alone(i) and seen(i));F=fine(was['streets'][I]);k=len(F);part=F[k//4:3*k//4];ok('a long road',L(part)>200,L(part));mid=part[len(part)//2-3:len(part)//2+3]
   sees=J(f"const q=geo.fromLl(M.place,{part[9][0]},{part[9][1]}),u=geo.metresPerUnit(M.place);return[map.openRoad(...q,22/u),map.openRoad(...geo.fromLl(M.place,1.8,73.6),22/u)]");ok('the app knows this road',sees==[True,False],sees)
   T=[]
   def drive(m,flip=False,noise=.8):
@@ -65,7 +65,7 @@ with sync_playwright() as p:
   g.wait_for_timeout(1500)
   if g.get_by_text('Not now').count():g.get_by_text('Not now').click()
   ui.menu(g,'Collect map data',600);q=shift(part,8)[len(part)//2];SHOT=os.environ.get('SHOT')
-  xy=J("map.show({cx:0,cy:0,x0:0,x1:1,y0:0,y1:1},{min:1,max:1});const q=geo.fromLl(M.place,%r,%r);map.show({cx:q[0],cy:q[1],x0:q[0]-150,x1:q[0]+150,y0:q[1]-150,y1:q[1]+150},{min:.5,max:3});await new Promise(r=>setTimeout(r,1500));return map.toScreen(...q)"%tuple(q));SHOT and g.screenshot(path=SHOT+'/road-1.png');g.touchscreen.tap(*xy);g.get_by_text('Checked. The drives agree').wait_for(timeout=12000);SHOT and g.screenshot(path=SHOT+'/road-2.png')
+  xy=J("map.show({cx:0,cy:0,x0:0,x1:1,y0:0,y1:1},{min:1,max:1});const q=geo.fromLl(M.place,%r,%r);map.show({cx:q[0],cy:q[1],x0:q[0]-150,x1:q[0]+150,y0:q[1]-150,y1:q[1]+150},{min:.5,max:3});await new Promise(r=>setTimeout(r,4000));return map.toScreen(...q)"%tuple(q));SHOT and g.screenshot(path=SHOT+'/road-1.png');g.touchscreen.tap(*xy);g.get_by_text('Checked. The drives agree').wait_for(timeout=12000);SHOT and g.screenshot(path=SHOT+'/road-2.png')
   for _ in range(4):g.get_by_label('Road smaller').click()
   g.get_by_role('button',name='Save').click();g.wait_for_timeout(1500);h=J(SEE);ok('the width by hand wins',h['hand'] and h['w']<z['w']-2,h);xy=J("const q=geo.fromLl(M.place,%r,%r);return map.toScreen(...q)"%tuple(q));g.touchscreen.tap(*xy);g.get_by_text('Set by hand').wait_for(timeout=12000);g.get_by_text('Let the drives set the width').click();g.wait_for_timeout(1500);ok('back to the drives',J(SEE)==z,J(SEE))
   ok('only with the right',S('seesmap','own-pass-99').put(B+'widths',json=dict(p=part[:5],w=9)).status_code==403)

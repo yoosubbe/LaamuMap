@@ -55,7 +55,7 @@ function layOpen() {
     const [a0, b0] = OM.from, at = (u, v) => fromLl(M.place, a0 + v / 1e6, b0 + u / 1e6), u9 = metresPerUnit(M.place), turned = Math.atan2(M.place.b, M.place.a), o = {}; keyOM = key;
     const ring = (q, s) => { let x = 0, y = 0; for (let i = 0; i < s.length; i += 2) { const p = at(x += s[i], y += s[i + 1]); i ? q.lineTo(...p) : q.moveTo(...p); } };
     const lineOf = s => { const p = []; let x = 0, y = 0; for (let i = 0; i < s.length; i += 2) p.push(at(x += s[i], y += s[i + 1])); return p; }; const A9 = ownShore(Object.fromEntries(Object.entries(OM.areas).map(([k, L]) => [k, L.map(q => q.map(lineOf))])), shores9.map(s => s.p), u9); for (const k in A9) { o[k] = new Path2D(); const L = o[k + 's'] = []; for (const q of A9[k]) { const path = new Path2D(); for (const p of q) { p.forEach((a, i) => i ? path.lineTo(...a) : path.moveTo(...a)); path.closePath(); } o[k].addPath(path); L.push({ ...box({}, q[0]), path }); } }
-    o.streets = OM.streets.map(s => ({ p: lineOf(s.p), w: s.w / u9 })); o.lines = OM.lines.map(l => { const path = new Path2D(); ring(path, l.p); return { path, w: l.w / u9 }; }); o.ways = OM.ways.map(w => ({ p: lineOf(w.p), w: w.w })); o.titles = OM.roads.map(([t, u, v, a]) => [t, ...at(u, v), a * Math.PI / 180 - turned]); o.spots = OM.spots.map(([t, u, v]) => [t, ...at(u, v)]); laidOM = o;
+    o.streets = OM.streets.map(s => ({ p: lineOf(s.p), w: s.w / u9 })); o.lines = OM.lines.map(l => { const path = new Path2D(); ring(path, l.p); return { path, w: l.w / u9 }; }); o.flat = OM.lines.map(l => box({}, lineOf(l.p))); o.ways = OM.ways.map(w => ({ p: lineOf(w.p), w: w.w })); o.titles = OM.roads.map(([t, u, v, a]) => [t, ...at(u, v), a * Math.PI / 180 - turned]); o.spots = OM.spots.map(([t, u, v]) => [t, ...at(u, v)]); laidOM = o;
   }
   // The causeways between the islands. Where someone drove, the drives say how they run. Other roads move a little with every drive.
   const u = metresPerUnit(M.place), D = M.driven.filter(d => !d.h), trace9 = p => { const q = new Path2D(); p.forEach((a, i) => i ? q.lineTo(...a) : q.moveTo(...a)); return q; }, { strips, streets: all9, own, go } = openShape(laidOM.ways, laidOM.streets, D, u, M.widths), streets = beside(all9, rings9, u);
@@ -80,6 +80,13 @@ export function openAt(x, y, r) {
 export const openLines = () => laidOM?.near ?? [];
 // The land that a drawing shows, with its roads and avenues: there one can go from road to road, also far from the plots.
 export const openGround = c => { for (const p of grounds) c.fill(p, p.rule); };
+// Does the screen show something of the open map now: a road, a causeway, a jetty, the airport, a name, or land that no drawing covers?
+export function openSeen() {
+  if (!laidOM) return false; const c = [[0, 0], [innerWidth, 0], [0, innerHeight], [innerWidth, innerHeight]].map(p => toMap(...p)), v = box({}, c), on = b => b.x0 < v.x1 && b.x1 > v.x0 && b.y0 < v.y1 && b.y1 > v.y0, dot = (x, y) => x > v.x0 && x < v.x1 && y > v.y0 && y < v.y1, O = laidOM;
+  // The land of the first island lies under its own drawing. The shore of a drawing has short pieces of the open map.
+  const E = rings9.filter(r => !r.lane), own = b => { const x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2; return E.some(r => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1); };
+  return O.near.some(on) || O.strips.some(s => (s.b ??= box({}, s.p)) && on(s.b)) || O.piers.some(on) || O.flat.some(on) || O.grounds.some(b => on(b) && !own(b)) || shores9.some(s => on(box({}, s.p)) && s.p.some(p => dot(...p))) || O.names.some(t => dot(t[1], t[2])) || O.spots.some(t => dot(t[1], t[2]));
+}
 export const openShown = () => !!laidOM && tinted();
 // The shore of a drawing itself: a thin beach, the land, and a green edge on the land side.
 function ownLand(c, k) {
@@ -138,7 +145,7 @@ export function setMap(m, preview) {
   lim = { ...box({}, [...ends(M.shapes), ...own, ...M.islands.flatMap(i => i.c ?? []), ...(M.driven ?? []).flatMap(d => d.p)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) start(); if (!preview && 'place' in m) setLayer(M.layer, m.place); if (!preview && M.place && coast) { layOpen(); openMap(); } redraw();
 }
 // Everything that is not a road, for finding the way.
-export const ground = c => { for (const l of lines) if (l.f && !/^#(f{3}|f{6})$/i.test(l.f)) c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); for (const s of M.shapes) c.fill(s.path); };
+export const ground = c => { for (const l of lines) if (l.f && l.e !== 2 && !/^#(f{3}|f{6})$/i.test(l.f)) c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); for (const s of M.shapes) c.fill(s.path); };
 // Houses from a list that have no plot yet. Only staff receive them.
 export const find = id => M.biz.get(id) ?? M.places.get(id) ?? M.byId.get(id) ?? M.loose.get(id);
 

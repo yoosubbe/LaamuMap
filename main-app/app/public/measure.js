@@ -97,6 +97,7 @@ export function openShape(W, S, D, u, H = []) {
 // The roads of the open map stop where a drawing is, because the drawing has its own. R: the land of the drawings, as rings with a box.
 // A road that runs beside that land is the same road a second time, so it goes away too, also a short one a little farther away. What is left reaches the land, so that both are one road.
 export function beside(S, R, u) {
+  R = R.filter(r => r.lane !== 2); // The small white pieces only fill a gap in a road, they are no land of their own.
   const NEAR = 24 / u, STEP = 6 / u, LONG = 45 / u, SAME = 75 / u, out = [];
   // How far it is to the land, below zero inside. Farther than SAME is just "far".
   const land = (x, y) => { let d = 1e9, to = null, inside = false; for (const r of R) { if (x < r.x0 - SAME || x > r.x1 + SAME || y < r.y0 - SAME || y > r.y1 + SAME) continue; const P = r.p; let here = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) {

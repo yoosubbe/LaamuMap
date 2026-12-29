@@ -13,7 +13,7 @@ with sync_playwright() as p:
   if g.get_by_text('Not now').count():g.get_by_text('Not now').first.click()
   ok('shown',J('return map.openShown()'));t=J("return (await fetch(`/v/${B}/openmap.js`)).text()")
   ok('words that nobody may see',not re.search('council|meter.?read|kadhdhoo',t,re.I));ok('licence in the file','OpenStreetMap' in t and 'ODbL' in t and 'Copernicus' in t)
-  a=g.locator('#osm a');ok('link',a.get_attribute('href')=='https://www.openstreetmap.org/copyright' and a.inner_text()=='© OpenStreetMap');ok('it can be tapped',a.is_visible())
+  ok('only the small i where nothing of it shows',g.locator('#osm.i9').count()==1 and g.locator('#osm button.inf').is_visible());J("const q=geo.fromLl(M.place,1.8596,73.5230);map.stop();Object.assign(map.view,{x:q[0],y:q[1],k:.6});map.redraw()");g.wait_for_timeout(900);a=g.locator('#osm a');ok('link',a.get_attribute('href')=='https://www.openstreetmap.org/copyright' and a.inner_text()=='© OpenStreetMap');ok('it can be tapped',a.is_visible())
   # What is on the screen at a spot of the world: the colour of the map there.
   def at(lat,lng,k=.6):J(f"const q=geo.fromLl(M.place,{lat},{lng});map.stop();Object.assign(map.view,{{x:q[0],y:q[1],k:{k}}});map.redraw()");g.wait_for_timeout(500);return J("const c=document.getElementById('map');return [...c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data].slice(0,3)")
   C=J('return map.LAND');rgb=lambda s:[int(s[i:i+2],16) for i in (1,3,5)];near=lambda a,b:all(abs(x-y)<4 for x,y in zip(a,b))
