@@ -33,6 +33,7 @@ import { seedGan, cleanGan, ganRoutes } from './gan.js';
 import { seedIsles } from './isles.js';
 import { nameRoutes, fixNames } from './names.js';
 import { okPlace, metresPerUnit } from './public/geo.js';
+import { pack } from './public/pack.js';
 import { createMove } from './move.js';
 
 const scrypt = promisify(crypto.scrypt), gzip = promisify(zlib.gzip);
@@ -41,6 +42,8 @@ const PUB = path.join(import.meta.dirname, 'public');
 // Changes with every change of the app's files. Phones use it to keep one version together.
 const OWN = crypto.createHash('sha256').update(fs.readdirSync(PUB).sort().filter(f => /\.(js|css|html)$/.test(f)).map(f => f + '\0' + fs.readFileSync(path.join(PUB, f), 'utf8')).join('\0')).digest('hex');
 const SHELL = fs.readdirSync(PUB).filter(f => /\.(js|css)$/.test(f) && !['sw.js', 'old.js', 'gframe.js'].includes(f)).sort();
+// The files that the start page needs, all named at once, so that a phone asks for them together and not one after the other.
+const HEAD = (() => { const S = new Set(), go = f => { if (S.has(f)) return; S.add(f); for (const m of fs.readFileSync(path.join(PUB, f), 'utf8').matchAll(/^(?:import|export)\s[^'"]*?from\s*'\.\/([\w-]+\.js)'/gm)) go(m[1]); }; go('app.js'); return [...S].filter(f => f !== 'app.js'); })();
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json' };
 const sha = t => crypto.createHash('sha256').update(t).digest();
 export async function hash(p) {
@@ -109,7 +112,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const shown = async () => { const o = []; for (const m of host.on()) if (m.man.open?.length && await m.hooks.visitors?.()) o.push({ main: `m/${m.id}/${m.man.open[0]}`, files: m.man.open.map(f => `m/${m.id}/${f}`) }); return o; };
   const userOf = async req => { const token = /(?:^|;\s*)fm=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1], user = token ? (await q('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active', [sha(token)]))[0] : null; if (user) { await withGrants(q, [user], host.offRights()); user.rights = user.everywhere; } return { token, user }; };
 
-  on('GET', 'state', null, async ({ req, user }) => ({ setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: (await setting('public')) === true, search: (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), first: !user && (await setting('public')) === true ? await firstVisit(setting) : undefined, location: (await setting('public')) === true || user ? location.name : undefined, menu: (await setting('public')) === true || user ? menuFor(await setting('menu_names'), user) : undefined, modules: user ? user.must_change_password ? [] : mine(user) : (await setting('public')) === true ? await shown() : [] }));
+  on('GET', 'state', null, async ({ req, user }) => ({ setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: (await setting('public')) === true, search: (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), first: !user && (await setting('public')) === true ? await firstVisit(setting) : undefined, map: user?.must_change_password || !user && (await setting('public')) !== true ? undefined : mapTag(user), location: (await setting('public')) === true || user ? location.name : undefined, menu: (await setting('public')) === true || user ? menuFor(await setting('menu_names'), user) : undefined, modules: user ? user.must_change_password ? [] : mine(user) : (await setting('public')) === true ? await shown() : [] }));
   on('GET', 'leftover', '', async ({ user }) => leftover(user));
   // The person's own settings. They follow the account to every device.
   on('PUT', 'prefs', '', async ({ user, body }) => { need(['s', 'n', 'l', 'x'].includes(body.size), 'Choose a text size.'); await q("UPDATE users SET prefs=prefs||jsonb_build_object('size',$2::text) WHERE id=$1", [user.id, body.size]); return {}; });
@@ -151,13 +154,13 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   });
 
   // 'open' = signed-in people, and everyone while the public map is on.
-  let ready = null;
+  const ready = new Map(); let plain9 = null, wrote = 0; const now8 = () => `${rev} ${wrote} ${new Date().toDateString()}`;
   // The land of the map in use. It is found once for every drawing and then kept.
   const coastNow = async (id, shapes, background) => { const c = await setting('coast'); if (c?.v === id) return c.d; let d = null; try { d = coastOf(shapes.map(s => s.p), background.lines); } catch (e) { console.error('  Coast: ' + e.message); } await q("INSERT INTO settings VALUES('coast',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [JSON.stringify({ v: id, d })]); return d; };
-  on('GET', 'map', 'open', async ({ req, user, send }) => {
-    const pub = !user, ed = can(user, 'edit', 'any'); if (pub) { calm(req, 300); if (ready?.rev === rev) return send(200, null, ready.gz); }
+  const mapFor = async user => {
+    const pub = !user, ed = can(user, 'edit', 'any');
     // V: null when the person has every island, otherwise the islands they see. H: the ones where they have a right. The others are as for the public.
-    const at9 = rev, [m] = await q('SELECT id,background FROM map_versions WHERE is_current'), pm = (await setting('public_marks')) === true, V = await sight(q, user), H = i => home(user, i ?? 1), E = i => can(user, 'edit', i ?? 1), SEEN = V === null ? '' : ` AND ${V === false ? SHOWN : isleSql(V, 'a.location_id')}`;
+    const [m] = await q('SELECT id,background FROM map_versions WHERE is_current'), pm = (await setting('public_marks')) === true, V = await sight(q, user), H = i => home(user, i ?? 1), E = i => can(user, 'edit', i ?? 1), SEEN = V === null ? '' : ` AND ${V === false ? SHOWN : isleSql(V, 'a.location_id')}`;
     const marks = user || pm ? ',a.mark st' : '', bare = s => { if (user && user.isles && !H(s.i) && !pm) delete s.st; if (ed && !E(s.i)) { delete s.u; delete s.d; } };
     const shapes = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,a.is_address h,a.category_id c,a.place_id g,CASE WHEN a.also<>'{}' THEN a.also END o${marks},a.location_id i,a.drawing_id w${ed ? ',a.unverified u,CASE WHEN a.door_x IS NOT NULL THEN json_build_array(a.door_x,a.door_y) END d' : ''},s.points p
       FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=$1${SEEN} ORDER BY a.id`, [m.id]); for (const s of shapes) { bare(s); if (s.i === 1) delete s.i; if (!s.w) delete s.w; }
@@ -166,8 +169,22 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     const o = { background: Array.isArray(m.background) ? m.background : { lines: [...m.background.lines, ...more.lines], texts: [...m.background.texts, ...more.texts] }, ground: more.ground, ...(more.shores.length && { shores: more.shores }), ...land, coast: await coastNow(m.id, shapes.filter(s => !s.w), m.background), colors: colorsOf(await setting('map_colors')), shapes, places, categories: await q('SELECT id,name,color,icon FROM categories ORDER BY position,id'), biz: await onMap(q, user), roads: await q(`SELECT id,name_en en,name_dv dv,spots s,nullif(location_id,1) i FROM roads a WHERE true${SEEN} ORDER BY id`), ...Object.assign({}, ...await host.ask('map', { user })) }; if (pub && o.lines?.length) { const hid = await hiddenAt(q); if (hid) o.lines = o.lines.filter(l => !l.p.some(hid)); } if (o.lines?.length || user) o.unit = await scale(); o.place = await setting('place') ?? null; o.closed = await closedNow(q, all); o.driven = await drivenOn(q, all, can(user, 'map')); const W9 = await widthsOn(q, all); if (W9.length) o.widths = W9; o.speed = await setting('drive_speed');
     if (user) { const g = await setting('google'); Object.assign(o, { google: !!g?.key, strength: (await setting('layer'))?.strength ?? 35 }); if (can(user, 'settings') && (await setting('details_on')) === true) o.extra = await detailsOf(q); const Z = await seesLoose(user); if (Z !== false) { o.loose = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,a.category_id c,nullif(a.location_id,1) i FROM addresses a WHERE a.place_id IS NULL AND (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL OR ${host.holds('a')}) AND ${inIsles(Z, 'a.location_id')} AND NOT ${PLACED}`); } }
     if (V !== null) o.roads = o.roads.filter(r => H(r.i) || !/council/i.test(r.en ?? '')); // a word that people who are not signed in never see
-    if (pub) { ready = { rev: at9, gz: await gzip(JSON.stringify(o)) }; return send(200, null, ready.gz); }
     return o;
+  };
+  // The answer is made once and kept, for each person by themselves, until somebody saves something. Its mark says what is in it: a phone that has the same one does not get it again.
+  const mapKey = user => user ? JSON.stringify([user.id, [...user.grants].map(([r, s]) => [r, s && [...s]]), user.isles && [...user.isles]]) : '';
+  const fresh = r => r?.at === now8();
+  const mapOf = async user => {
+    const k = mapKey(user), had = ready.get(k); if (fresh(had)) { ready.delete(k); ready.set(k, had); return had.p; }
+    const r = { at: now8() }; r.p = (async () => { const b = Buffer.from(pack(await mapFor(user))); return { tag: sha(b).toString('hex').slice(0, 24), gz: await gzip(b, { level: 6 }) }; })(); r.p.then(x => { r.tag = x.tag; }, () => { if (ready.get(k) === r) ready.delete(k); });
+    ready.delete(k); ready.set(k, r); while (ready.size > 16) ready.delete(ready.keys().next().value); return r.p;
+  };
+  // Known without any work, or nothing.
+  const mapTag = user => { const r = ready.get(mapKey(user)); return fresh(r) ? r.tag : undefined; };
+  on('GET', 'map', 'open', async ({ req, res, url, user, send }) => {
+    if (!user) calm(req, 300); if (!url.searchParams.has('p')) { if (user) return mapFor(user); if (!fresh(plain9)) plain9 = { at: now8(), gz: await gzip(JSON.stringify(await mapFor(null))) }; return send(200, null, plain9.gz); }
+    const { tag, gz } = await mapOf(user), H = { 'Cache-Control': 'no-store', 'X-Map': tag }; if (url.searchParams.get('have') === tag) { res.writeHead(204, H); res.end(); return res; }
+    const small = /\bgzip\b/.test(req.headers['accept-encoding'] ?? ''); res.writeHead(200, { ...H, 'Content-Type': 'application/octet-stream', Vary: 'Accept-Encoding', ...(small && { 'Content-Encoding': 'gzip' }) }); res.end(small ? gz : zlib.gunzipSync(gz)); return res;
   });
   // Houses without a place on the map are only for people a module lets see them.
   // null: on every island, a list: on those islands, false: nowhere. A module answers with true, or with the list from where().
@@ -406,6 +423,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     res.end(`<!DOCTYPE html><meta charset="utf-8"><title>Google Maps</title><style>html,body,#g{margin:0;height:100%;overflow:hidden;background:#e4e8ea}</style><div id="g"></div><script nonce="${nonce}" src="/gframe.js"></script><script nonce="${nonce}" async src="https://maps.googleapis.com/maps/api/js?key=${g.key}&v=weekly&loading=async&callback=fmReady"></script>`); return res;
   });
 
+  const small9 = new Map();
   const handler = async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('X-Robots-Tag', 'noindex');
     res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'; frame-src 'self'; manifest-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
@@ -442,7 +460,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
           }
           // The islands that this request touches. The right has to count on each of them.
           let isles = null; if (r.right?.rights && r.right.find) { isles = [...new Set([await r.right.find({ req, url, user, m, body })].flat().filter(i => i != null).map(Number))]; need(isles.every(i => r.right.rights.some(x => can(user, x, i))), 'Your account does not have the right to do this on this island.', 403); }
-          const out2 = await now9.run(isles, () => r.fn({ req, res, url, user, token, m, body, send, isles })); return out2 === res ? undefined : await send(200, out2);
+          const out2 = await now9.run(isles, () => r.fn({ req, res, url, user, token, m, body, send, isles })); if (user && req.method !== 'GET') wrote++; return out2 === res ? undefined : await send(200, out2);
         }
         need(false, 'Not found.', 404);
       }
@@ -455,7 +473,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
         // The link preview needs full addresses. Only this server's own names are used.
         const own = [config.net?.host, tunnel.status().host].find(x => x && x === hostOf(req)) ?? config.net?.host, home = own ? `https://${own}` : '';
         if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=2592000');
-        const a = one && /^[pb]\d+$/.test(one[1]) ? await share.info(one[1]).catch(() => null) : null, S = { TITLE: a ? esc(a.title) : 'LaamuMaps', TEXT: a ? esc(a.text) : `Find any house in ${esc(location.name)} by its English or Dhivehi name.`, PLACE: esc(location.name), URL: `${home}${a ? '/h/' + a.id : '/'}`, IMAGE: `${home}${a ? a.image : '/og.jpg'}`, HOME: home, BUILD };
+        const a = one && /^[pb]\d+$/.test(one[1]) ? await share.info(one[1]).catch(() => null) : null, S = { FILES: HEAD.map(f => `<link rel="modulepreload" href="/v/${BUILD}/${f}">`).join(''), TITLE: a ? esc(a.title) : 'LaamuMaps', TEXT: a ? esc(a.text) : `Find any house in ${esc(location.name)} by its English or Dhivehi name.`, PLACE: esc(location.name), URL: `${home}${a ? '/h/' + a.id : '/'}`, IMAGE: `${home}${a ? a.image : '/og.jpg'}`, HOME: home, BUILD };
         res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => S[k] ?? ''));
       }
       const own2 = /^\/v\/(\w+)\/([\w-]+\.(?:js|css))$/.exec(url.pathname); if (own2) need(own2[1] === BUILD, 'This version is not here any more.', 404);
@@ -470,7 +488,10 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
       const f = path.join(PUB, own2 ? own2[2] : url.pathname === '/app.js' ? 'old.js' : path.basename(url.pathname));
       need(fs.existsSync(f) && fs.statSync(f).isFile(), 'Not found.', 404);
       if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=2592000');
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] ?? 'application/octet-stream', 'Cache-Control': own2 ? 'public, max-age=31536000, immutable' : url.pathname === '/app.js' ? 'no-store' : 'no-cache' });
+      const H = { 'Content-Type': TYPES[path.extname(f)] ?? 'application/octet-stream', 'Cache-Control': own2 ? 'public, max-age=31536000, immutable' : url.pathname === '/app.js' ? 'no-store' : 'no-cache' };
+      // The program is a quarter of its size on the way. It is made small once.
+      if (own2 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) { if (!small9.has(own2[2])) small9.set(own2[2], await gzip(fs.readFileSync(f), { level: 9 })); res.writeHead(200, { ...H, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); return void res.end(small9.get(own2[2])); }
+      res.writeHead(200, H);
       fs.createReadStream(f).pipe(res);
     } catch (e) {
       if (e.status) return send(e.status, { error: e.message });

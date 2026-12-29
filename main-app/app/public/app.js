@@ -1,9 +1,10 @@
 // The map itself: search, houses, names, the menu, signing in. Everything else is in its own file or in a module.
-import { lifted, $, h, put, icon, toast, store, api, hook, safe, ask, form, input, select, sw, btn, page, closePage, mayLeave, clean, share, seg, num } from './ui.js';
+import { lifted, $, h, put, icon, toast, store, api, apiMap, hook, safe, ask, form, input, select, sw, btn, page, closePage, mayLeave, clean, share, seg, num } from './ui.js';
 import { M, KIND, bizAt, roadNameAt, setMap, find, unitOf, partsOf, title, norm, nodv, redraw, kick, select as pick, show, home, homeNext, isleAt, zoomBy, pad, blockOf, view, toScreen, boxOf, atFit, lineAt, start, atStart, LAND, MARK } from './map.js';
 import { app, mods, call, callEach, of, openMods, saveMods, keptMods, dropMods, sendLeft } from './mods.js';
 import { setNames, called, groupOf, keyOf, inMenu } from './menu.js';
-import { keep } from './db.js';
+import { keep, saveMap, savedMap } from './db.js';
+import { unpack } from './pack.js';
 import { G, setPlace, layerTap, menu, menuBtn, closeMenu, resetLayers, cancelBusy, drawLines } from './layers.js';
 import { photoBox, photosPage, mySettings, applySize } from './pages.js';
 import { people } from './groups.js';
@@ -82,7 +83,14 @@ M.fill = (s, u) => {
 };
 M.fade = (s, u) => !picker && !M.preview && !!now()?.fade?.(u, s);
 const needsCopy = () => mods.some(m => of(m, 'modes').some(x => x.offline && x.can()));
-async function loadMap() { const m = await api('GET', 'map'), first = Number(store.get('isle')); if (first) M.first = first; M.drafts = can('map'); const copy = needsCopy() && JSON.stringify(m); setMap(m); setPlace(m); locReady(); if (copy) keep.set('map', { user: me.username, m: copy }); }
+// The map that is saved on this phone, and the mark that says what is in it. "tag": what the server has now, when it knows that already.
+let copy9 = null;
+async function loadMap(tag, early) {
+  const who = me?.username ?? '', mine = copy9?.user === who && copy9.tag ? copy9 : null; let b = mine && tag && tag === mine.tag ? mine.b : null, done = null;
+  if (!b) { const r = early ?? await apiMap(mine?.tag); if (r) { copy9 = { user: who, ...r }; saveMap(who, r.tag, r.b, needsCopy()); } b = (r ?? mine).b; }
+  // It was unpacked already while the server was asked. That one is used once: the map writes into it.
+  if (copy9.m) { if (copy9.b === b) done = copy9.m; copy9.m = null; } const m = done ?? unpack(b), first = Number(store.get('isle')); if (first) M.first = first; M.drafts = can('map'); setMap(m); setPlace(m); locReady();
+}
 
 /* ---------- the top of the screen, and the search ---------- */
 let search = null;
@@ -347,7 +355,7 @@ $('veil').addEventListener('click', () => side(false)); hook.page = () => { if (
 
 /* ---------- account and start ---------- */
 const passwordPage = forced => { const f = form('Save password', async f => { if (f.get('password') !== f.get('again')) throw Error('The two new passwords are not the same.'); await api('POST', 'password', { old: f.get('old'), password: f.get('password') }); clean(); if (forced) boot(); else { await closePage(true); toast('Password changed'); } }, input('Current password', 'old', '', { type: 'password', autocomplete: 'current-password', required: true }), input('New password (at least 8 characters)', 'password', '', { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 }), input('New password again', 'again', '', { type: 'password', autocomplete: 'new-password', required: true })); if (forced) cover('Choose your password', 'You were given a first password. Pick your own to continue.', f); else page('Change password', null, f); };
-async function signOut() { for (const m of mods) if (m.hooks.leave && await m.hooks.leave() === false) return; try { await api('POST', 'logout'); } catch (e) { if (e.status !== 401) return toast(e.message); } await keep.wipe(); await dropMods(); me = null; boot(); }
+async function signOut() { for (const m of mods) if (m.hooks.leave && await m.hooks.leave() === false) return; try { await api('POST', 'logout'); } catch (e) { if (e.status !== 401) return toast(e.message); } await keep.wipe(); copy9 = null; await dropMods(); me = null; boot(); }
 const eyeBox = l => { const i = l.querySelector('input'), b = h('button.eye', { type: 'button', 'aria-label': 'Show the password', onclick: () => { const on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-label', on ? 'Hide the password' : 'Show the password'); put(b, icon(on ? 'eyeoff' : 'eye', 19)); } }, icon('eye', 19)); l.append(b); return l; };
 const lined = (ic, l) => { l.classList.add('lined'); const t = l.firstChild, i = l.querySelector('input'); i.placeholder = t.textContent; const s = h('span.vh', {}, t.textContent); t.replaceWith(s); l.prepend(icon(ic, 18)); return l; };
 const loginForm = () => { const f = form('Sign in', async f => { await api('POST', 'login', { username: f.get('username'), password: f.get('password') }, { silent: true }); clean(); await boot(); }, lined('user', input('Username', 'username', '', { required: true, autocomplete: 'username', autocapitalize: 'none' })), eyeBox(lined('lock', input('Password', 'password', '', { type: 'password', autocomplete: 'current-password', required: true })))); f.dataset.loose = '1'; f.lastChild.prepend(icon('out', 18)); return f; };
@@ -372,19 +380,19 @@ const linked = () => /^\/h\/([pb]\d+)/.exec(location.pathname)?.[1] ?? /^#([pb]\
 let hasTerms = false; const start9 = async () => { await welcome(); if (!$('cover').firstChild) locAsk(); };
 async function boot() {
   picking = null; choosing = whole = false; panelOff(); dropPicker(); clean(); wayEnd(); pinEnd(); leave(); collectEnd(); popOff(); locOff(); resetLayers(); newPhotos = newFixes = newNames = 0; M.preview = false; document.querySelectorAll('.pick,.ask').forEach(e => e.remove()); for (const i of ['top', 'dock', 'chips', 'tool', 'sheet', 'page', 'side']) put($(i)); $('sheet').className = ''; $('side').className = ''; hub = null; badges = []; mods.length = 0; loc = null; $('veil').hidden = true; document.body.className = ''; pick(null); M.picks = null; M.hits = new Set(); filter = null; offline = false;
-  let kept = null, s; try { s = await api('GET', 'state', null, { silent: true }); }
-  catch (e) { const k = await keep.get('me'), m = await keep.get('map'); if (e.status || !k || !m || m.user !== k.username) return cover('LaamuMaps', e.message, btn('Try again', null, boot)); s = { user: k }; offline = true; Object.assign(s, await keptMods()); kept = JSON.parse(m.m); }
+  let kept = null, s; const saved9 = copy9 ? Promise.resolve(copy9) : savedMap().then(c => { if (c?.b) try { c.m = unpack(c.b); } catch { return null; } return c; }), early9 = saved9.then(c => c?.tag ? null : apiMap(null, true).catch(() => null)); /* nothing saved: the map is asked for at once */ try { s = await api('GET', 'state', null, { silent: true }); }
+  catch (e) { const k = await keep.get('me'), m = await saved9; if (e.status || !k || !m || m.user !== k.username) return cover('LaamuMaps', e.message, btn('Try again', null, boot)); s = { user: k }; offline = true; Object.assign(s, await keptMods()); kept = m.old ? JSON.parse(m.old) : m.m ?? unpack(m.b); }
   me = s.user; setNames(s.menu); app.location = s.location ?? ''; isPublic = !!s.public; gate = s.search !== 'open'; canFix = !!s.fix; G.needLoc = s.loc !== false; G.off = new Set(me ? [] : s.off ?? []); M.turn = G.ok('turn'); hasTerms = !!s.first; visitIs(s.first); look0 = s.signin ?? look0; if (me?.prefs?.size) store.set('size', me.prefs.size); applySize();
   if (s.setup) return s.local ? cover('Welcome', 'Create the first admin account for LaamuMaps.', form('Create admin', async f => { if (f.get('password') !== f.get('again')) throw Error('The two passwords are not the same.'); await api('POST', 'setup', { username: f.get('username'), password: f.get('password') }); clean(); await boot(); }, input('Username', 'username', '', { required: true, autocapitalize: 'none' }), input('Password (at least 8 characters)', 'password', '', { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 }), input('Password again', 'again', '', { type: 'password', autocomplete: 'new-password', required: true }))) : cover('Not ready yet', 'Open the app on the server computer first to create the admin account.');
   if (!me && !isPublic) return cover(look0?.title || 'LaamuMaps', look0?.note, loginForm());
   // Other rights than before, or no account any more: the copies on this phone go. What waits to be sent stays.
-  const had9 = offline ? null : await keep.get('me'), of9 = u => JSON.stringify([u?.username, [...u?.rights ?? []].sort(), Object.entries(u?.at ?? {}).sort(), u?.isles ?? null]); if (had9 && of9(had9) !== of9(me)) { await keep.wipe(); await dropMods(); }
+  const had9 = offline ? null : await keep.get('me'), of9 = u => JSON.stringify([u?.username, [...u?.rights ?? []].sort(), Object.entries(u?.at ?? {}).sort(), u?.isles ?? null]); if (had9 && of9(had9) !== of9(me)) { await keep.wipe(); await dropMods(); copy9 = null; } else copy9 = await saved9; if (copy9 && copy9.user !== (me?.username ?? '')) { copy9 = null; await keep.del('map'); }
   if (me?.mustChange) return passwordPage(true);
   await openMods(s.modules); if (kept) { setMap(kept); setPlace(kept); } if (offline && !modes().some(m => m.offline)) return cover('LaamuMaps', 'There is no internet. Connect to the internet and try again.', btn('Try again', null, boot));
   put($('cover')); const want = store.get('mode'), has = modes(); mode = me && !alone(want) && has.some(m => m.id === want) ? want : 'view'; if (offline) mode = has.find(m => m.offline).id; autoFol = !!now()?.follow; M.dots = mode === 'edit' && can('edit');
   if (!offline && needsCopy()) { keep.set('me', me); saveMods(s); }
   topBar(); tools(); hub = mode === 'view' ? null : groupAt(); pageAt = null; side(false, true);
-  if (!offline) { try { await loadMap(); } catch (e) { return cover('LaamuMaps', e.message, btn('Try again', null, boot)); } } chips(); redraw(); base(); await callEach('boot', mode); chips(); app.base();
+  if (!offline) { try { const e9 = await early9; await loadMap(s.map, e9); } catch (e) { return cover('LaamuMaps', e.message, btn('Try again', null, boot)); } } chips(); redraw(); base(); await callEach('boot', mode); chips(); app.base();
   if (me && !offline) sendLeft(me.username).then(n => n && toast(`${n} ${n === 1 ? 'reading was' : 'readings were'} still on this phone. Sent, and someone checks ${n === 1 ? 'it' : 'them'}.`));
   if (offline) toast('No internet. You can keep working.'); const u = find(linked()); if (u) openUnit(unitOf(u), true); else if (linked()) { history.replaceState(null, '', '/'); toast('This address is not on the map.'); } if (wantSearch && me) search.focus(); wantSearch = false; countPhotos(); start9();
   for (const f of ['16px Faruma', '16px Figtree', '600 16px Figtree']) document.fonts.load(f, f.includes('Fa') ? 'އ' : 'a').then(redraw);

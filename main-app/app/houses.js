@@ -4,7 +4,9 @@ export const norm = s => (s ?? '').normalize('NFC').toLowerCase().replace(/[\s'â
 // How many letters two names differ. 9 means: too different to look at.
 export const far = (a, b) => { if (Math.abs(a.length - b.length) > 2) return 9; let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; };
 // True when the house "a" has a plot on the map in use.
-export const PLACED = "EXISTS(SELECT 1 FROM plot_shapes s JOIN map_versions v ON v.id=s.map_version_id JOIN addresses b ON b.id=s.address_id WHERE v.is_current AND (b.id=a.id OR b.place_id=a.id))";
+// Written with lists, not with EXISTS ... OR: with all islands that took the database more than a second each time.
+const NOW9 = "FROM plot_shapes s JOIN map_versions v ON v.id=s.map_version_id";
+export const PLACED = `(a.id IN (SELECT s.address_id ${NOW9} WHERE v.is_current) OR a.id IN (SELECT b.place_id ${NOW9} JOIN addresses b ON b.id=s.address_id WHERE v.is_current AND b.place_id IS NOT NULL))`;
 
 // Every new house takes the next number. Numbers of houses that are gone stay with them, so Undo and old links cannot meet another house.
 export const lastNo = async t => { await t('SELECT pg_advisory_xact_lock(1901)'); return Number((await t('SELECT greatest((SELECT max(substr(id,2)::int) FROM addresses),(SELECT max(substr(id,2)::int) FROM gone_ids),0) n'))[0].n); };

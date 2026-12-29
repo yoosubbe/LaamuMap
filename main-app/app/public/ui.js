@@ -50,6 +50,12 @@ export async function api(method, url, body, { raw, headers, silent } = {}) {
   if (!r.ok) throw E(j?.error || 'The app did not answer. Try again in a moment.', j ? r.status : 0);
   return j ?? {};
 }
+// The map comes packed (pack.js). "have": the mark of the copy that is on this phone. null: it is still the same.
+export async function apiMap(have, early) {
+  const E = (m, status) => Object.assign(Error(m), { status }), no = 'There is no connection to the app. Check the internet and try again.'; let r; try { r = await fetch('/api/map?p=1' + (have ? '&have=' + have : '')); } catch { throw E(no, 0); }
+  if (r.status === 204) return null; if (!r.ok) { const j = await r.json().catch(() => null); if (r.status === 401 && !early) hook.lost(); throw E(j?.error || 'The app did not answer. Try again in a moment.', j ? r.status : 0); }
+  try { return { tag: r.headers.get('x-map'), b: new Uint8Array(await r.arrayBuffer()) }; } catch { throw E(no, 0); }
+}
 export const safe = f => async (...a) => { try { return await f(...a); } catch (e) { toast(e.message); } };
 
 /* ---------- unsaved changes ---------- */

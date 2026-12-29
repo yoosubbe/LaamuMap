@@ -2,4 +2,15 @@
 // The name and version never change, so waiting work from older versions is still found.
 const db = new Promise((ok, no) => { const r = indexedDB.open('fonadhoo', 1); r.onupgradeneeded = () => { r.result.createObjectStore('queue', { keyPath: 'id' }); r.result.createObjectStore('keep'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); db.catch(() => {});
 export const run = async (s, mode, f) => { const d = await db; return new Promise((ok, no) => { const t = d.transaction(s, mode), r = f(t.objectStore(s)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); };
-export const keep = { get: k => run('keep', 'readonly', s => s.get(k)).catch(() => null), set: (k, v) => run('keep', 'readwrite', s => s.put(v, k)).catch(() => {}), wipe: () => run('keep', 'readwrite', s => s.clear()).catch(() => {}) };
+export const keep = { get: k => run('keep', 'readonly', s => s.get(k)).catch(() => null), set: (k, v) => run('keep', 'readwrite', s => s.put(v, k)).catch(() => {}), del: k => run('keep', 'readwrite', s => s.delete(k)).catch(() => {}), wipe: () => run('keep', 'readwrite', s => s.clear()).catch(() => {}) };
+
+/* ---------- the map on this phone ---------- */
+// The map is saved, so that the app opens at once and only downloads it again when it changed. It is locked with a key that never leaves this browser and cannot be read out.
+// Without a safe address (https) there is no lock. Then it is only saved for people who work without internet, as before.
+const key9 = async () => { let k = await keep.get('lock'); if (!k) { k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await keep.set('lock', k); } return k; };
+export async function saveMap(user, tag, b, must) {
+  try { if (globalThis.crypto?.subtle) { const iv = crypto.getRandomValues(new Uint8Array(12)); await keep.set('map', { user, tag, iv, c: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key9(), b) }); } else if (must) await keep.set('map', { user, tag, b }); } catch {}
+}
+export async function savedMap() {
+  try { const m = await keep.get('map'); if (!m) return null; if (m.m) return { user: m.user, old: m.m }; return { user: m.user, tag: m.tag, b: m.b ?? new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: m.iv }, await key9(), m.c)) }; } catch { return null; }
+}

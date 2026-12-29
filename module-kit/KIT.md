@@ -1,4 +1,4 @@
-# LaamuMaps module kit 1.7.0
+# LaamuMaps module kit 1.7.1
 
 Read this before every change of a module. Then read `CHANGES.md` from the version in your `module.json` up to now, and bring the module up to date.
 
@@ -67,7 +67,7 @@ Meter reading and Cables are older than the kit, so they keep their old names of
 | `setting(key)`, `saveSetting(t, key, value)` | Settings. Start your keys with `<id>.` |
 | `can(user, right, island)` | True or false. `user` may be null. `island` is a number, a list (all of them) or `'any'`. Without it: only when the right counts on all islands. Section 14 |
 | `where`, `whereSql`, `inIsles`, `at` | The islands of a right, for lists and SQL. Section 14 |
-| `changed()` | The public map has changed, send it again |
+| `changed()` | Something on the map has changed, for visitors or for anyone. Needed when it did not come from a request of someone who is signed in (1.7.1) |
 | `houses` | `create(t, name, island)` (without `island` it is Fonadhoo), `contact(t, id, phone)`, `alias(t, id, name)`, `remove(t, user, id)`, `assign(t, user, id, to, how)`, `PLACED`, `norm`, `far`. New in 1.1.0: `contacts(t)`, `contactOf(t, id)`, and the same-name calls of section 9 |
 | `businesses` | The shops, cafés and restaurants in the houses. See section 10 |
 | `location` | `{ id, name }` of the first island. Never write the name in the code |

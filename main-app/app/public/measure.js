@@ -94,14 +94,31 @@ export function openShape(W, S, D, u, H = []) {
   return { strips, streets, own: s.own.flatMap(o => pieces(steps(o.p, 12 / u), steps(o.p, 12 / u), o.d.w / u, { ...K, hand: () => null }, u).map(x => ({ ...x, d: o.d }))), go };
 }
 
+// How far it is to the land, below zero inside, and the closest spot on its edge. Farther than "most" is just "far".
+// The edges lie in squares, so that only the ones close by are looked at. Without that, all islands together kept a phone busy for seconds.
+function landOf(R, most) {
+  const C = most / 2, cell = (a, b) => a * 1e6 + b, G = new Map(), H = new Map(), row = y => Math.floor(y / C), E = []; let x0 = 1e12, y0 = 1e12, x1 = -1e12, y1 = -1e12;
+  const put = (m, k, v) => { const L = m.get(k); if (L) L.push(v); else m.set(k, [v]); };
+  R.forEach((r, n) => {
+    if (r.x0 < x0) x0 = r.x0; if (r.y0 < y0) y0 = r.y0; if (r.x1 > x1) x1 = r.x1; if (r.y1 > y1) y1 = r.y1; const P = r.p;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      const p = P[j][0], q = P[j][1], u = P[i][0], w = P[i][1], k = E.length, a = row(Math.min(p, u)), a1 = row(Math.max(p, u)), b = row(Math.min(q, w)), b1 = row(Math.max(q, w)); E.push(p, q, u, w, n);
+      for (let c = b; c <= b1; c++) { for (let e = a; e <= a1; e++) put(G, cell(e, c), k); if (q !== w) put(H, c, k); } // H: by height only, for "inside"
+    }
+  });
+  return (x, y) => {
+    let d = 1e9, to = null; if (x < x0 - most || x > x1 + most || y < y0 - most || y > y1 + most) return { d, to };
+    const a = row(x), b = row(y); for (let n = 0; n <= 3 && (n - 1) * C < d; n++) for (let i = a - n; i <= a + n; i++) for (let j = b - n; j <= b + n; j += n && Math.abs(i - a) < n ? 2 * n : 1) { const L = G.get(cell(i, j)); if (L) for (const k of L) { const p = E[k], q = E[k + 1], v = E[k + 2] - p, z = E[k + 3] - q, t = Math.max(0, Math.min(1, ((x - p) * v + (y - q) * z) / (v * v + z * z || 1))), X = x - p - v * t, Y = y - q - z * t, l = Math.sqrt(X * X + Y * Y); if (l < d) { d = l; to = [p + v * t, q + z * t]; } } }
+    const L = H.get(b); let inside = false; if (L) for (let i = 0; i < L.length;) { const n = E[L[i] + 4]; let here = false; for (; i < L.length && E[L[i] + 4] === n; i++) { const k = L[i], q = E[k + 1], w = E[k + 3]; if (q > y !== w > y && x < E[k] + (E[k + 2] - E[k]) * (y - q) / (w - q)) here = !here; } if (here) inside = R[n].lane || !inside; }
+    return { d: inside ? -d : d, to };
+  };
+}
 // The roads of the open map stop where a drawing is, because the drawing has its own. R: the land of the drawings, as rings with a box.
 // A road that runs beside that land is the same road a second time, so it goes away too, also a short one a little farther away. What is left reaches the land, so that both are one road.
 export function beside(S, R, u) {
   R = R.filter(r => r.lane !== 2); // The small white pieces only fill a gap in a road, they are no land of their own.
   const NEAR = 24 / u, STEP = 6 / u, LONG = 45 / u, SAME = 75 / u, out = [];
-  // How far it is to the land, below zero inside. Farther than SAME is just "far".
-  const land = (x, y) => { let d = 1e9, to = null, inside = false; for (const r of R) { if (x < r.x0 - SAME || x > r.x1 + SAME || y < r.y0 - SAME || y > r.y1 + SAME) continue; const P = r.p; let here = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-    const [a, b] = P[j], [c, e] = P[i], v = c - a, w = e - b; if (b > y !== e > y && x < a + v * (y - b) / w) here = !here; const t = Math.max(0, Math.min(1, ((x - a) * v + (y - b) * w) / (v * v + w * w || 1))), q = Math.hypot(x - a - v * t, y - b - w * t); if (q < d) { d = q; to = [a + v * t, b + w * t]; } } if (here) inside = r.lane || !inside; } return { d: inside ? -d : d, to }; };
+  const land = landOf(R, SAME);
   for (const s of S) {
     const P = []; for (let i = 0; i < s.p.length; i++) { if (i) { const [a, b] = s.p[i - 1], [c, e] = s.p[i], n = Math.max(1, Math.round(Math.hypot(c - a, e - b) / STEP)); for (let k = 1; k < n; k++) P.push([a + (c - a) * k / n, b + (e - b) * k / n, 1]); } P.push(s.p[i]); }
     const L = P.map(p => land(p[0], p[1])); if (L.every(l => l.d >= NEAR)) { out.push(s); continue; }
@@ -115,7 +132,8 @@ export function beside(S, R, u) {
 // Some drawings have their own shore. There the land and the green edge of the open map go away, and its beach lies under the new land without a hole. Only a lagoon stays open: a hole with hardly any land of a drawing in it.
 // A: { ground, edge, sand }, each a list of pieces, a piece is a list of rings. R: the shores as rings. Gives the same, for the new map.
 export function ownShore(A, R, u) {
-  if (!R.length) return A; const inside = (P, x, y) => { let o = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[j][1] > y !== P[i][1] > y && x < (P[i][0] - P[j][0]) * (y - P[j][1]) / (P[i][1] - P[j][1]) + P[j][0]) o = !o; return o; };
+  if (!R.length) return A; const boxes = new Map(), boxOf = P => { let b = boxes.get(P); if (!b) { b = [1e12, 1e12, -1e12, -1e12]; for (const [x, y] of P) { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; } boxes.set(P, b); } return b; };
+  const inside = (P, x, y) => { const b = boxOf(P); if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) return false; let o = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[j][1] > y !== P[i][1] > y && x < (P[i][0] - P[j][0]) * (y - P[j][1]) / (P[i][1] - P[j][1]) + P[j][0]) o = !o; return o; };
   const near = 90 / u, mine = q => { const L = q[0], n = Math.max(1, Math.floor(L.length / 24)); let k = 0, all = 0; for (let i = 0; i < L.length; i += n) { all++; const [x, y] = L[i]; if (R.some(P => [[0, 0], [near, 0], [-near, 0], [0, near], [0, -near]].some(([a, b]) => inside(P, x + a, y + b)))) k++; } return k > all * .7; };
   const lagoon = H => H.filter(p => R.some(P => inside(P, p[0], p[1]))).length < H.length * .05 && R.every(P => P.filter(p => inside(H, p[0], p[1])).length < 4);
   return { ...A, ground: A.ground.filter(q => !mine(q)), edge: A.edge.filter(q => !mine(q)), sand: A.sand.map(q => mine(q) ? q.filter((H, i) => !i || lagoon(H)) : q) };

@@ -6,6 +6,10 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.7.1
+Made together with LaamuMaps 2.14.0. Nothing new to use, one thing became important:
+- **The answer of the map is kept on the server.** What your server hook `map` gives is asked again after every request of someone who is signed in. When your module changes something on the map in another way (a request of a visitor, a timer), call `app.changed()`, otherwise people see the old one.
+
 ## 1.7.0
 Made together with LaamuMaps 2.13.0: groups with rights by island. A module that follows it writes `"kit": "1.7.0"` and `"needs": "2.13.0"`. **Every module should follow it.** Until then it runs as before for people with rights on all islands, and is closed for people who have only some islands. All of it is in section 14.
 - **Server:** `can(user, right, island)`, `where`, `whereSql`, `inIsles`, `at(right, find)` for `on`, `isleFinder(t)` for many spots. In SQL `may(user, right, island)`, `may_somewhere`, `might`.

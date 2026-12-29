@@ -39,6 +39,10 @@ export const partsOf = u => u.parts ?? [u];
 
 // The drawing reaches a little further than its closed areas.
 const edges = L => { const e = box({}, L.flatMap(l => { if (l.m || !l.s) return []; const n = l.d.match(/-?[\d.]+/g)?.map(Number) ?? [], P = []; for (let i = 1; i < n.length; i += 2) P.push([n[i - 1], n[i]]); return P; })); return e.x1 > e.x0 ? [[e.x0, e.y0], [e.x1, e.y1]] : []; };
+// What a plot needs only when it is drawn is made then. There are thousands, and most of them are on another island.
+const PLOT = { get path() { const p = new Path2D(), P = this.p; for (let i = 0; i < P.length; i++) i ? p.lineTo(P[i][0], P[i][1]) : p.moveTo(P[i][0], P[i][1]); p.closePath(); Object.defineProperty(this, 'path', { value: p, writable: true, configurable: true }); return p; }, get wd() { const w = this.i > 1 ? span(this.p, this.a0) : undefined; Object.defineProperty(this, 'wd', { value: w, writable: true, configurable: true }); return w; } };
+// A line of a drawing and where it reaches, in the numbers of the map.
+const reach = (l, o) => { if (!l.q) return o; const [a, b, c, d] = l.q, m = l.m; return Object.assign(o, box({}, [[a, b], [c, b], [c, d], [a, d]].map(([x, y]) => m ? [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] : [x, y]))); }, seen9 = (l, vis) => !vis || l.x0 === undefined || vis(l);
 // The colours of the map. The lines of the drawing stay where they are, only thinner to the eye.
 // They come from the server, because they can be changed in Settings.
 export const LAND = {};
@@ -50,7 +54,7 @@ let coast = null, reef = null, grounds = [], rings9 = [], shores9 = [], own9 = n
 let OM = null, laidOM = null, others9 = null, halfRoad = 0, keyOM = '', lateOM = false;
 async function openMap() { if (lateOM) return; lateOM = true; try { OM = (await import('./openmap.js')).OPEN; layOpen(); redraw(); M.opened?.(); } catch { lateOM = false; } }
 function layOpen() {
-  if (!OM || !M.place) { laidOM = null; return; } own9 ??= document.createElement('canvas').getContext('2d'); others9 = new Path2D(); const P = M.shapes.filter(s => s.w); for (const s of P) others9.addPath(s.path); halfRoad = 9 / metresPerUnit(M.place);
+  if (!OM || !M.place) { laidOM = null; return; } own9 ??= document.createElement('canvas').getContext('2d'); const P = M.shapes.filter(s => s.w); let all8 = null; others9 = () => { if (!all8) { all8 = new Path2D(); for (const s of P) all8.addPath(s.path); } return all8; }; halfRoad = 9 / metresPerUnit(M.place);
   const key = JSON.stringify([M.place, shores9.map(s => [s.d.length, ...s.m])]); if (keyOM !== key || !laidOM) {
     const [a0, b0] = OM.from, at = (u, v) => fromLl(M.place, a0 + v / 1e6, b0 + u / 1e6), u9 = metresPerUnit(M.place), turned = Math.atan2(M.place.b, M.place.a), o = {}; keyOM = key;
     const ring = (q, s) => { let x = 0, y = 0; for (let i = 0; i < s.length; i += 2) { const p = at(x += s[i], y += s[i + 1]); i ? q.lineTo(...p) : q.moveTo(...p); } };
@@ -117,7 +121,7 @@ function shore(c, vis) {
   if (laidOM) openLand(c, vis); else { c.lineJoin = 'round'; for (const [col, w] of [[LAND.deep, 520], [LAND.reef, 220]]) { c.strokeStyle = col; if (reef) { c.lineWidth = w === 520 ? 380 : 40; c.stroke(reef); if (w === 220) { c.fillStyle = col; c.fill(reef); } } c.lineWidth = w; c.stroke(coast); } }
   // The real coast. The land outside a drawing is green, with sand along the water.
   for (const i of M.islands) if (i.path && !laidOM) { c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(i.path); c.fillStyle = LAND.wild; c.fill(i.path); }
-  c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(coast); c.fillStyle = LAND.road; c.fill(coast, 'evenodd'); if (laidOM) { for (const p of grounds) c.fill(p, p.rule); c.fillStyle = c.strokeStyle = LAND.road; c.lineWidth = halfRoad * 2; if (vis) { for (const s of M.shapes) if (s.w && vis(s)) c.stroke(s.path); } else c.stroke(others9); } else for (const p of grounds) c.fill(p, p.rule); drivenRoads(c);
+  c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(coast); c.fillStyle = LAND.road; c.fill(coast, 'evenodd'); if (laidOM) { for (const p of grounds) if (seen9(p, vis)) c.fill(p, p.rule); c.fillStyle = c.strokeStyle = LAND.road; c.lineWidth = halfRoad * 2; if (vis) { for (const s of M.shapes) if (s.w && vis(s)) c.stroke(s.path); } else c.stroke(others9()); } else for (const p of grounds) if (seen9(p, vis)) c.fill(p, p.rule); drivenRoads(c);
   c.fillStyle = LAND.plot; for (const s of M.shapes) if (!vis || vis(s)) c.fill(s.path);
 }
 // Roads drawn by driving. A road that a drawing shows already is not drawn a second time.
@@ -130,10 +134,10 @@ export const KIND = { shop: ['Shop', 'shop', '#bfe0f0'], cafe: ['Café', 'cup', 
 const heart = s => { let b = [s.cx, s.cy, -1]; for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const x = s.x0 + (s.x1 - s.x0) * i / 16, y = s.y0 + (s.y1 - s.y0) * j / 16; if (!within(s.p, x, y)) continue; const d = onEdge(s.p, x, y).d - Math.hypot(x - s.cx, y - s.cy) * .16; if (d > b[2]) b = [x, y, d]; } return b; };
 export function setMap(m, preview) {
   const b = m.background; plain = Array.isArray(b); M.preview = !!preview; if (!preview) M.extra = m.extra ?? []; if (m.colors) { Object.assign(LAND, m.colors); LAND.wild = mix(LAND.green, LAND.plot, .38); } if (!preview && 'place' in m) M.place = m.place; if (!preview) M.speed = m.speed || null;
-  const line = P => new Path2D('M' + P.map(p => p.join(' ')).join('L') + 'Z'), laid = l => { const q = new Path2D(); q.addPath(new Path2D(l.d), new DOMMatrix(l.m)); return q; }; M.islands = preview ? [] : (m.islands ?? []).map(i => ({ ...i, path: i.c && line(i.c) })); reef = !preview && m.reef ? line(m.reef) : null; grounds = preview ? [] : (m.ground ?? []).map(g => Object.assign(laid(g), { rule: g.lane ? 'nonzero' : 'evenodd' })); shores9 = preview ? [] : (m.shores ?? []).map(s => { const n = s.d.match(/-?[\d.]+/g).map(Number), t = s.m, P = []; for (let i = 1; i < n.length; i += 2) P.push([t[0] * n[i - 1] + t[2] * n[i] + t[4], t[1] * n[i - 1] + t[3] * n[i] + t[5]]); return { ...s, p: P, land: laid(s), green: laid({ d: s.e, m: t }) }; }); rings9 = preview ? [] : [...m.coast ? [{ d: m.coast }] : [], ...m.ground ?? []].flatMap(({ d, m: t, lane }) => d.split('M').slice(1).map(q => { const n = q.match(/-?[\d.]+/g).map(Number), P = []; for (let i = 1; i < n.length; i += 2) P.push(t ? [t[0] * n[i - 1] + t[2] * n[i] + t[4], t[1] * n[i - 1] + t[3] * n[i] + t[5]] : [n[i - 1], n[i]]); return box({ p: P, lane }, P); })); coast = !preview && m.coast ? new Path2D(m.coast) : null; M.driven = preview || !m.place ? [] : (m.driven ?? []).map(d => ({ ...d, u: d.w / metresPerUnit(m.place), path: bend(d.p) })); M.widths = preview || !m.place ? [] : m.widths ?? [];
-  lines = plain ? b.map(l => ({ f: l.fill, path: new Path2D('M' + l.points.map(p => p.join(' ')).join('L') + 'Z') })) : b.lines.map(l => { return { ...l, path: l.m ? laid(l) : new Path2D(l.d) }; });
+  const line = P => new Path2D('M' + P.map(p => p.join(' ')).join('L') + 'Z'), laid = l => { const q = new Path2D(); q.addPath(new Path2D(l.d), new DOMMatrix(l.m)); return q; }; M.islands = preview ? [] : (m.islands ?? []).map(i => ({ ...i, path: i.c && line(i.c) })); reef = !preview && m.reef ? line(m.reef) : null; grounds = preview ? [] : (m.ground ?? []).map(g => Object.assign(reach(g, laid(g)), { rule: g.lane ? 'nonzero' : 'evenodd' })); shores9 = preview ? [] : (m.shores ?? []).map(s => { const n = s.d.match(/-?[\d.]+/g).map(Number), t = s.m, P = []; for (let i = 1; i < n.length; i += 2) P.push([t[0] * n[i - 1] + t[2] * n[i] + t[4], t[1] * n[i - 1] + t[3] * n[i] + t[5]]); return { ...s, p: P, land: laid(s), green: laid({ d: s.e, m: t }) }; }); rings9 = preview ? [] : [...m.coast ? [{ d: m.coast }] : [], ...m.ground ?? []].flatMap(({ d, m: t, lane }) => d.split('M').slice(1).map(q => { const n = q.match(/-?[\d.]+/g).map(Number), P = []; for (let i = 1; i < n.length; i += 2) P.push(t ? [t[0] * n[i - 1] + t[2] * n[i] + t[4], t[1] * n[i - 1] + t[3] * n[i] + t[5]] : [n[i - 1], n[i]]); return box({ p: P, lane }, P); })); coast = !preview && m.coast ? new Path2D(m.coast) : null; M.driven = preview || !m.place ? [] : (m.driven ?? []).map(d => ({ ...d, u: d.w / metresPerUnit(m.place), path: bend(d.p) })); M.widths = preview || !m.place ? [] : m.widths ?? [];
+  lines = plain ? b.map(l => ({ f: l.fill, path: new Path2D('M' + l.points.map(p => p.join(' ')).join('L') + 'Z') })) : b.lines.map(l => { return reach(l, { ...l, path: l.m ? laid(l) : new Path2D(l.d) }); });
   texts = new Map(); loose = []; for (const t of plain ? [] : b.texts) if (t.id) texts.set(t.id, [...texts.get(t.id) ?? [], t]); else loose.push(t); M.words = loose;
-  M.shapes = m.shapes.map(s => { box(s, s.p); s.path = new Path2D('M' + s.p.map(p => p.join(' ')).join('L') + 'Z'); s.area = areaOf(s.p); s.i ??= 1; if (s.i > 1) { s.a0 = -north(); s.wd = span(s.p, s.a0); for (const t of texts.get(s.id) ?? []) t.w = span(s.p, t.a) * .9; } return s; }).sort((a, b) => b.area - a.area);
+  M.shapes = m.shapes.map(s => { box(s, s.p); Object.setPrototypeOf(s, PLOT); s.area = areaOf(s.p); s.i ??= 1; if (s.i > 1) { s.a0 = -north(); for (const t of texts.get(s.id) ?? []) t.w = span(s.p, t.a) * .9; } return s; }).sort((a, b) => b.area - a.area);
   M.byId = new Map(M.shapes.map(s => [s.id, s])); M.places = new Map((m.places ?? []).map(p => [p.id, { ...p, i: p.i ?? 1, h: true, place: true, parts: [] }]));
   for (const s of M.shapes) M.places.get(s.g)?.parts.push(s); for (const p of M.places.values()) if (p.parts.length) box(p, p.parts.flatMap(s => s.p)); else M.places.delete(p.id); for (const p of M.places.values()) p.w = p.parts[0].w;
   M.units = [...M.places.values(), ...M.shapes.filter(s => !M.places.has(s.g))]; for (const u of M.units) { u.kE = norm(u.en); u.kD = norm(u.dv); u.kN = nodv(u.kD); }
@@ -201,10 +205,10 @@ function shopSigns(c, d, P, k, vis, dark) {
 export const bizAt = (x, y) => { if (view.k < .8 || M.layer === 'google') return null; let best = null; for (const e of M.biz.values()) { if (!signed(e.biz) || e.biz.p && M.guest()) continue; const [a, b] = toScreen(e.biz.x, e.biz.y), r = sized(view.k) + 7, d = Math.hypot(x - a, y - b), on = d < r || e.lw && Math.abs(y - b) < 11 && (e.lw > 0 ? x > a && x < a + e.lw : x < a && x > a + e.lw); if (on && (!best || d < best.d)) best = { e, d }; } return best?.e ?? null; };
 // The road whose name is under the finger.
 export const roadNameAt = (x, y) => { if (view.k < .7) return null; let best = null; for (const r of M.roads) for (const [X, Y, a] of r.s) { const [p, q] = toScreen(X, Y), t = a * Math.PI / 180 + Math.atan2(S, C), u = (x - p) * Math.cos(t) + (y - q) * Math.sin(t), v = Math.abs((y - q) * Math.cos(t) - (x - p) * Math.sin(t)), w = Math.min(15, 6.2 * view.k) * .3 * (r.en || r.dv).length + 6; if (Math.abs(u) < w && v < 14 && (!best || v < best.v)) best = { r, v }; } return best?.r ?? null; };
-const strokes = (c, k) => {
+const strokes = (c, k, vis) => {
   const hair = .75 / k, on = over(); if (on && M.layer === 'google') return; c.lineJoin = 'miter';
-  if (on) { c.globalAlpha = .6; c.strokeStyle = '#fff'; for (const l of lines) if (l.s) { c.lineWidth = Math.max(l.w, hair) + 2 / k; c.stroke(l.path); } c.globalAlpha = 1; }
-  const own = tinted(); for (const l of lines) { if (l.f && !((on || own) && /^#f{6}/i.test(l.f))) { c.fillStyle = own && isGreen(l.f) ? LAND.green : l.f; if (on) c.globalAlpha = .4; c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); c.globalAlpha = 1; } if (l.s) { c.strokeStyle = own ? LAND.line : l.s; c.lineWidth = Math.max(l.w, own && k > .7 ? hair * 1.25 : hair); if (own) c.globalAlpha = Math.max(.3, Math.min(.8, .25 + k * .55)); c.stroke(l.path); c.globalAlpha = 1; } }
+  const lines9 = vis ? lines.filter(l => seen9(l, vis)) : lines; if (on) { c.globalAlpha = .6; c.strokeStyle = '#fff'; for (const l of lines9) if (l.s) { c.lineWidth = Math.max(l.w, hair) + 2 / k; c.stroke(l.path); } c.globalAlpha = 1; }
+  const own = tinted(); for (const l of lines9) { if (l.f && !((on || own) && /^#f{6}/i.test(l.f))) { c.fillStyle = own && isGreen(l.f) ? LAND.green : l.f; if (on) c.globalAlpha = .4; c.fill(l.path, l.e ? 'evenodd' : 'nonzero'); c.globalAlpha = 1; } if (l.s) { c.strokeStyle = own ? LAND.line : l.s; c.lineWidth = Math.max(l.w, own && k > .7 ? hair * 1.25 : hair); if (own) c.globalAlpha = Math.max(.3, Math.min(.8, .25 + k * .55)); c.stroke(l.path); c.globalAlpha = 1; } }
   if (plain) { c.strokeStyle = '#231f20'; c.lineWidth = hair; for (const s of M.shapes) c.stroke(s.path); }
 };
 // Underground lines keep the same width on the screen at every zoom.
@@ -226,7 +230,7 @@ function render() {
   layer = { x: view.x, y: view.y, k, w, h, d, a: angle() }; o.setTransform(1, 0, 0, 1, 0, 0); if (on) o.clearRect(0, 0, off.width, off.height); else { o.fillStyle = tinted() ? LAND.sea : '#fff'; o.fillRect(0, 0, off.width, off.height); }
   world(o, d, w, h, view.x, view.y, k); const vis = s => s.x1 > L && s.x0 < R && s.y1 > T && s.y0 < B;
   if (tinted()) shore(o, vis); o.lineJoin = 'round'; for (const s of M.shapes) if (vis(s)) { const c = M.fill(s, unitOf(s)); if (c) { o.fillStyle = o.strokeStyle = c; o.lineWidth = 1.1; if (on) o.globalAlpha = .5; o.fill(s.path); if (!on) o.stroke(s.path); o.globalAlpha = 1; } }
-  strokes(o, k); const V = M.units.filter(vis), a = Math.min(1, Math.max(0, (k - .85) / .5)), nm = !on || M.layer === 'both';
+  strokes(o, k, vis); const V = M.units.filter(vis), a = Math.min(1, Math.max(0, (k - .85) / .5)), nm = !on || M.layer === 'both';
   if (a > 0 && nm) { o.globalAlpha = a; names(o, d, P, k, V.filter(u => !u.place), '#231f20'); o.globalAlpha = 1; }
   if (k > .3 && nm) names(o, d, P, k, V.filter(u => u.place && placeSize(u) * k > 8.5), '#231f20', true);
   if (k > .62 && nm) { o.globalAlpha = Math.min(1, (k - .62) / .25); roadNames(o, d, P, k, vis); o.globalAlpha = 1; }
@@ -236,10 +240,11 @@ function render() {
   if (M.nets.length) { world(o, d, w, h, view.x, view.y, k); net(o, k, M.nets); if (k > .45) sampleMarks(o, d, P, k, M.nets); }
   if (M.dots && k > .5) { o.setTransform(d, 0, 0, d, 0, 0); o.fillStyle = '#d98a00'; for (const u of V) if (u.h && !u.en && !u.dv && !u.as) { o.beginPath(); o.arc(...P(u.cx, u.cy), Math.min(3.2, 1.5 * k + 1), 0, 7); o.fill(); } }
   if (k > .8 && nm && M.biz.size && !M.preview) { o.globalAlpha = Math.min(1, (k - .8) / .2); shopSigns(o, d, P, k, vis); o.globalAlpha = 1; }
-  o.setTransform(1, 0, 0, 1, 0, 0); if (stale) back = null; stale = false; drawn = performance.now();
+  o.setTransform(1, 0, 0, 1, 0, 0); if (stale) { back = null; wait9 = performance.now() + 600; setTimeout(kick, 650); } stale = false; drawn = performance.now();
 }
 // A small picture of the whole island lies behind it, so fast moves never show an empty edge.
-let back = null, drawn = 0;
+// It takes a moment to draw, so that waits until the map itself is there.
+let back = null, drawn = 0, wait9 = 0;
 function behind() {
   const m = tinted() ? 420 : 40, x = lim.x0 - m, y = lim.y0 - m, w = lim.x1 - lim.x0 + 2 * m, h = lim.y1 - lim.y0 + 2 * m, k = Math.min(2600 / w, 2600 / h), c = document.createElement('canvas'), b = c.getContext('2d'); c.width = w * k; c.height = h * k;
   const on = over(); if (!on) { b.fillStyle = tinted() ? LAND.sea : '#fff'; b.fillRect(0, 0, c.width, c.height); } b.setTransform(k, 0, 0, k, -x * k, -y * k); if (tinted()) shore(b); if (on) b.globalAlpha = .5; for (const s of M.shapes) { const f = M.fill(s, unitOf(s)); if (f) { b.fillStyle = f; b.fill(s.path); } } b.globalAlpha = 1; strokes(b, k); if (M.nets.length) net(b, k, M.nets); back = { c, x, y, w, h };
@@ -251,13 +256,13 @@ function paint(busy) {
   paint2(r, ox, oy, cover, on, da);
 }
 function paint2(q, ox, oy, cover, on, da) {
-  if (!back) behind(); const w = layer.w * q, h = layer.h * q, x = W / 2 - w / 2 + ox, y = H / 2 - h / 2 + oy, at0 = () => world(g, D, W, H, view.x, view.y, view.k); g.setTransform(1, 0, 0, 1, 0, 0); if (on) g.clearRect(0, 0, cv.width, cv.height); else { g.fillStyle = tinted() ? LAND.sea : '#fff'; g.fillRect(0, 0, cv.width, cv.height); }
+  if (!back && (!cover || performance.now() > wait9)) behind(); const w = layer.w * q, h = layer.h * q, x = W / 2 - w / 2 + ox, y = H / 2 - h / 2 + oy, at0 = () => world(g, D, W, H, view.x, view.y, view.k); g.setTransform(1, 0, 0, 1, 0, 0); if (on) g.clearRect(0, 0, cv.width, cv.height); else { g.fillStyle = tinted() ? LAND.sea : '#fff'; g.fillRect(0, 0, cv.width, cv.height); }
   if (!cover) { g.save(); if (on) { g.beginPath(); g.rect(0, 0, cv.width, cv.height); g.rect(x * D, y * D, w * D, h * D); g.clip('evenodd'); } at0(); g.drawImage(back.c, back.x, back.y, back.w, back.h); g.restore(); g.setTransform(1, 0, 0, 1, 0, 0); }
   if (da) { const c = Math.cos(da), s = Math.sin(da); g.setTransform(c, s, -s, c, (W / 2 + ox) * D, (H / 2 + oy) * D); g.drawImage(off, -w * D / 2, -h * D / 2, w * D, h * D); g.setTransform(1, 0, 0, 1, 0, 0); } else g.drawImage(off, x * D, y * D, w * D, h * D);
   const at = M.sel ?? M.front, Z0 = at && find(at), Z = Z0?.loose ? null : Z0, mark = (list, col, a, line) => {
     at0(); g.save(); const P = new Path2D(); for (const s of list) P.addPath(s.path); g.lineJoin = 'round';
     if (on) { g.globalAlpha = a * .45; g.fillStyle = col; g.fill(P); g.globalAlpha = a; g.strokeStyle = '#fff'; g.lineWidth = 7 / view.k; g.stroke(P); g.strokeStyle = line ?? col; g.lineWidth = 3.4 / view.k; g.stroke(P); }
-    else { g.globalAlpha = a; g.fillStyle = g.strokeStyle = col; g.lineWidth = 1.1; g.fill(P); g.stroke(P); g.globalAlpha = 1; const E = new Path2D(); for (const s of list) E.rect(s.x0 - 1.5, s.y0 - 1.5, s.x1 - s.x0 + 3, s.y1 - s.y0 + 3); g.clip(E); strokes(g, view.k); } g.restore();
+    else { g.globalAlpha = a; g.fillStyle = g.strokeStyle = col; g.lineWidth = 1.1; g.fill(P); g.stroke(P); g.globalAlpha = 1; const E = new Path2D(); for (const s of list) E.rect(s.x0 - 1.5, s.y0 - 1.5, s.x1 - s.x0 + 3, s.y1 - s.y0 + 3); g.clip(E); const e = box({}, list.flatMap(s => [[s.x0 - 9, s.y0 - 9], [s.x1 + 9, s.y1 + 9]])); strokes(g, view.k, l => l.x1 > e.x0 && l.x0 < e.x1 && l.y1 > e.y0 && l.y0 < e.y1); } g.restore();
   };
   if (Z) { mark(partsOf(Z), '#435d70', M.sel ? selA : 1); if (view.k > .85 && !Z.house?.alone) { g.globalAlpha = M.sel ? selA : 1; names(g, D, toScreen, view.k, [Z.house ?? Z], '#fff', true); g.globalAlpha = 1; } if (M.biz.size && view.k > .8 && (partsOf(Z)[0] || Z.house?.alone)) { const h = Z.house ?? Z, was = M.biz; if (h.b) { M.biz = new Map([...was].filter(([, e]) => e.house === h)); g.globalAlpha = M.sel ? selA : 1; shopSigns(g, D, toScreen, view.k, () => true, true); g.globalAlpha = 1; M.biz = was; } } }
   if (M.picks?.size) { const L = [...M.picks].map(i => M.byId.get(i)).filter(Boolean); mark(L, '#a9c3d4', 1, '#435d70'); if (view.k > .85) names(g, D, toScreen, view.k, [...new Set(L.map(unitOf))], '#17212a', true); }
