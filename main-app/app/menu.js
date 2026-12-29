@@ -1,5 +1,5 @@
 // The names in the menu and the small line under each, as someone wrote them in Settings, Menu names. Without a row here the app and the modules use their own.
-const OPEN = ['map', 'view', 'mine', 'share']; // what people who are not signed in have in their menu too
+const OPEN = ['map', 'view', 'mine', 'terms', 'share']; // what people who are not signed in have in their menu too
 const tidy = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 // Nobody who is not signed in gets the names of the modules.
 export const menuFor = (v, user) => Object.fromEntries(Object.entries(v ?? {}).filter(([k]) => user || OPEN.includes(k)));

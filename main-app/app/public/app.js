@@ -10,6 +10,7 @@ import { people } from './people.js';
 import { settings } from './settings.js';
 import { turnButtons, turnTick, along } from './turn.js';
 import { wayTo, wayEnd, wayTap, wayPicked, waying } from './way.js';
+import { visitIs, welcome, termsPage } from './visit.js';
 import { locButton, locReady, locOff, locAsk, locLook, able } from './where.js';
 import { enter, leave, touched, placeTick } from './place.js';
 import { collect, collectEnd, collectLeave, collectTap, collectTick } from './collect.js';
@@ -30,7 +31,7 @@ const OWN = [{ id: 'view', name: 'View', about: 'Find a house, shop or road', ic
 const alone = k => k === 'place' || k === 'collect'; // these two have the whole screen
 const modesOf = m => of(m, 'modes').filter(x => x.can() && (!offline || x.offline)), modes = () => M.preview ? [] : [...OWN.filter(m => m.can()), ...mods.flatMap(modesOf)], now = () => modes().find(m => m.id === mode);
 // The other lines of the menu that belong to the main app. Their words can be changed in Settings, Menu names.
-const LINES = { map: { name: 'Map', icon: 'map' }, requests: { name: 'Requests', about: 'Corrections that people sent', icon: 'note' }, mine: { name: 'My requests', about: 'Corrections that you sent', icon: 'send' }, photos: { name: 'Photos to approve', about: 'New photos of houses', icon: 'image' }, people: { name: 'People and rights', about: 'Who may do what', icon: 'people' }, settings: { name: 'Settings', about: 'Colours, updates and more', icon: 'set' }, share: { name: 'Share this map', about: 'Send the link to someone', icon: 'share' } };
+const LINES = { map: { name: 'Map', icon: 'map' }, requests: { name: 'Requests', about: 'Corrections that people sent', icon: 'note' }, mine: { name: 'My requests', about: 'Corrections that you sent', icon: 'send' }, photos: { name: 'Photos to approve', about: 'New photos of houses', icon: 'image' }, people: { name: 'People and rights', about: 'Who may do what', icon: 'people' }, settings: { name: 'Settings', about: 'Colours, updates and more', icon: 'set' }, terms: { name: 'Terms of use', about: 'How your rides help the map', icon: 'file' }, share: { name: 'Share this map', about: 'Send the link to someone', icon: 'share' } };
 // The button that leaves a mode: the short name of the module, unless someone chose another name for the menu.
 const modeName = m => { const w = mods.find(x => modesOf(x).includes(m)) ?? mods.find(x => of(x, 'modes').some(y => y.id === m.id)), c = called(w ? keyOf(w, m) : m.id, m); return c.mine ? c.name : m.chip ?? c.name; };
 let picker = null; // the houses someone is choosing for a module
@@ -71,7 +72,7 @@ M.fill = (s, u) => {
 };
 M.fade = (s, u) => !picker && !M.preview && !!now()?.fade?.(u, s);
 const needsCopy = () => mods.some(m => of(m, 'modes').some(x => x.offline && x.can()));
-async function loadMap() { const m = await api('GET', 'map'), first = Number(store.get('isle')); if (first) M.first = first; const copy = needsCopy() && JSON.stringify(m); setMap(m); setPlace(m); locReady(); if (copy) keep.set('map', { user: me.username, m: copy }); }
+async function loadMap() { const m = await api('GET', 'map'), first = Number(store.get('isle')); if (first) M.first = first; M.drafts = can('map'); const copy = needsCopy() && JSON.stringify(m); setMap(m); setPlace(m); locReady(); if (copy) keep.set('map', { user: me.username, m: copy }); }
 
 /* ---------- the top of the screen, and the search ---------- */
 let search = null;
@@ -274,7 +275,7 @@ function side(on, quiet) {
   put(s, h('.brand', {}, h('i.lg', {}, icon('pin', 21)), h('b', {}, 'LaamuMaps'), h('button.rb', { type: 'button', 'aria-label': rail ? 'Open the menu' : 'Close the menu', onclick: () => side(rail) }, icon(rail || wide() ? 'menu' : 'x', 20))),
     h('.list', {}, app.location && h('button.lc9', { type: 'button', title: app.location, onclick: go(async () => { await closePage(true); isles(); }) }, icon('map', 21), h('div', {}, h('small', {}, 'Island'), h('b', {}, M.islands.length > 1 && M.where() ? isleName(M.where()) : app.location))),
       M.preview ? null : alone ? line('map', async () => { if (mode === 'view') await closePage(true); else await setMode('view'); }, { k: 'view' }) : fold('map', 'map', called('map', LINES.map), own.map(m => mk(m)), first || own.some(m => m.id === mode && mode !== 'view')),
-      M9.length > 0 && [h('small.gh', {}, 'Modules'), M9], main.length > 0 && [me && h('small.gh', {}, 'Main app'), main], line('share', () => share('LaamuMaps'))),
+      M9.length > 0 && [h('small.gh', {}, 'Modules'), M9], main.length > 0 && [me && h('small.gh', {}, 'Main app'), main], !me && !offline && !!hasTerms && line('terms', () => termsPage(), { pg: true }), line('share', () => share('LaamuMaps'))),
     me ? h('.me', {}, h('button.me1', { type: 'button', title: 'My settings', 'aria-label': 'My settings', onclick: go(() => mySettings(me, offline, passwordPage), true) }, av('i'), h('div', {}, h('b', {}, me.username), h('small', {}, 'My settings'))), h('button.rb', { type: 'button', 'aria-label': 'Sign out', title: 'Sign out', onclick: go(signOut) }, icon('out', 20))) : rail ? h('button.nv', { type: 'button', title: 'Sign in', onclick: () => signIn() }, icon('user', 21), h('span', {}, 'Sign in')) : btn('Sign in', 'user', () => { if (!wide()) side(false); signIn(); }));
   s.classList.toggle('on', on); s.classList.toggle('rail', rail); s.inert = !on && !wide(); document.body.classList.toggle('sided', on && wide()); $('veil').hidden = !on || wide(); if (wide()) { if (!quiet) store.set(me ? 'side' : 'side-public', on ? '1' : '0'); } else if (on) s.querySelector('.nv')?.focus({ preventScroll: true }); markSide(); sideBadges(); room();
 }
@@ -291,7 +292,7 @@ const lined = (ic, l) => { l.classList.add('lined'); const t = l.firstChild, i =
 const loginForm = () => { const f = form('Sign in', async f => { await api('POST', 'login', { username: f.get('username'), password: f.get('password') }, { silent: true }); clean(); await boot(); }, lined('user', input('Username', 'username', '', { required: true, autocomplete: 'username', autocapitalize: 'none' })), eyeBox(lined('lock', input('Password', 'password', '', { type: 'password', autocomplete: 'current-password', required: true })))); f.dataset.loose = '1'; f.lastChild.prepend(icon('out', 18)); return f; };
 const signIn = () => cover(look0?.title || 'LaamuMaps', look0?.note, loginForm(), { back: isPublic });
 // The page before the map: a small card in the middle, with the logo, a title and a note on top.
-const cover = (t, s, ...k) => { const o = k.at(-1)?.back !== undefined ? k.pop() : {}; put($('cover'), h('.cv', {}, h('.in3', { role: 'dialog', 'aria-label': t }, h('.tp', {}, h('img', { src: look0?.logo ? '/api/logo?v=' + look0.logo : '/icon.svg', alt: '' }), h('h1', { dir: 'auto' }, t), s && h('p', { dir: 'auto' }, s)), k.flat().some(Boolean) && h('.cc', {}, k), o.back && h('button.bk2', { type: 'button', onclick: () => { clean(); wantSearch = false; put($('cover')); locAsk(); } }, icon('map', 17), 'Back to the map')))); if (matchMedia('(pointer:fine)').matches || wantSearch) $('cover').querySelector('input')?.focus({ preventScroll: true }); };
+const cover = (t, s, ...k) => { const o = k.at(-1)?.back !== undefined ? k.pop() : {}; put($('cover'), h('.cv', {}, h('.in3', { role: 'dialog', 'aria-label': t }, h('.tp', {}, h('img', { src: look0?.logo ? '/api/logo?v=' + look0.logo : '/icon.svg', alt: '' }), h('h1', { dir: 'auto' }, t), s && h('p', { dir: 'auto' }, s)), k.flat().some(Boolean) && h('.cc', {}, k), o.back && h('button.bk2', { type: 'button', onclick: () => { clean(); wantSearch = false; put($('cover')); start9(); } }, icon('map', 17), 'Back to the map')))); if (matchMedia('(pointer:fine)').matches || wantSearch) $('cover').querySelector('input')?.focus({ preventScroll: true }); };
 hook.lost = () => { if (!me) return; toast('Please sign in again'); me = null; boot(); };
 
 M.hold = s => { if (mode !== 'edit' || marking || !s || picking || G.busy || M.preview || document.body.classList.contains('paged')) return false; if (M.places.has(s.g)) { toast('This belongs to a joined place. Split it first.'); return true; } mayLeave().then(y => { if (!y) return; clean(); const L = freeOf(blockOf([s.id])); startChoose(choosing && M.picks ? [...M.picks, ...L] : L); }); return true; };
@@ -306,11 +307,13 @@ function tools() {
 let loc = null;
 const seatLoc = () => { const to = $('locs'); if (!loc) return; const at = !wide() && to && !document.body.classList.contains('open') && !waying() && !pinning() ? to : $('tool'); if (loc.parentNode !== at) at.append(loc); };
 const linked = () => /^\/h\/([pb]\d+)/.exec(location.pathname)?.[1] ?? /^#([pb]\d+)$/.exec(location.hash)?.[1];
+// The first visit comes before the question for the place.
+let hasTerms = false; const start9 = async () => { await welcome(); if (!$('cover').firstChild) locAsk(); };
 async function boot() {
   picking = null; choosing = whole = false; panelOff(); dropPicker(); clean(); wayEnd(); pinEnd(); leave(); collectEnd(); popOff(); locOff(); resetLayers(); newPhotos = newFixes = 0; M.preview = false; document.querySelectorAll('.pick,.ask').forEach(e => e.remove()); for (const i of ['top', 'dock', 'chips', 'tool', 'sheet', 'page', 'side']) put($(i)); $('sheet').className = ''; $('side').classList.remove('on', 'rail'); mods.length = 0; loc = null; $('veil').hidden = true; document.body.className = ''; pick(null); M.picks = null; M.hits = new Set(); filter = null; offline = false;
   let kept = null, s; try { s = await api('GET', 'state', null, { silent: true }); }
   catch (e) { const k = await keep.get('me'), m = await keep.get('map'); if (e.status || !k || !m || m.user !== k.username) return cover('LaamuMaps', e.message, btn('Try again', null, boot)); s = { user: k }; offline = true; Object.assign(s, await keptMods()); kept = JSON.parse(m.m); }
-  me = s.user; setNames(s.menu); app.location = s.location ?? ''; isPublic = !!s.public; gate = s.search !== 'open'; canFix = !!s.fix; G.needLoc = s.loc !== false; G.off = new Set(me ? [] : s.off ?? []); M.turn = G.ok('turn'); look0 = s.signin ?? look0; if (me?.prefs?.size) store.set('size', me.prefs.size); applySize();
+  me = s.user; setNames(s.menu); app.location = s.location ?? ''; isPublic = !!s.public; gate = s.search !== 'open'; canFix = !!s.fix; G.needLoc = s.loc !== false; G.off = new Set(me ? [] : s.off ?? []); M.turn = G.ok('turn'); hasTerms = !!s.first; visitIs(s.first); look0 = s.signin ?? look0; if (me?.prefs?.size) store.set('size', me.prefs.size); applySize();
   if (s.setup) return s.local ? cover('Welcome', 'Create the first admin account for LaamuMaps.', form('Create admin', async f => { if (f.get('password') !== f.get('again')) throw Error('The two passwords are not the same.'); await api('POST', 'setup', { username: f.get('username'), password: f.get('password') }); clean(); await boot(); }, input('Username', 'username', '', { required: true, autocapitalize: 'none' }), input('Password (at least 8 characters)', 'password', '', { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 }), input('Password again', 'again', '', { type: 'password', autocomplete: 'new-password', required: true }))) : cover('Not ready yet', 'Open the app on the server computer first to create the admin account.');
   if (!me && !isPublic) return cover(look0?.title || 'LaamuMaps', look0?.note, loginForm());
   if (me?.mustChange) return passwordPage(true);
@@ -319,7 +322,7 @@ async function boot() {
   if (!offline && needsCopy()) { keep.set('me', me); saveMods(s); }
   topBar(); tools(); side(wide() && (me ? store.get('side') !== '0' : store.get('side-public') === '1'), true);
   if (!offline) { try { await loadMap(); } catch (e) { return cover('LaamuMaps', e.message, btn('Try again', null, boot)); } } chips(); redraw(); base(); await callEach('boot', mode); chips(); app.base();
-  if (offline) toast('No internet. You can keep working.'); const u = find(linked()); if (u) openUnit(unitOf(u), true); else if (linked()) { history.replaceState(null, '', '/'); toast('This address is not on the map.'); } if (wantSearch && me) search.focus(); wantSearch = false; countPhotos(); locAsk();
+  if (offline) toast('No internet. You can keep working.'); const u = find(linked()); if (u) openUnit(unitOf(u), true); else if (linked()) { history.replaceState(null, '', '/'); toast('This address is not on the map.'); } if (wantSearch && me) search.focus(); wantSearch = false; countPhotos(); start9();
   for (const f of ['16px Faruma', '16px Figtree', '600 16px Figtree']) document.fonts.load(f, f.includes('Fa') ? 'އ' : 'a').then(redraw);
 }
 // Glass costs work to draw, so simple phones get plain panels.

@@ -1,11 +1,12 @@
-// Where the person stands, shown on the drawing. The position never leaves the phone,
-// except when someone with the right measures a point for the map itself.
+// Where the person stands, shown on the drawing. The position never leaves the phone, except when someone with the right
+// measures a point for the map itself, and for the rides of visitors who accepted that (visit.js).
 import { $, h, put, icon, toast, store, btn } from './ui.js';
 import { M, view, kick, flyTo, toScreen, setMe, leading, atStart, NEAR } from './map.js';
 import { okPlace, fromLl, metresPerUnit, distance } from './geo.js';
 import { G } from './layers.js';
 import { compass, course, byMoving, compassButton, canFollow, follow, unfollow, along, come, isTurning } from './turn.js';
 import { step } from './way.js';
+import { rideAt, rideEnd, rides } from './visit.js';
 export const able = () => isSecureContext && 'geolocation' in navigator;
 export const HELP = 'Location is turned off for this site.';
 const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1, STEPS = apple ? ['Open the phone Settings, then Privacy & Security, then Location Services. Turn it on, also for your browser.', 'In the browser, open the page menu beside the web address, then Website Settings, and set Location to Allow.', 'Come back here and tap "Try again".'] : ['Turn on Location on the phone or computer.', 'Tap the sign left of the web address, open Permissions, and allow Location.', 'Come back here and tap "Try again".'];
@@ -29,14 +30,14 @@ const got = p => {
   const d = rest ? distance(rest.lat, rest.lng, n.lat, n.lng) : 1e9;
   if (timer !== null) { if (d > 25 && d > n.acc) { fix = n; rest = n; watch(); } else if (n.acc < fix.acc) fix = n; }
   else { fix = n; if (d > Math.max(12, Math.min(40, n.acc))) rest = n; else if (n.t - rest.t > 60000 && !precise && !busy) sleep(); }
-  draw(); tell?.(n);
+  draw(); tell?.(n); rideAt(n);
 };
 const bad = e => { if (e.code === 1) { const was = want; stopIt(); store.set('loc', 'no'); if (was) tell?.(null, e); if (was && !precise && !$('ovl')) refused(); } else tell?.(null, e); };
 function watch() { clear(); if (!document.hidden) id = navigator.geolocation.watchPosition(got, bad, { enableHighAccuracy: true, maximumAge: precise ? 0 : 3000, timeout: 30000 }); }
 function sleep() { clear(); checks = 0; timer = setInterval(() => { if (!document.hidden) navigator.geolocation.getCurrentPosition(got, () => {}, { enableHighAccuracy: ++checks % 3 === 0, maximumAge: 10000, timeout: 15000 }); }, 20000); }
 export const running = () => want;
 export function startIt() { if (want) return; want = true; rest = null; watch(); compass(true); look(); }
-export const stopIt = () => { clear(); want = false; fix = null; setMe(null); compass(false); look(); };
+export const stopIt = () => { clear(); rideEnd(); want = false; fix = null; setMe(null); compass(false); look(); };
 // While the map turns along or shows the way, the GPS never rests.
 export const awake = on => { busy = on; if (on && want && timer !== null) { rest = null; watch(); } };
 document.addEventListener('visibilitychange', () => { if (!want) return; if (document.hidden) clear(); else { rest = null; watch(); } });
@@ -83,7 +84,7 @@ export const locate = async () => { off = 0; store.set('locoff', ''); (await sta
 export const locPause = () => { if (want) return pause(); off = 0; store.set('locoff', ''); wantCentre = true; locate(); };
 const must = () => !G.app.me() && G.needLoc !== false, signIn = () => !G.app.me() && h('button.link', { type: 'button', onclick: () => { close(); G.app.signIn(); } }, 'Sign in instead');
 // The phone asks its own question after this one. No page can skip that.
-function question() { box('Show where you are?', h('p', {}, 'The map shows your place, so you find houses faster. Your location stays on your phone. Nobody else can see it.'), btn('Allow location', 'check', wait), !must() && btn('Not now', null, () => { off = 1; wantCentre = false; close(); }, '.soft'), must() && signIn()); }
+function question() { box('Show where you are?', h('p', {}, 'The map shows your place, so you find houses faster. ', rides() ? 'When you ride, it also helps to correct the roads. Nobody sees where you are.' : 'Your location stays on your phone. Nobody else can see it.'), btn('Allow location', 'check', wait), !must() && btn('Not now', null, () => { off = 1; wantCentre = false; close(); }, '.soft'), must() && signIn()); }
 function wait() {
   const d = box('Looking for your place', h('p', {}, 'If the phone asks, choose "Allow".')), end = () => { clearTimeout(t); if (tell === hear) tell = null; if (d.isConnected) d.remove(); }, hear = (p, e) => { if (p || e.code !== 1) return end(); end(); refused(); }, t = setTimeout(end, 45000); tell = hear; wantCentre = true; go();
 }

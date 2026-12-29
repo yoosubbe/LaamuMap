@@ -1,12 +1,17 @@
 // What all drives together say about the map. One drive says little: a phone is about 5 metres exact.
-// When many drives on several days agree, a block moves by half a metre at the most, and that can be undone.
+// When enough drives agree, the app asks. Nothing moves before a person says yes, and everything can be undone.
+// The map of Fonadhoo is good, so it needs many drives. The other drawings are not sure, so the app asks sooner there.
 // People drive on the left, so only both directions together tell where the middle of a road is.
-import { okPlace, fromLl, toLl, metresPerUnit, distance } from './public/geo.js';
+import { okPlace, fromLl, toLl, metresPerUnit, distance, turnOf, toWorld, inv } from './public/geo.js';
 import { within, onEdge } from './public/cut.js';
 import { even, half } from './public/measure.js';
-import { placeNow, nudge, putPlace } from './islands.js';
+import { placeNow, nudge, putPlace, bend } from './islands.js';
+import { middles, partsOf, placePart, spots, netOf, use, unuse, floor } from './warp.js';
+import { OPEN } from './public/openmap.js';
+import { suggested } from './rides.js';
 const CURRENT = '(SELECT id FROM map_versions WHERE is_current)', json = JSON.stringify, r1 = v => Math.round(v * 10) / 10;
-export const RULE = { drives: 6, days: 3, each: 2, off: .8, step: .5, most: 3, again: 2, whole: 1.5, roads: 8, gain: 25 }; // off, step, most and whole are metres
+export const RULE = { drives: 10, days: 5, each: 2, off: .8, most: 3, again: 2, whole: 1.5, roads: 8, gain: 25 }; // off, most and whole are metres
+export const ruleOf = w => w ? { ...RULE, drives: 4, days: 2 } : RULE;
 const GAP = 1.5, SIZE = 260, STEP = 4, MOST = 400, WAIT = 10, NARROW = 6; // metres, and how many of the newest drives count. In a narrow road the GPS is too often behind a wall
 const dayOf = d => new Date(new Date(d).getTime() + 5 * 36e5).toISOString().slice(0, 10), rest = () => new Promise(r => setImmediate(r)), mean = L => L.reduce((s, v) => s + v, 0) / L.length;
 const boxOf = P => { let a = 1e12, b = 1e12, c = -1e12, d = -1e12; for (const [x, y] of P) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return [a, b, c, d]; };
@@ -48,7 +53,7 @@ function shiftOf(L, pull, to = [0, 0], start = to) {
 const round = R => { const a = R.reduce((s, r) => s + r.n[0] ** 2, 0), c = R.length - a, b = R.reduce((s, r) => s + r.n[0] * r.n[1], 0); return R.length / 2 - Math.hypot((a - c) / 2, b) > R.length * .1; };
 // One drawing. The mistake of a phone is nearly the same during one drive, so it shows on all roads of that drive and is taken out first.
 // What stays on a road is the map. What all drives have in common is the whole drawing.
-function drawingOf(R, B) {
+function drawingOf(R, B, rule) {
   const O = new Map(), lane9 = L => half(L) ?? 0; for (const r of R) { r.x = 0; for (const o of r.O) { o.r = r; O.has(o.d) ? O.get(o.d).push(o) : O.set(o.d, [o]); } } const all = R.flatMap(r => r.O); let T = [0, 0], lane = lane9(all.map(o => o.s * o.off)); const E = new Map([...O.keys()].map(d => [d, [0, 0]])), clean = o => o.off - o.s * lane - o.n[0] * E.get(o.d)[0] - o.n[1] * E.get(o.d)[1];
   let shake = 1.2, wide = [2, 2]; for (const o of all) o.w = 1;
   for (let k = 0; k < 16; k++) {
@@ -59,7 +64,7 @@ function drawingOf(R, B) {
     if (k < 8) continue; let q = 0, n = 0; for (const r of R) for (const d of [1, -1]) { const L = r.O.filter(o => o.s === d).map(clean); if (L.length < 2) continue; const m = mean(L); q += L.reduce((s, v) => s + Math.min(4, Math.abs(v - m)) ** 2, 0); n += L.length - 1; } if (n > 20) shake = Math.max(.3, Math.sqrt(q / n)); wide = [0, 1].map(k => Math.max(.3, Math.sqrt(mean([...E.values()].map(e => (e[k] - T[k]) ** 2)))));
     for (const L of O.values()) { let a = 1 / wide[0] ** 2, b = 0, c = 1 / wide[1] ** 2; for (const { n } of L) { a += n[0] ** 2 / shake ** 2; b += n[0] * n[1] / shake ** 2; c += n[1] ** 2 / shake ** 2; } const d = a * c - b * b; for (const o of L) o.w = 1 / (shake ** 2 + (c * o.n[0] ** 2 - 2 * b * o.n[0] * o.n[1] + a * o.n[1] ** 2) / d); }
   }
-  for (const r of R) { const v = d => 1 / r.O.reduce((s, o) => o.s === d ? s + o.w : s, 0), a = r.O.filter(o => o.s > 0).length, b = r.O.length - a; r.se = r.one ? 9 : Math.max(.12, Math.sqrt(v(1) + v(-1)) / 2); r.ok = a >= RULE.each && b >= RULE.each && r.drives.size >= RULE.drives && r.days.size >= RULE.days; }
+  for (const r of R) { const v = d => 1 / r.O.reduce((s, o) => o.s === d ? s + o.w : s, 0), a = r.O.filter(o => o.s > 0).length, b = r.O.length - a; r.se = r.one ? 9 : Math.max(.12, Math.sqrt(v(1) + v(-1)) / 2); r.ok = a >= RULE.each && b >= RULE.each && r.drives.size >= rule.drives && r.days.size >= rule.days; }
   const X = [...E.values()], sure = R.filter(r => r.ok);
   return { T, lane, shake, sure: sure.length >= RULE.roads && round(sure), seT: Math.hypot(...wide) / Math.sqrt(X.length), good: blocksOff(sure, B), maybe: blocksOff(R.filter(r => !r.one), B) };
 }
@@ -79,74 +84,128 @@ export async function weigh(S, D, P) {
   // Meanwhile the app answers others: this is done in small pieces.
   const u = metresPerUnit(P), o = { u, W: [] }; await rest(); o.B = blocksOf(S, u); await rest(); const side = sideMap(o.B, u), out = new Map(); for (const d of D) { hear(d, P, u, side, out); await rest(); }
   o.R = [...out.values()]; for (const r of o.R) { const n = [0, 1].map(k => mean(r.O.map(x => x.n[k]))), l = Math.hypot(...n); Object.assign(r, { bent: l < .85, n: n.map(v => v / (l || 1)), wide: half(r.O.map(x => x.wide)), at: r.O[0].at, days: new Set(r.O.map(x => x.day)), drives: new Set(r.O.map(x => x.d)), one: new Set(r.O.map(x => x.s)).size < 2 }); }
-  for (const w of new Set(o.B.map(b => b.w))) { const R = o.R.filter(r => !r.bent && r.wide >= NARROW && o.B[r.A].w === w && o.B[r.B].w === w); if (!R.length) continue;  o.W.push({ w, roads: R.length, drives: new Set(R.flatMap(r => [...r.drives])).size, days: new Set(R.flatMap(r => [...r.days])).size, ...drawingOf(R, o.B) }); await rest(); }
+  for (const w of new Set(o.B.map(b => b.w))) { const R = o.R.filter(r => !r.bent && r.wide >= NARROW && o.B[r.A].w === w && o.B[r.B].w === w); if (!R.length) continue;  o.W.push({ w, roads: R.length, drives: new Set(R.flatMap(r => [...r.drives])).size, days: new Set(R.flatMap(r => [...r.days])).size, ...drawingOf(R, o.B, ruleOf(w)) }); await rest(); }
   return o;
 }
-// Is the whole drawing off, for sure?
-const wholeOff = W => W.sure && W.drives >= RULE.drives && W.days >= RULE.days && Math.hypot(...W.T) >= RULE.whole && Math.hypot(...W.T) > 3 * W.seT;
+// A part in the numbers of its drawing, and back. q: the sheet on the map.
+const turned = (T, q) => { const l = q.a * q.a + q.b * q.b, [a, b, c, d, x, y] = T, r = [q.a, -q.b, q.b, q.a], i = [q.a / l, q.b / l, -q.b / l, q.a / l], m = (A, B) => [A[0] * B[0] + A[1] * B[2], A[0] * B[1] + A[1] * B[3], A[2] * B[0] + A[3] * B[2], A[2] * B[1] + A[3] * B[3]]; return [...m(m(i, [a, b, c, d]), r), i[0] * x + i[1] * y, i[2] * x + i[3] * y]; };
+export const inSheet = (p, q) => ({ ids: p.ids, m: toWorld(inv(q), ...p.m), T: turned(p.T, q) }), onMap9 = (p, q) => ({ ids: p.ids, m: toWorld(q, ...p.m), T: turned(p.T, inv(q)) });
+// Is the drawing of Fonadhoo off as a whole, for sure? The others have parts, see shapeOf.
+const wholeOff = W => !W.w && W.sure && W.drives >= RULE.drives && W.days >= RULE.days && Math.hypot(...W.T) >= RULE.whole && Math.hypot(...W.T) > 3 * W.seT;
+
+
+/* ---------- size, turn and place of the parts of a drawing of another island ---------- */
+const FAR = 90; // metres around a part where roads and drives still count
+// S: the plots of one drawing, D: the drives, V: rides of visitors, L: the open roads as lines. All in metres.
+// Gives its parts: { ids, S, drives, days, seen: how much of its roads was driven, how: 'go' | 'ok' | 'few' | 'unsure' | 'both' | 'none', m, T, before, after }.
+export async function shapeOf(S, B, D, V, L) {
+  const rule = ruleOf(1), no = partsOf(B.map(b => b.S.map(s => s.p))), of = new Map(); B.forEach((b, i) => b.S.forEach(s => of.set(s.id, no[i]))); const M = middles(S.map(s => s.p)), O = [], net = P => netOf(P), hits = (m, x, y, r) => { const R = Math.ceil(r / 30), a = Math.floor(x / 30), b = Math.floor(y / 30); for (let i = a - R; i <= a + R; i++) for (let j = b - R; j <= b + R; j++) for (const e of m.get(i * 65536 + j) ?? []) if (Math.hypot(e[0] - x, e[1] - y) < r) return true; return false; };
+  let next = Math.max(-1, ...no) + 1; const todo = [...new Set(no)], half = new Set(); while (todo.length) {
+    const c = todo.shift(), P = S.filter(s => of.get(s.id) === c), mm = M.filter(e => of.get(S[e[4]].id) === c), b = boxOf(P.flatMap(s => s.p)), at = net(mm), here = e => e[0] > b[0] - FAR && e[0] < b[2] + FAR && e[1] > b[1] - FAR && e[1] < b[3] + FAR, o = { c, ids: P.map(s => s.id), S: P.map(s => s.p), drives: 0, days: 0, seen: 0, how: 'none' }; O.push(o); if (mm.length < 30) continue; await rest();
+    // Only what was driven between its plots, not on a road far beside them.
+    const G = D.map(d => ({ day: d.day, own: true, E: d.E.filter(e => here(e) && hits(at, e[0], e[1], 30)) })).filter(d => d.E.length > 6), W = V.map(E => ({ E: E.filter(e => here(e) && hits(at, e[0], e[1], 30)) })).filter(d => d.E.length > 6); if (!G.length) continue;
+    o.drives = G.length; o.days = new Set(G.map(d => d.day)).size; const net9 = net(G.flatMap(d => d.E)), near = mm.filter(e => hits(net9, e[0], e[1], 30)); o.seen = near.length / mm.length;
+    // Both ways: on the same road someone drove the other way too.
+    const E = G.flatMap(d => d.E), both = E.filter(e => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const f of net9.get((Math.floor(e[0] / 30) + i) * 65536 + Math.floor(e[1] / 30) + j) ?? []) if (e[2] * f[2] + e[3] * f[3] < -.8 && Math.hypot(e[0] - f[0], e[1] - f[1]) < 16) return true; return false; }).length / E.length;
+    if (o.drives < rule.drives || o.days < rule.days) { o.how = 'few'; continue; } if (o.seen < .4) { o.how = 'some'; continue; } if (both < .3) { o.how = 'both'; continue; }
+    // One road that was driven often says no more than one that was driven twice. A visitor counts half as much.
+    const cell = new Map(), key = e => `${Math.round(e[0] / 12)} ${Math.round(e[1] / 12)} ${Math.round(Math.atan2(e[3], e[2]) * 2 / Math.PI)}`; for (const [Z, w] of [[G, 1], [W, .5]]) for (const d of Z) for (const e of d.E) { const k = key(e), q = cell.get(k); if (!q) cell.set(k, [e[0], e[1], e[2], e[3], w, 1]); else if (q[5] < 12) { const n = q[5]; q[0] = (q[0] * n + e[0]) / (n + 1); q[1] = (q[1] * n + e[1]) / (n + 1); q[4] = Math.min(3, q[4] + w); q[5]++; } }
+    const Z = [...cell.values()], open = L.flatMap(p => spots(p, 1)).filter(here), r = await placePart(o.S, open.length < 60 ? near : mm, open, Z, rest); Object.assign(o, { m: r.m, T: r.T, before: r.before, after: r.after, lead: r.lead }); const Q = P.flatMap(s => s.p).map(p => { const q = use(r.T, r.m, ...p); return Math.hypot(q[0] - p[0], q[1] - p[1]); }).sort((x, y) => x - y); o.off = Q[Q.length >> 1]; o.most = Q.at(-1);
+    // cut: how much of the drives runs through plots. Nobody drives through a house.
+    const f = r.after, g = r.before, fits = f.good > .5 && f.cut < .17 && r.lead > (o.off > 40 ? 3 : 1.2), gain = f.good - g.good > .12 || g.cut - f.cut > .1; o.how = g.good > .55 && g.cut < .1 || fits && o.off < 1.5 && o.most < 4 ? 'ok' : fits && gain ? 'go' : 'unsure';
+    // A part that does not fit as a whole was perhaps drawn from two pieces. Each half is tried by itself.
+    if (o.how === 'unsure' && P.length > 100 && !half.has(c)) { const I = [...B.keys()].filter(i => of.get(B[i].S[0].id) === c), mid = I.map(i => { const q = boxOf(B[i].S.flatMap(s => s.p)); return [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2, i]; }), k = b[2] - b[0] > b[3] - b[1] ? 0 : 1; mid.sort((x, y) => x[k] - y[k]); let n = 0; const H = [next++, next++]; for (const x of mid) { const h = n < P.length / 2 ? H[0] : H[1]; n += B[x[2]].S.length; for (const s of B[x[2]].S) of.set(s.id, h); } for (const h of H) half.add(h); O.pop(); todo.push(...H); }
+  }
+  // Moved parts may not lie on others.
+  const go = O.filter(o => o.how === 'go'), box = p => boxOf(p); for (let k = 0; k < 4; k++) { const now = O.map(o => { const S = o.S.map(p => o.how === 'go' ? p.map(q => use(o.T, o.m, ...q)) : p); return { o, S: S.map(p => ({ p, b: box(p) })) }; }); let bad = null; for (const a of now) { if (a.o.how !== 'go') continue; let n = 0; for (const b of now) { if (b === a) continue; for (const x of a.S) for (const y of b.S) if (!apart(x.b, y.b, 0) && (x.p.some(q => within(y.p, ...q)) || y.p.some(q => within(x.p, ...q)))) n++; } if (n > 2 && (!bad || n > bad.n)) bad = { n, o: a.o }; } if (!bad) break; bad.o.how = 'near'; }
+  return O;
+}
+// In plain words what a part does. north: how far the map is turned.
+export function saysOf(o, north) {
+  const [a, b, c, d, x, y] = o.T, C = Math.cos(north), Z = Math.sin(north), t = ([u, v]) => [C * u - Z * v, Z * u + C * v], back = ([u, v]) => [C * u + Z * v, -Z * u + C * v], go = v => { const [p, q] = back(v), r = t([a * p + b * q, c * p + d * q]); return r; }, e = go([1, 0]), n = go([0, 1]), ew = Math.round((Math.hypot(...e) - 1) * 100), ns = Math.round((Math.hypot(...n) - 1) * 100), turn = Math.round(Math.atan2(c - b, a + d) * 180 / Math.PI), [mx, my] = t([x, y]), far = Math.round(Math.hypot(mx, my)), W = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][(Math.round(Math.atan2(my, mx) / Math.PI * 4) + 8) % 8], L = [];
+  if (Math.abs(ew - ns) <= 1 && Math.abs(ew) > 1) L.push(`${Math.abs(ew)}% ${ew > 0 ? 'larger' : 'smaller'}`); else { if (Math.abs(ew) > 1) L.push(`${Math.abs(ew)}% ${ew > 0 ? 'wider' : 'narrower'} from east to west`); if (Math.abs(ns) > 1) L.push(`${Math.abs(ns)}% ${ns > 0 ? 'longer' : 'shorter'} from north to south`); }
+  if (turn) L.push(`turned by ${Math.abs(turn)}° to the ${turn > 0 ? 'right' : 'left'}`); if (far > 1) L.push(`moved ${far} m to the ${W}`); return L.length ? L : [`moved up to ${Math.round(o.most)} m`];
+}
 
 export function learnRoutes({ on, need, q, tx, log, changed, setting, host }) {
   const tell = (t, e, d) => host.tell(t, e, d);
+  // The parts of the drawings of other islands. This takes some seconds, so it is only done again when something changed.
+  let kept = { k: null, L: [] }; const lines = P => { const [a0, b0] = OPEN.from, u = metresPerUnit(P); return OPEN.streets.map(s => { const L = []; let x = 0, y = 0; for (let i = 0; i < s.p.length; i += 2) { x += s.p[i]; y += s.p[i + 1]; L.push(fromLl(P, a0 + y / 1e6, b0 + x / 1e6).map(v => v * u)); } return L; }); };
+  async function partsNow(t, o, S, D, P) {
+    const W = [...new Set(S.map(s => s.w).filter(Boolean))], [{ v, n }] = await t('SELECT coalesce(max(day)::text,\'\') v,count(*)::int n FROM public_rides'); if (!W.length || !D.length) return []; const ck = W.map(w => { let h = 0; for (const s of S) if (s.w === w) h = (h * 31 + s.p[0][0] * 1000 + s.p[0][1]) % 1e9; return h; }), k = json([P.a, P.b, P.tx, P.ty, D.length, D[0].id, v, n, ck, D.at(-1).id]); if (kept.k === k) return kept.L;
+    const u = o.u, m = p => fromLl(P, p[0], p[1]).map(v => v * u), all = boxOf(S.filter(s => s.w).flatMap(s => s.p)).map((v, i) => v * u + (i < 2 ? -FAR : FAR)), E9 = T => spots(even(T.map(m), 8), 1).filter(e => e[0] > all[0] && e[1] > all[1] && e[0] < all[2] && e[1] < all[3]), E = D.map(d => ({ id: d.id, day: d.day, E: E9(d.track) })).filter(d => d.E.length), V = (await t('SELECT track FROM public_rides ORDER BY day DESC LIMIT 1500')).map(r => E9(r.track)).filter(e => e.length), L = lines(P), O = [];
+    for (const w of W) { const Q = S.filter(s => s.w === w).map(s => ({ id: s.id, p: s.p.map(p => p.map(v => v * u)) })), B = o.B.filter(b => b.w === w).map(b => ({ S: b.S.map(s => ({ id: s.id, p: s.p.map(p => p.map(v => v * u)) })) })); for (const p of await shapeOf(Q, B, E, V, L)) O.push({ ...p, w }); await rest(); }
+    kept = { k, L: O }; return O;
+  }
   // Everything the drives say, worked out anew. Nothing is changed here.
   async function look(t) {
     const P = await placeNow(t), D = (await t('SELECT id,track,added_at,found FROM drives ORDER BY id DESC LIMIT $1', [MOST])).map(d => ({ ...d, day: dayOf(d.added_at) })), o = { P, D, B: [], R: [], W: [], u: 1 }; if (!okPlace(P)) return o; const u = o.u = metresPerUnit(P);
-    const S = (await t(`SELECT a.id,a.drawing_id w,s.points p,coalesce(a.name_en,a.name_dv) name FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=${CURRENT} ORDER BY a.id`)).map(s => ({ ...s, b: boxOf(s.p) })); Object.assign(o, await weigh(S, D, P));
+    const S = (await t(`SELECT a.id,a.drawing_id w,s.points p,coalesce(a.name_en,a.name_dv) name FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=${CURRENT} ORDER BY a.id`)).map(s => ({ ...s, b: boxOf(s.p) })); Object.assign(o, await weigh(S, D, P)); o.parts = await partsNow(t, o, S, D, P);
     const roads = (await t('SELECT coalesce(name_en,name_dv) name,spots FROM roads')).flatMap(r => r.spots.map(([x, y]) => ({ x, y, name: r.name }))); o.roads = roads;
     o.name = b => { let n = null, d = 60 / u; for (const r of roads) { const e = Math.hypot(Math.max(b.b[0] - r.x, 0, r.x - b.b[2]), Math.max(b.b[1] - r.y, 0, r.y - b.b[3])); if (e < d) { d = e; n = r.name; } } n ??= b.S.find(s => s.name)?.name; return n ? `Block at ${n}` : 'Block without a name'; }; o.road = r => { let n = null, d = 150 / u; for (const x of roads) { const v = [x.x - r.at[0], x.y - r.at[1]]; if (Math.abs(v[0] * r.n[0] + v[1] * r.n[1]) * u < 9 && Math.hypot(...v) < d) { d = Math.hypot(...v); n = x.name; } } return n; };
     return o;
   }
-  const MOVES = 'SELECT m.id,m.version,m.drawing_id w,m.houses,m.name,m.dx,m.dy,m.metres,m.off,m.drives,m.days,m.at,m.before,m.after,m.undone_at,m.free,u.username "by" FROM map_moves m LEFT JOIN users u ON u.id=m.moved_by', live = async t => (await t('SELECT id FROM map_versions WHERE is_current'))[0].id;
+  const MOVES = 'SELECT m.id,m.version,m.drawing_id w,m.houses,m.name,m.dx,m.dy,m.metres,m.off,m.drives,m.days,m.at,m.before,m.after,m.undone_at,m.free,m.shape,u.username "by" FROM map_moves m LEFT JOIN users u ON u.id=m.moved_by', live = async t => (await t('SELECT id FROM map_versions WHERE is_current'))[0].id;
   // Drives that came after the last step, on a later day.
   const since = (D, G, m) => { if (!m) return 1e9; const day = dayOf(m.at); return D.filter(d => d.day > day && G.some(r => r.drives.has(d.id))).length; };
   // What a block may do now: { b, e, off, drives, days, how: 'go' | 'wait' | 'stay' | 'far', ... }.
   function judge(o, M, version) {
-    const L = [], own9 = m => m.w || m.version === version; for (const W of o.W) for (const f of [...W.good, ...W.maybe.filter(m => !W.good.some(g => g.i === m.i))]) {
+    const L = [], own9 = m => m.w || m.version === version; for (const W of o.W) { if (o.parts.some(p => p.w === W.w && ['go', 'unsure', 'near'].includes(p.how))) continue; for (const f of [...W.good, ...W.maybe.filter(m => !W.good.some(g => g.i === m.i))]) {
       const b = o.B[f.i], off = Math.hypot(...f.e), sure = W.good.includes(f); if (!b.small || off < (sure ? RULE.off : 1)) continue; const own = new Set(b.ids), some = k => new Set(f.roads.flatMap(r => [...r[k]])).size, hist = M.filter(m => m.houses && m.w === b.w && own9(m) && m.houses.some(h => own.has(h))), last = hist[0], sum = hist.filter(m => !m.undone_at).reduce((s, m) => { const k = m.metres / (Math.hypot(m.dx, m.dy) || 1); return [s[0] + m.dx * k, s[1] + m.dy * k]; }, [0, 0]);
       const x = { b, off, drives: some('drives'), days: some('days'), dir: f.e.map(v => v / off), last }; L.push(x);
-      x.how = last?.undone_at && !last.free ? 'stay' : !sure ? 'wait' : !W.sure || f.gain < f.other + 6 ? 'few' : f.gain < RULE.gain ? 'unsure' : last && !last.undone_at && since(o.D, f.roads, last) < RULE.again ? 'later' : Math.hypot(...sum) >= RULE.most - .05 ? 'far' : tight(o, b, x.dir) ? 'tight' : 'go';
-    } return L.sort((a, b) => b.off - a.off);
+      x.how = last?.undone_at && !last.free ? 'stay' : !sure ? 'wait' : !W.sure || f.gain < f.other + 6 ? 'few' : f.gain < RULE.gain ? 'unsure' : last && !last.undone_at && since(o.D, f.roads, last) < RULE.again ? 'later' : (x.by = Math.min(off, RULE.most - Math.hypot(...sum))) < .3 ? 'far' : tight(o, b, x.dir, x.by) ? 'tight' : 'go';
+    } } return L.sort((a, b) => b.off - a.off);
   }
   // Would the road beside it get too small?
-  function tight(o, b, n) { const s = RULE.step / o.u, r = 4 / o.u; for (const c of o.B) { if (c === b || apart(b.b, c.b, r)) continue; for (const p of b.S) for (const x of c.S) { if (apart(p.b, x.b, r)) continue; const was = gapOf(p.p, x.p), now = gapOf(p.p.map(v => [v[0] + n[0] * s, v[1] + n[1] * s]), x.p); if (now * o.u < 3 && now < was - 1e-6) return true; } } return false; }
+  function tight(o, b, n, by) { const s = by / o.u, r = 4 / o.u; for (const c of o.B) { if (c === b || apart(b.b, c.b, r)) continue; for (const p of b.S) for (const x of c.S) { if (apart(p.b, x.b, r)) continue; const was = gapOf(p.p, x.p), now = gapOf(p.p.map(v => [v[0] + n[0] * s, v[1] + n[1] * s]), x.p); if (now * o.u < 3 && now < was - 1e-6) return true; } } return false; }
   const moves = async t => t(MOVES + ' ORDER BY m.id DESC LIMIT 2000');
 
-  // After every saved drive.
-  let busy = null; const again = async user => {
-    if ((await setting('drives_move')) !== true) return 0; return tx(async t => {
-      await t('SELECT pg_advisory_xact_lock(1915)'); const o = await look(t), v = await live(t), M = await moves(t), L = judge(o, M, v).filter(x => x.how === 'go'); let n = 0;
-      // Two blocks beside each other do not move in the same step.
-      const done = []; for (const x of L) { if (done.some(b => !apart(b.b, x.b.b, 20 / o.u))) continue; const s = Math.min(RULE.step, x.off) / o.u, d = [x.dir[0] * s, x.dir[1] * s], k = await nudge(t, tell, { w: x.b.w, ids: x.b.ids, d, unit: o.u, user }); await t('INSERT INTO map_moves(version,drawing_id,houses,name,dx,dy,metres,off,drives,days,moved_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', [v, x.b.w, json(x.b.ids), o.name(x.b), ...k, s * o.u, x.off, x.drives, x.days, user?.id ?? null]); await log(t, null, 'Block moved by the drives', `${o.name(x.b)}, ${r1(s * o.u)} m`); done.push(x.b); n++; } return n;
-    }).then(n => { if (n) changed(); return n; });
-  };
-  // One after the other. An error here never touches the drive that was saved.
-  const after = user => busy = (busy ?? Promise.resolve()).then(() => again(user)).catch(e => { console.error('  Drives: ' + e.message); return 0; });
+  // The questions that are open now. Nothing moves by itself.
+  const asks = async (t, o, M, J) => { const N = new Map((await t('SELECT d.id,d.name,l.name island FROM drawings d JOIN locations l ON l.id=d.location_id')).map(d => [d.id, `${d.name}, ${d.island}`])), L = [], u = o.u, north = turnOf(o.P), box = R => { const b = boxOf(R.flat()); return b; };
+    const show = (now, then) => ({ now: now.map(p => p.map(q => q.map(r1))), then: then.map(p => p.map(q => q.map(r1))) });
+    for (const w of new Set(o.parts.filter(p => p.how === 'go').map(p => p.w))) { const G = o.parts.filter(p => p.w === w && p.how === 'go'), last = M.find(m => m.w === w && m.shape && m.undone_at && !m.free); if (last && !o.D.some(d => d.day > dayOf(last.undone_at))) continue; const all = o.parts.filter(p => p.w === w), whole = G.length === all.length; L.push({ kind: 'shape', key: `s${w}`, w, name: N.get(w), title: `${N.get(w)} does not fit the roads`, say: G.length === 1 ? `${whole ? 'It' : 'One part of it'} should be ${saysOf(G[0], north).join(', ')}.` : `${G.length} parts of it should move, each on its own.`, parts: G.length > 1 ? G.map(g => ({ houses: g.ids.length, say: saysOf(g, north).join(', ') })) : undefined, off: r1(Math.max(...G.map(g => g.off))), drives: Math.max(...G.map(g => g.drives)), days: Math.max(...G.map(g => g.days)), rest: whole ? undefined : 'The other parts stay where they are until more was driven there.', ...show(all.flatMap(g => g.S), all.flatMap(g => g.how === 'go' ? g.S.map(p => p.map(q => use(g.T, g.m, ...q))) : g.S)), box: box(G.flatMap(g => [...g.S, ...g.S.map(p => p.map(q => use(g.T, g.m, ...q)))])) }); }
+    for (const W of o.W.filter(wholeOff)) { const S = o.B.filter(b => !b.w).flatMap(b => b.S.map(s => s.p.map(p => p.map(v => v * u)))); L.push({ kind: 'whole', key: 'w', w: 0, name: 'Fonadhoo', title: 'The map of Fonadhoo lies a little beside its place', say: `It should be ${saysOf({ T: [1, 0, 0, 1, ...W.T], most: 9 }, north).join(', ')}.`, off: r1(Math.hypot(...W.T)), drives: W.drives, days: W.days, ...show(S, S.map(p => p.map(q => [q[0] + W.T[0], q[1] + W.T[1]]))), box: box(S) }); }
+    for (const x of J.filter(x => x.how === 'go').slice(0, 12)) { const T = x.dir.map(v => v * x.by), b = x.b.b.map(v => v * u), near = o.B.flatMap(c => c === x.b || apart(c.b, x.b.b, 45 / u) ? [] : c.S.map(s => s.p.map(p => p.map(v => v * u)))), S = x.b.S.map(s => s.p.map(p => p.map(v => v * u))); L.push({ kind: 'block', key: `b${x.b.ids[0]}`, id: x.b.ids[0], w: x.b.w ?? 0, name: o.name(x.b), title: `${o.name(x.b)} lies ${r1(x.off)} m beside its place`, say: `It should be moved ${r1(x.by)} m to the ${wayTo(T, north)}.`, off: r1(x.off), drives: x.drives, days: x.days, ...show([...S, ...near], [...S.map(p => p.map(q => [q[0] + T[0], q[1] + T[1]])), ...near]), box: [b[0] - 12, b[1] - 12, b[2] + 12, b[3] + 12] }); }
+    const no = await setting('drives_no') ?? {}; return L.filter(a => !(no[a.key] >= o.D[0].id)); };
+  const wayTo = (T, north) => { const x = Math.cos(north) * T[0] - Math.sin(north) * T[1], y = Math.sin(north) * T[0] + Math.cos(north) * T[1]; return ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][(Math.round(Math.atan2(y, x) / Math.PI * 4) + 8) % 8]; };
+  // After every saved drive: how many questions there are. An error here never touches the drive that was saved, and nobody waits long for it.
+  let busy = null, open9 = 0; const count = async () => { const o = await look(q); if (!okPlace(o.P)) return open9 = 0; const M = await moves(q); return open9 = (await asks(q, o, M, judge(o, M, await live(q)))).length; };
+  const after = () => { busy = (busy ?? Promise.resolve()).then(count).catch(e => { console.error('  Drives: ' + e.stack); return open9; }); return Promise.race([busy, new Promise(r => setTimeout(r, 6000, null))]); };
 
   on('GET', 'drives/found', 'map', async () => {
-    await busy; const o = await look(q), v = await live(q), M = await moves(q), ll = p => { const a = toLl(o.P, ...p); return [a.lat, a.lng].map(x => Math.round(x * 1e6) / 1e6); }, N = new Map((await q('SELECT d.id,d.name,l.name island FROM drawings d JOIN locations l ON l.id=d.location_id')).map(d => [d.id, `${d.name}, ${d.island}`])), J = judge(o, M, v), on9 = (await setting('drives_move')) === true;
-    const said = x => x.how === 'stay' ? 'You put it back, so it stays.' : x.how === 'later' ? 'It goes on when newer drives say the same.' : x.how === 'far' ? `It moved ${RULE.most} m already. Look at it yourself.` : x.how === 'tight' ? 'The road beside it would get too small.' : x.how === 'unsure' ? 'More drives are needed to be sure.' : x.how === 'few' ? 'Drive the other roads around it too.' : x.how === 'go' ? on9 ? 'It moves with the next drive.' : 'Ready to move, but moving is off.' : x.drives < RULE.drives ? `${x.drives} of ${RULE.drives} drives.` : x.days < RULE.days ? `Driven on ${x.days} of ${RULE.days} days.` : 'Drive there in both directions.';
+    await busy; const o = await look(q), v = await live(q), M = await moves(q), ll = p => { const a = toLl(o.P, ...p); return [a.lat, a.lng].map(x => Math.round(x * 1e6) / 1e6); }, N = new Map((await q('SELECT d.id,d.name,l.name island FROM drawings d JOIN locations l ON l.id=d.location_id')).map(d => [d.id, `${d.name}, ${d.island}`])), J = judge(o, M, v);
+    const said = x => x.how === 'stay' ? 'You put it back, so it stays.' : x.how === 'later' ? 'It goes on when newer drives say the same.' : x.how === 'far' ? `It moved ${RULE.most} m already. Look at it yourself.` : x.how === 'tight' ? 'The road beside it would get too small.' : x.how === 'unsure' ? 'More drives are needed to be sure.' : x.how === 'few' ? 'Drive the other roads around it too.' : x.drives < ruleOf(x.b.w).drives ? `${x.drives} of ${ruleOf(x.b.w).drives} drives.` : x.days < ruleOf(x.b.w).days ? `Driven on ${x.days} of ${ruleOf(x.b.w).days} days.` : 'Drive there in both directions.';
     const at = L => { const S = new Set(L), b = boxOf(o.B.flatMap(x => x.S).filter(s => S.has(s.id)).flatMap(s => s.p)); return b[0] < 1e11 ? { at: ll([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]), houses: L } : { houses: [] }; }, G = new Map();
     for (const m of M) if (m.houses && !m.undone_at && (m.w || m.version === v)) { const k = m.houses[0]; if (!G.has(k)) G.set(k, { name: m.name, ...at(m.houses), steps: [] }); G.get(k).steps.push({ id: m.id, metres: r1(m.metres), at: m.at }); }
     const one = new Map(); for (const r of o.R) if (r.one && r.drives.size >= 5 && r.days.size >= RULE.days) { const n = o.road(r); if (!one.has(n ?? r)) one.set(n ?? r, { name: n, at: ll(r.at) }); }
     const bare = []; for (const d of o.D) for (const p of d.found.bare ?? []) { const m = fromLl(o.P, ...p); if (!bare.some(b => distance(...b, ...p) < 40) && !o.roads?.some(r => Math.hypot(r.x - m[0], r.y - m[1]) * o.u < 25)) bare.push(p); }
     const last = M.find(m => !m.undone_at && (m.w || m.version === v || !m.houses));
-    return { on: on9, drives: o.D.length, days: new Set(o.D.map(d => d.day)).size, rule: RULE, moved: [...G.values()], wait: J.slice(0, WAIT).map(x => ({ name: o.name(x.b), off: r1(x.off), how: x.how, say: said(x), id: x.how === 'stay' ? x.last.id : undefined, ...at(x.b.ids) })), more: Math.max(0, J.length - WAIT),
-      whole: o.W.filter(wholeOff).map(w => ({ w: w.w ?? 0, name: N.get(w.w) ?? 'Fonadhoo', off: r1(Math.hypot(...w.T)), drives: w.drives })), last: last ? { id: last.id, name: last.name, metres: r1(last.metres), block: !!last.houses } : null, widths: o.R.filter(r => o.B[r.A].w === o.B[r.B].w).length, oneway: [...one.values()], bare, speed: await setting('drive_speed') ?? null };
+    const A = okPlace(o.P) ? await asks(q, o, M, J) : [], W9 = J.filter(x => x.how !== 'go'), PART = { few: p => `${p.drives} of ${ruleOf(1).drives} drives, ${p.days} of ${ruleOf(1).days} days.`, some: p => `${Math.round(p.seen * 100)}% of its roads were driven. Drive more of them.`, both: () => 'Drive its roads in both directions.', unsure: () => 'It does not fit, but the drives do not say clearly where it belongs. Drive more of its roads.', near: () => 'It would lie on the part beside it. Drive that part too.', ok: () => 'It fits.' }; open9 = A.length;
+    return { ask: A, roads: okPlace(o.P) ? await suggested(q, o.P, lines(o.P), setting) : [], parts: o.parts.filter(p => PART[p.how]).map((p, i) => ({ name: N.get(p.w), how: p.how, houses: p.ids.length, ids: p.ids, say: PART[p.how](p), ...at(p.ids) })), drives: o.D.length, days: new Set(o.D.map(d => d.day)).size, rule: RULE, rule2: ruleOf(1), moved: [...G.values()], wait: W9.slice(0, WAIT).map(x => ({ name: o.name(x.b), off: r1(x.off), how: x.how, say: said(x), id: x.how === 'stay' ? x.last.id : undefined, ...at(x.b.ids) })), more: Math.max(0, W9.length - WAIT),
+      last: last ? { id: last.id, name: last.name, metres: r1(last.metres), block: !!last.houses, shape: !!last.shape } : null, widths: o.R.filter(r => o.B[r.A].w === o.B[r.B].w).length, oneway: [...one.values()], bare, speed: await setting('drive_speed') ?? null };
   });
-  on('PUT', 'drives/moving', 'map', ({ user, body }) => tx(async t => { const v = body.on === true; await t("INSERT INTO settings VALUES('drives_move',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [json(v)]); await log(t, user, v ? 'Drives may move blocks' : 'Drives no longer move blocks', null); return {}; }));
-  // A whole drawing. Only when a person says so.
-  on('POST', 'drives/whole', 'map', ({ user, body }) => tx(async t => {
-    await t('SELECT pg_advisory_xact_lock(1915)'); const o = await look(t), w = Number(body.w) || null, W = o.W.find(x => x.w === w); need(W && wholeOff(W), 'This drawing is not off any more.', 409); const [d] = w ? await t('SELECT d.name,l.name island FROM drawings d JOIN locations l ON l.id=d.location_id WHERE d.id=$1', [w]) : [null], name = d ? `${d.name}, ${d.island}` : 'Fonadhoo', off = Math.hypot(...W.T), T = W.T.map(v => v / o.u), [before, after] = await putPlace(t, tell, w, T, user);
-    await t('INSERT INTO map_moves(version,drawing_id,name,dx,dy,metres,off,drives,days,before,after,moved_by) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11)', [await live(t), w, name, ...T, off, W.drives, W.days, json(before), json(after), user.id]); await log(t, user, 'Drawing moved by the drives', `${name}, ${r1(off)} m`); return { metres: r1(off) };
-  }).then(r => { changed(); return r; }));
+  // Yes to a question, or not now: then it comes back when there are 3 more drives.
+  on('POST', 'drives/answer', 'map', ({ user, body }) => tx(async t => {
+    await t('SELECT pg_advisory_xact_lock(1915)'); const o = await look(t), v = await live(t), M = await moves(t), J = judge(o, M, v), a = (okPlace(o.P) ? await asks(t, o, M, J) : []).find(a => a.key === body.key); need(a, 'This question is no longer open. Look at the list again.', 409);
+    if (body.yes !== true) { const no = { ...await setting('drives_no'), [a.key]: o.D[0].id + 2 }; await t("INSERT INTO settings VALUES('drives_no',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [json(no)]); return {}; }
+    if (a.kind === 'block') { const x = J.find(x => x.how === 'go' && x.b.ids[0] === a.id), s = x.by / o.u, k = await nudge(t, tell, { w: x.b.w, ids: x.b.ids, d: [x.dir[0] * s, x.dir[1] * s], unit: o.u, user }); await t('INSERT INTO map_moves(version,drawing_id,houses,name,dx,dy,metres,off,drives,days,moved_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', [v, x.b.w, json(x.b.ids), a.name, ...k, x.by, x.off, x.drives, x.days, user.id]); await log(t, user, 'Block moved, as the drives say', `${a.name}, ${r1(x.by)} m`); }
+    else if (a.kind === 'whole') { const W = o.W.find(x => !x.w), T = W.T.map(v => v / o.u), off = Math.hypot(...W.T), [before, after] = await putPlace(t, tell, null, T, user); await t('INSERT INTO map_moves(version,name,dx,dy,metres,off,drives,days,before,after,moved_by) VALUES($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10)', [v, a.name, ...T, off, W.drives, W.days, json(before), json(after), user.id]); await log(t, user, 'Drawing moved, as the drives say', `${a.name}, ${r1(off)} m`); }
+    else {
+      // Kept in the numbers of the drawing, so the way back is right even when the whole map got another place.
+      const G = o.parts.filter(p => p.w === a.w && p.how === 'go'), parts = G.map(p => ({ ids: p.ids, m: p.m.map(v => v / o.u), T: [...p.T.slice(0, 4), p.T[4] / o.u, p.T[5] / o.u] })), [d] = await t('SELECT q FROM drawings WHERE id=$1', [a.w]); need(await bend(t, tell, { w: a.w, parts, user }), 'This drawing is not on the map now.', 409); const off = Math.max(...G.map(p => p.off));
+      await t('INSERT INTO map_moves(version,drawing_id,name,dx,dy,metres,off,drives,days,shape,moved_by) VALUES($1,$2,$3,0,0,$4,$4,$5,$6,$7,$8)', [v, a.w, a.name, off, a.drives, a.days, json(parts.map(p => inSheet(p, d.q))), user.id]); await log(t, user, 'Drawing adjusted, as the drives say', `${a.name}, ${G.length} ${G.length === 1 ? 'part' : 'parts'}`);
+    } return { metres: a.off };
+  }).then(r => { changed(); after(); return r; }));
   on('PUT', 'drives/moves/(\\d{1,9})', 'map', ({ user, m, body }) => tx(async t => {
-    await t('SELECT pg_advisory_xact_lock(1915)'); const [r] = await t(MOVES + ' WHERE m.id=$1', [m[1]]); need(r, 'This move was not found.', 404);
+    await t('SELECT pg_advisory_xact_lock(1915)'); const [r] = await t(MOVES + ' WHERE m.id=$1', [m[1]]), M9 = await moves(t); need(r, 'This move was not found.', 404);
     if (body.free === true) { need(r.undone_at, 'Bad request.'); await t('UPDATE map_moves SET free=true WHERE id=$1', [r.id]); await log(t, user, 'Block may move again', r.name); return {}; }
     need(body.back === true, 'Bad request.'); need(!r.undone_at, 'This move was already undone.', 409);
     if (r.houses) { need(r.w || r.version === await live(t), 'Another map file came after this move, so it is no longer there.', 409); const P = await placeNow(t); await nudge(t, tell, { w: r.w, ids: r.houses, d: [-r.dx, -r.dy], own: true, unit: okPlace(P) ? metresPerUnit(P) : .45, user }); }
+    else if (r.shape) { need(!M9.some(m => m.id > r.id && m.w === r.w && !m.undone_at), 'Undo the later moves of this drawing first.', 409); need(!(await t('SELECT 1 FROM drawing_versions WHERE drawing_id=$1 AND added_at>$2 LIMIT 1', [r.w, r.at])).length, 'The drawing was changed with a file after this move. Look at its older drawings.', 409); const [d] = await t('SELECT q FROM drawings WHERE id=$1', [r.w]); await bend(t, tell, { w: r.w, parts: r.shape.map(p => onMap9(p, d.q)), back: true, user }); }
     else await putPlace(t, tell, r.w, null, user, r.after, r.before, need);
     await t('UPDATE map_moves SET undone_at=now(),free=false WHERE id=$1', [r.id]); await log(t, user, 'Move undone', `${r.name}, ${r1(r.metres)} m`); return {};
-  }).then(r => { changed(); return r; }));
+  }).then(r => { changed(); after(); return r; }));
   // How fast people really drive, for the minutes in directions. Standing still for long does not count.
   const pace = async t => { let m = 0, s = 0; for (const { track: T } of await t('SELECT track FROM drives ORDER BY id DESC LIMIT 60')) for (let i = 1; i < T.length; i++) { const dt = T[i][2] - T[i - 1][2]; if (!(dt > 0 && dt <= 40)) continue; m += distance(T[i - 1][0], T[i - 1][1], T[i][0], T[i][1]); s += dt; } if (m < 3000) return; const v = Math.round(m / s * 60); if (v >= 100 && v <= 1000) await t("INSERT INTO settings VALUES('drive_speed',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [json(v)]); };
-  return { after, pace };
+  return { after, pace, open: () => open9 };
 }

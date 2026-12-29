@@ -21,32 +21,43 @@ export function alongDrives(P, D, u, reach = 60) {
 }
 // A road that was driven gets better with every drive over it. P: the road as it was drawn first, T: the drives, all in metres.
 // Nobody drives in the middle: when there are drives both ways, the middle lies between them.
-export function betterRoad(P, T, reach = 25) {
+// The drives from "own" on are rides of visitors. They only help where one of the others drove too, and never count more than those.
+// Gives also what is known every 40 m: [x, y, width or 0, drives one way, drives the other way].
+export function betterRoad(P, T, reach = 25, own = T.length) {
   let Q = [P[0]]; for (let i = 1; i < P.length; i++) { const l = far(P[i - 1], P[i]), n = Math.max(1, Math.round(l / 8)); for (let k = 1; k <= n; k++) Q.push([0, 1].map(j => P[i - 1][j] + (P[i][j] - P[i - 1][j]) * k / n)); }
-  const mid = L => { L.sort((a, b) => a - b); const h = L.length >> 1; return L.length % 2 ? L[h] : (L[h - 1] + L[h]) / 2; }; let used = 0;
+  const mid = L => { L.sort((a, b) => a - b); const h = L.length >> 1; return L.length % 2 ? L[h] : (L[h - 1] + L[h]) / 2; }; let used = 0, go = [], both = [];
   for (let round = 0; round < 2; round++) {
-    const go = Q.map(() => [[], []]); used = 0; for (const t of T) {
+    go = Q.map(() => [[], []]); both = Q.map(() => []); used = 0; const more = Q.map(() => [[], []]); T.forEach((t, no) => {
       let hit = 0; Q.forEach((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = far(a, b) || 1, x = (b[0] - a[0]) / l, y = (b[1] - a[1]) / l, best = [null, null];
         for (let j = 1; j < t.length; j++) { const p0 = t[j - 1], p1 = t[j]; if (Math.min(Math.abs(p0[0] - q[0]), Math.abs(p1[0] - q[0])) > 99 || Math.min(Math.abs(p0[1] - q[1]), Math.abs(p1[1] - q[1])) > 99) continue; const s0 = (p0[0] - q[0]) * x + (p0[1] - q[1]) * y, s1 = (p1[0] - q[0]) * x + (p1[1] - q[1]) * y; if (s0 === s1 || s0 * s1 > 0) continue;
           const f = s0 / (s0 - s1), o = -((p0[0] + (p1[0] - p0[0]) * f - q[0]) * y) + (p0[1] + (p1[1] - p0[1]) * f - q[1]) * x, w = s1 > s0 ? 0 : 1; if (Math.abs(s1 - s0) < far(p0, p1) * .7 || Math.abs(o) > reach) continue; if (best[w] === null || Math.abs(o) < Math.abs(best[w])) best[w] = o; }
-        for (const w of [0, 1]) if (best[w] !== null) { go[i][w].push(best[w]); hit++; } }); if (hit > 3) used++; }
-    const D = go.map(([a, b]) => a.length && b.length ? (mid(a) + mid(b)) / 2 : a.length ? mid(a) : b.length ? mid(b) : null), F = D.map((d, i) => { if (d !== null) return d; for (let k = 1; k < 6; k++) { const v = D[i - k] ?? D[i + k]; if (v != null) return v * (1 - k / 6); } return 0; }), S = steady(F, 4);
+        for (const w of [0, 1]) if (best[w] !== null) { (no < own ? go : more)[i][w].push(best[w]); hit++; } if (no < own && best[0] !== null && best[1] !== null) both[i].push([no, best[0] - best[1]]); }); if (hit > 3 && no < own) used++; });
+    const near = (i, w) => { const L = go[i][w], M = more[i][w]; return L.length && M.length ? [...L, ...L, ...M.slice(0, L.length)] : L; };
+    const D = go.map((_, i) => [near(i, 0), near(i, 1)]).map(([a, b]) => a.length && b.length ? (mid(a) + mid(b)) / 2 : a.length ? mid(a) : b.length ? mid(b) : null), F = D.map((d, i) => { if (d !== null) return d; for (let k = 1; k < 6; k++) { const v = D[i - k] ?? D[i + k]; if (v != null) return v * (1 - k / 6); } return 0; }), S = steady(F, 4);
     Q = Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = far(a, b) || 1; return [q[0] - (b[1] - a[1]) / l * S[i], q[1] + (b[0] - a[0]) / l * S[i]]; });
-  } return { p: Q, used };
+  }
+  // There and back in one drive has the same mistake both ways, so the distance between the two is right. It is about half of the road.
+  const spots = []; for (let i = 2; i < Q.length; i += 5) { const by = new Map(); for (let k = Math.max(0, i - 12); k <= Math.min(Q.length - 1, i + 12); k++) for (const [no, d] of both[k]) by.has(no) ? by.get(no).push(d) : by.set(no, [d]); const W = [...by.values()].filter(L => L.length > 7).map(L => 2 * half(L)), w = W.length > 1 ? Math.round(Math.max(3, Math.min(16, half(W))) * 2) / 2 : 0, c = k => half([-2, -1, 0, 1, 2].map(o => go[i + o]?.[k].length).filter(v => v !== undefined)); if (c(0) || c(1)) spots.push([...Q[i], w, c(0), c(1)]); }
+  return { p: Q, used, spots };
 }
 // Fewer corners: nothing moves more than e.
 export function thin(P, e) { if (P.length < 3) return P; const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]]; while (st.length) { const [a, b] = st.pop(), [x, y] = P[a], u = P[b][0] - x, v = P[b][1] - y, l = Math.hypot(u, v) || 1; let m = 0, k = 0; for (let i = a + 1; i < b; i++) { const d = Math.abs((P[i][0] - x) * v - (P[i][1] - y) * u) / l; if (d > m) { m = d; k = i; } } if (m > e) { keep[k] = 1; st.push([a, k], [k, b]); } } return P.filter((_, i) => keep[i]); }
 
-/* ---------- drives move the roads of the open map a little ---------- */
-// Which driven roads run along a road of the open map. S: its roads [{ p }], D: the driven ones [{ p, n }], u: metres for one step of the map.
+/* ---------- the roads of the open map are a draft, the drives correct them ---------- */
+export const SURE = 3; // this many drives each way, and a road is checked
+const REACH = 30; // metres: this close and the same way, and it is the same road
+const lineMap = C => { const m = new Map(), key = (x, y) => Math.floor(x / C) + ' ' + Math.floor(y / C); return { add(p, o) { for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], n = Math.ceil(far(a, b) / C) + 1, e = { a, b, o }; let last = ''; for (let k = 0; k <= n; k++) { const q = key(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n); if (q !== last) { m.has(q) ? m.get(q).push(e) : m.set(q, [e]); last = q; } } } },
+  // The closest line that runs the same way.
+  at(x, y, dx, dy, r, not) { const l = Math.hypot(dx, dy) || 1, cx = Math.floor(x / C), cy = Math.floor(y / C); let best = null; for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) for (const e of m.get(i + ' ' + j) ?? []) { if (e.o === not) continue; const c = closest([e.a, e.b], x, y); if (c.d > r || best && c.d >= best.d || Math.abs(dx * c.v - dy * c.u) / (l * Math.hypot(c.u, c.v) || 1) > .4) continue; best = c; best.o = e.o; } return best; }, get empty() { return !m.size; } }; };
+const steps = (p, s) => { const Q = [p[0]]; for (let i = 1; i < p.length; i++) { const n = Math.max(1, Math.round(far(p[i - 1], p[i]) / s)); for (let k = 1; k <= n; k++) Q.push([0, 1].map(j => p[i - 1][j] + (p[i][j] - p[i - 1][j]) * k / n)); } return Q; };
+// Which driven roads run along a road of the open map. S: its roads [{ p }], D: the driven ones [{ p }], u: metres for one step of the map.
 // Gives the pushes [[x, y, dx, dy]] and for every driven road the parts that are a road of their own.
 export function pushes(S, D, u) {
-  const C = 60 / u, grid = new Map(), key = (x, y) => Math.floor(x / C) + ' ' + Math.floor(y / C), P = [], own = [];
-  for (const s of S) for (let i = 1; i < s.p.length; i++) { const [a, b] = [s.p[i - 1], s.p[i]], n = Math.ceil(far(a, b) / C) + 1; let last = ''; for (let k = 0; k <= n; k++) { const q = key(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n); if (q !== last) { grid.has(q) ? grid.get(q).push([a, b]) : grid.set(q, [[a, b]]); last = q; } } }
+  const P = [], own = [], O = lineMap(60 / u), V = lineMap(60 / u); for (const s of S) O.add(s.p, s); for (const d of D) V.add(d.p, d);
   for (const d of D) {
-    // Phones are a few metres off, so one drive moves a road 2 m at the most, and every drive more another 2 m.
-    const most = Math.min(20, 2 * (d.n ?? 1)) / u, Q = [d.p[0]]; for (let i = 1; i < d.p.length; i++) { const l = far(d.p[i - 1], d.p[i]), n = Math.max(1, Math.round(l * u / 10)); for (let k = 1; k <= n; k++) Q.push([0, 1].map(j => d.p[i - 1][j] + (d.p[i][j] - d.p[i - 1][j]) * k / n)); }
-    const on = Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, cx = Math.floor(q[0] / C), cy = Math.floor(q[1] / C); let best = null; for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (const s of grid.get(x + ' ' + y) ?? []) { const c = closest(s, ...q); if (c.d * u > 22 || best && c.d >= best.d || Math.abs(dx * c.v - dy * c.u) / (l * Math.hypot(c.u, c.v) || 1) > .4) continue; best = c; } if (!best) return false; const v = [q[0] - best.p[0], q[1] - best.p[1]], m = Math.hypot(...v), f = m > most ? most / m : 1; P.push([...best.p, v[0] * f, v[1] * f]); return true; });
+    const Q = steps(d.p, 10 / u), on = Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], c = O.at(...q, dx, dy, REACH / u); if (!c) return false;
+      // Two driven roads beside one road of the open map: it belongs to the closer one, the other is a road of its own.
+      const other = c.d * u > 8 && V.at(...c.p, dx, dy, c.d - 5 / u, d); if (other) return false; P.push([...c.p, q[0] - c.p[0], q[1] - c.p[1]]); return true; });
     for (let i = 1; i < on.length - 1; i++) if (!on[i] && on[i - 1] && on.slice(i + 1, i + 5).includes(true)) on[i] = true;
     let L = []; Q.forEach((q, i) => { if (!on[i]) { if (!L.length && i) L.push(Q[i - 1]); L.push(q); } else if (L.length) { L.push(q); own.push({ d, p: L }); L = []; } }); if (L.length > 1) own.push({ d, p: L });
   } return { P, own };
@@ -56,16 +67,24 @@ export function pushed(P, u) {
   if (!P.length) return null; const C = 60 / u, grid = new Map(); for (const p of P) { const k = Math.floor(p[0] / C) + ' ' + Math.floor(p[1] / C); grid.has(k) ? grid.get(k).push(p) : grid.set(k, [p]); }
   return ([x, y]) => { const cx = Math.floor(x / C), cy = Math.floor(y / C); let w = 0, a = 0, b = 0, top = 0; for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) for (const p of grid.get(i + ' ' + j) ?? []) { const t = 1 - Math.hypot(p[0] - x, p[1] - y) / C; if (t <= 0) continue; const f = t ** 6; w += f; a += f * p[2]; b += f * p[3]; if (t > top) top = t; } if (!w) return null; const s = Math.min(1, top / .8), z = s * s * (3 - 2 * s); return [x + a / w * z, y + b / w * z]; };
 }
-// The road with more places on it, moved.
-export function moveRoad(p, go, u) {
-  if (!p.some(go) && !p.some((q, i) => i && go([(q[0] + p[i - 1][0]) / 2, (q[1] + p[i - 1][1]) / 2]))) { let far9 = false; for (let i = 1; i < p.length && !far9; i++) { const l = far(p[i - 1], p[i]) * u; for (let k = 40; k < l; k += 40) if (go([0, 1].map(j => p[i - 1][j] + (p[i][j] - p[i - 1][j]) * k / l))) { far9 = true; break; } } if (!far9) return p; }
-  const O = [go(p[0]) ?? p[0]]; for (let i = 1; i < p.length; i++) { const n = Math.max(1, Math.round(far(p[i - 1], p[i]) * u / 12)); for (let k = 1; k <= n; k++) { const q = [0, 1].map(j => p[i - 1][j] + (p[i][j] - p[i - 1][j]) * k / n), m = go(q); if (m) O.push(m); else if (k === n) O.push(q); } } return O;
+// What is known about the roads: from the drives (d.k: [[x, y, width or 0, checked]] every 40 m) and what a person set by hand.
+// H: [{ p, w }] pieces of the open map as it was drawn first, w in metres.
+function knownOf(D, H, u) {
+  const V = lineMap(60 / u), M = lineMap(60 / u); for (const d of D) if (d.p.length > 1) V.add(d.p, d); H.forEach((h, no) => M.add(h.p, { ...h, no }));
+  return { empty: V.empty && M.empty, hand: (q, dx, dy) => M.empty ? null : M.at(...q, dx, dy, 3 / u)?.o ?? null, drive(q, dx, dy) { if (V.empty) return null; const c = V.at(...q, dx, dy, 9 / u); if (!c) return null; let k = null, kd = 45 / u; for (const s of c.o.k ?? []) { const l = Math.hypot(s[0] - q[0], s[1] - q[1]); if (l < kd) { kd = l; k = s; } } return { d: c.o, w: c.o.hand ? c.o.w : k?.[2] || 0, ok: !!k?.[3] }; } };
 }
-// The roads of the open map as the drives say: the causeways follow them at once, other roads move a little with every drive.
-// W: causeways [{ p, w }], w in metres. S: roads [{ p }]. D: driven roads. go moves a single place too, or gives null.
-export function openShape(W, S, D, u) {
-  const push = [], strips = W.map(w => { const r = alongDrives(w.p, D, u); r.p.forEach(q => { const c = closest(w.p, ...q); if (c.d * u > .5) push.push([...c.p, q[0] - c.p[0], q[1] - c.p[1]]); }); return { p: r.p, w: Math.max(r.w ?? 0, w.w / u) }; });
+// One road in pieces of the same width: [{ p, w, ok, no }], w in the numbers of the map. ok: checked by the drives. no: which width by hand.
+function pieces(Q, F, w, K, u) {
+  const L = Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], a0 = F[Math.max(0, i - 1)], b0 = F[Math.min(F.length - 1, i + 1)], h = K.hand(F[i], b0[0] - a0[0], b0[1] - a0[1]), v = K.drive(q, b[0] - a[0], b[1] - a[1]); return { w: h ? h.w / u : v?.w ? v.w / u : w, ok: !!v?.ok }; });
+  const O = []; for (let i = 0; i < Q.length - 1; i++) { const o = O.at(-1), k = L[i]; if (o && Math.abs(o.w - k.w) < 1e-6 && o.ok === k.ok) o.p.push(Q[i + 1]); else O.push({ p: [Q[i], Q[i + 1]], ...k }); } return O;
+}
+// The roads of the open map as the drives say. They are a draft, so they go all the way to where someone drove, with every bend.
+// W: causeways [{ p, w }], w in metres. S: roads [{ p, w }]. D: driven roads. H: widths by hand. go moves a single place too, or gives null.
+export function openShape(W, S, D, u, H = []) {
+  const push = [], K = knownOf(D, H, u), strips = W.map(w => { const r = alongDrives(w.p, D, u), F = r.p.map(q => closest(w.p, ...q).p); r.p.forEach((q, i) => { if (far(q, F[i]) * u > .5) push.push([...F[i], q[0] - F[i][0], q[1] - F[i][1]]); }); return { p: r.p, w: w.w / u, by: K.empty ? [{ p: r.p, w: w.w / u, ok: false }] : pieces(r.p, F, w.w / u, K, u) }; });
   // Near a causeway only the causeway pushes, so that it meets the road on land.
   const s = pushes([...S, ...strips], D, u), go = pushed([...push, ...s.P.filter(p => !push.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) * u < 40))], u);
-  return { strips, streets: S.map(r => ({ ...r, p: go ? moveRoad(r.p, go, u) : r.p })), own: s.own, go };
+  const B = L => L.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e12, 1e12, -1e12, -1e12]), near = [...D.filter(d => d.p.length > 1), ...H].map(d => B(d.p)), r = 90 / u, streets = [];
+  S.forEach((o, no) => { const b = K.empty ? null : B(o.p); if (!b || !near.some(n => n[0] < b[2] + r && n[2] > b[0] - r && n[1] < b[3] + r && n[3] > b[1] - r)) return streets.push({ ...o, no, ok: false }); const F = steps(o.p, 12 / u), Q = F.map(q => go?.(q) ?? q); for (const x of pieces(Q, F, o.w, K, u)) streets.push({ ...x, p: thin(x.p, .3 / u), no }); });
+  return { strips, streets, own: s.own.flatMap(o => pieces(steps(o.p, 12 / u), steps(o.p, 12 / u), o.d.w / u, { ...K, hand: () => null }, u).map(x => ({ ...x, d: o.d }))), go };
 }

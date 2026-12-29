@@ -37,8 +37,18 @@ const flip = (get, body, ok) => safe(async (on, el) => { el.disabled = true; try
 export const publicPage = safe(async (back, changed) => {
   const [s, o] = await Promise.all([api('GET', 'settings'), api('GET', 'options')]), extra = h('div'); put(extra, card(sw('Search only after sign-in', 'Tapping the search opens the sign-in page', o.search, flip(0, on => ['options', { search: on }], () => toast('Saved'))), sw('Show the house marks', 'Lived in, under construction and empty plot', o.marks, flip(0, on => ['options', { marks: on }], () => toast('Saved')))), call('publicItems', o)); extra.hidden = !s.public;
   const need = card(sw('Location is needed to use the map', okPlace(G.place) ? 'People who sign in can still work without it' : 'Starts after you set the map location', o.loc, flip(0, on => ['options', { loc: on }], () => toast('Saved'))));
-  extra.prepend(need, h('.gap'));
+  extra.prepend(card(item('note', 'First visit', 'The message with Accept, the terms, and rides of visitors', icon('next', 18), () => visitPage(() => publicPage(back, changed)))), h('.gap'), need, h('.gap'));
   page('Public map', { back, sub: 'What people see without signing in' }, card(sw('Anyone can see the map', 'Map, names, categories and plot numbers. Never owners, details or photos.', s.public, flip(0, on => ['public', { on }], on => { changed(on); extra.hidden = !on; toast(on ? 'The map is open to everyone' : 'Only people with an account can open the map'); }))), extra);
+});
+// What people read the first time, the terms, and if their rides are used.
+const visitPage = safe(async back => {
+  const v = await api('GET', 'firstvisit'); let rides = v.rides, again = false; const area = (t, n, val, rows, max) => h('label', {}, t, h('textarea.in', { name: n, rows, maxLength: max, dir: 'auto' }, val)), dirty = () => f.dispatchEvent(new Event('input'));
+  const f = form('Save', async d => { await api('PUT', 'firstvisit', { title: d.get('title'), about: d.get('about'), terms: d.get('terms'), rides, again }); clean(); toast('Saved'); back(); },
+    card(sw('Use rides of visitors', 'Without a name, phone or time. They help to correct the roads, but never change the map alone.', rides, on => { const t = f.elements.about; if (t.value === (on ? v.first.off : v.first.about)) t.value = on ? v.first.about : v.first.off; rides = on; dirty(); })), h('.gap'),
+    input('Title', 'title', v.title, { maxLength: 60, dir: 'auto' }), area('Message', 'about', v.about, 5, 600), h('p.sub', {}, 'Under it is one button, Accept, and a link to the terms.'), area('Terms of use', 'terms', v.terms, 14, 6000), h('p.sub', {}, 'An empty line starts a new part. The first line of a part is its title.'),
+    h('button.link', { type: 'button', onclick: () => { f.elements.title.value = v.first.title; f.elements.about.value = rides ? v.first.about : v.first.off; f.elements.terms.value = v.first.terms; dirty(); } }, 'Use the first texts again'),
+    card(sw('Show it to everyone again', 'Also to people who tapped Accept before. Use it after a large change.', false, on => { again = on; dirty(); })), h('.gap'));
+  page('First visit', { back, sub: 'What people see when they open the map the first time' }, f);
 });
 export const movePage = back => page('Move to another server', { back, sub: 'Takes everything along' },
   h('.note', {}, h('span', {}, 'The new server needs Debian 13, for example a container on Proxmox. You get one command to paste there. It installs the map and copies the addresses, readings, photos, accounts and settings.')),

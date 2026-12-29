@@ -7,7 +7,8 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { readFile } from './maps.js';
 import { coastOf } from './coast.js';
-import { compare, change, older } from './isle-file.js';
+import { compare, change, older, keepOld } from './isle-file.js';
+import { mover, SAME } from './warp.js';
 import { lastNo, idOf } from './houses.js';
 import { onEdge, within } from './public/cut.js';
 import { okPlace, mul, inv, sizeOf, turnOf, toWorld, fromLl, llToWorld, worldToLl, metresPerUnit, distance, settle, solve, readLl } from './public/geo.js';
@@ -97,6 +98,26 @@ export async function putPlace(t, tell, w, T, user, was, back, need) {
   else { await t("UPDATE settings SET value=$1 WHERE key='place_before'", [json(now)]); await t("UPDATE settings SET value=$1 WHERE key='place'", [json(next)]); await worldMoved(t, tell, user); } return [now, next];
 }
 
+// Parts of a drawing of another island move, turn or stretch, because a person said yes to what the drives say. parts: [{ ids, m, T }] in the numbers of the map (warp.js).
+// back: the way back of an earlier step. Everything on the drawing goes along. The drawing of before is kept too.
+export async function bend(t, tell, { w, parts, back, user }) {
+  await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const [d] = await t('SELECT * FROM drawings WHERE id=$1 FOR UPDATE', [w]), P = await placeNow(t); if (!d) return false; await keepOld(t, d, user);
+  const S = await t(`SELECT s.address_id id,s.points p FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE a.drawing_id=$1 AND s.map_version_id=${CURRENT}`, [w]), by = new Map(); parts.forEach((p, i) => p.ids.forEach(id => by.set(id, i)));
+  const G = parts.map(p => ({ ...p, S: [] })), still = { m: [0, 0], T: SAME, S: [] }; for (const s of S) (G[by.get(s.id)] ?? still).S.push(s.p); const A = [...G, still].filter(p => p.S.length); if (!A.length) return false;
+  const f = mover(A, back), mv = ([x, y]) => f(x, y).map(r3), own = new Map(S.map(s => { const g = G[by.get(s.id)] ?? still, h = mover([g], back); return [s.id, h]; })), turnAt = (x, y) => { const a = f(x, y), b = f(x + 5, y); return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+  await t(`UPDATE plot_shapes s SET points=x.p::jsonb FROM unnest($1::text[],$2::text[]) AS x(id,p) WHERE s.address_id=x.id AND s.map_version_id=${CURRENT}`, [S.map(s => s.id), S.map(s => json(s.p.map(p => own.get(s.id)(...p).map(r3))))]);
+  for (const [T, c, i] of [['addresses', 'door_', 'o.id'], ['businesses', '', 'o.address_id'], ['corrections', '', 'o.address_id']]) for (const o of await t(`SELECT o.id,o.${c}x x,o.${c}y y FROM ${T} o JOIN addresses a ON a.id=${i} WHERE a.drawing_id=$1 AND o.${c}x IS NOT NULL`, [w])) await t(`UPDATE ${T} SET ${c}x=$2,${c}y=$3 WHERE id=$1`, [o.id, ...mv([Number(o.x), Number(o.y)])]);
+  for (const s of await t('SELECT s.id,s.parts,s.lines,s.whole FROM block_splits s JOIN addresses a ON a.id=s.address_id WHERE a.drawing_id=$1', [w])) await t('UPDATE block_splits SET parts=$2,lines=$3,whole=$4 WHERE id=$1', [s.id, json(s.parts.map(p => ({ ...p, points: p.points.map(mv) }))), json(s.lines.map(([a, b, c, e]) => [...mv([a, b]), ...mv([c, e])])), json(s.whole.map(mv))]);
+  for (const r of await t('SELECT id,spots FROM roads WHERE drawing_id=$1', [w])) await t('UPDATE roads SET spots=$2 WHERE id=$1', [r.id, json(r.spots.map(([x, y, a]) => [...mv([x, y]), r2(a + turnAt(x, y) * 180 / Math.PI)]))]);
+  for (const c of await t('SELECT id,x,y FROM closed_roads WHERE drawing_id=$1', [w])) await t('UPDATE closed_roads SET x=$2,y=$3 WHERE id=$1', [c.id, ...mv([Number(c.x), Number(c.y)])]);
+  // The drawing itself, in its own numbers. Only with the letters M, L, C and Z, as mapscan.js writes them.
+  const Q = d.q, I = inv(Q), g = (x, y) => toWorld(I, ...f(...toWorld(Q, x, y))), lines = d.data.lines.map(l => { if (typeof l.d !== 'string' || /[^MLCZ\d\s.,e+-]/.test(l.d)) return l; const m = l.m ?? [1, 0, 0, 1, 0, 0], { m: _, ...o } = l, z = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])); return { ...o, ...(l.w && l.m && { w: r3(l.w * z) }), d: l.d.replace(/(-?[\d.]+(?:e[-+]?\d+)?)([\s,]+)(-?[\d.]+(?:e[-+]?\d+)?)/g, (s, a, gap, b) => { const [x, y] = g(m[0] * a + m[2] * b + m[4], m[1] * a + m[3] * b + m[5]); return r3(x) + gap + r3(y); }) }; });
+  const texts = d.data.texts.map(x => { const [X, Y] = toWorld(Q, x.x, x.y), [a, b] = g(x.x, x.y); return { ...x, x: r3(a), y: r3(b), a: r3(x.a + turnAt(X, Y)) }; }), now = new Map(S.map(s => [s.id, s.p.map(p => toWorld(I, ...own.get(s.id)(...p)))]));
+  await t('UPDATE drawings SET data=$2 WHERE id=$1', [w, json({ ...d.data, lines, texts, ground: groundOf([...now.values()], lines, metresPerUnit(d.place, d.width / 2, d.height / 2)) })]);
+  for (const p of await t('SELECT id,x,y FROM place_points WHERE drawing_id=$1', [w])) await t('UPDATE place_points SET x=$2,y=$3 WHERE id=$1', [p.id, ...g(p.x, p.y)]);
+  const [x0, y0, x1, y1] = boxOf(S.flatMap(s => s.p)), r = 25 / metresPerUnit(P); await tell(t, 'map.moved', { island: d.location_id, drawing: w, houses: S.map(s => s.id), on: (x, y) => x >= x0 - r && x <= x1 + r && y >= y0 - r && y <= y1 + r, move: (x, y) => f(x, y).map(r3), turn: 0, size: 1, user }); return true;
+}
+
 /* ---------- a new drawing ---------- */
 const groundOf = (plots, lines, unit) => { try { return coastOf(plots, lines, 17 / unit, []); } catch (e) { console.error('  Ground: ' + e.message); return null; } };
 // r: what mapscan.js read. rough: where it probably lies on the world.
@@ -160,7 +181,7 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
     const { text, name } = need1(body, req); const me = job = { id: crypto.randomUUID(), state: 'working', progress: 0, island, name };
     readFile(dir, text, p => { me.progress = p; }).then(async r => {
       // A file that was downloaded here: it goes back to its own place.
-      if (r.file !== null && r.file !== undefined) { const [f] = await q('SELECT f.*,l.name FROM map_files f LEFT JOIN locations l ON l.id=f.location_id WHERE f.id=$1', [r.file]); if (!f) throw Error('This file is too old, or from another map. Download the island again and change that file.'); if (!f.location_id) throw Error('This file has all the islands. It is only to look at and to print. To change an island, download it by itself.'); if (f.location_id !== island) throw Error(`This is the file of ${f.name}. Open ${f.name} and upload it there.`); me.f = f; if (!r.plots.length) throw Error('No closed plots were found in the layer Map. Draw every plot with a closed line there.'); }
+      if (r.file !== null && r.file !== undefined) { const [f] = await q('SELECT f.*,l.name FROM map_files f LEFT JOIN locations l ON l.id=f.location_id WHERE f.id=$1', [r.file]); if (!f) throw Error('This file is too old, or from another map. Download the island again and change that file.'); if (!f.location_id) throw Error('This file has all the islands. It is only to look at and to print. To change an island, download it by itself.'); if (f.location_id !== island) throw Error(`This is the file of ${f.name}. Open ${f.name} and upload it there.`); me.f = f; if ((await q('SELECT 1 FROM map_moves m JOIN drawings d ON d.id=m.drawing_id WHERE d.location_id=$1 AND m.shape IS NOT NULL AND greatest(m.at,m.undone_at)>$2 LIMIT 1', [island, f.added_at])).length) throw Error(`${f.name} was adjusted after this file was downloaded. Download the island again and change that file.`); if (!r.plots.length) throw Error('No closed plots were found in the layer Map. Draw every plot with a closed line there.'); }
       if (r.plots.length < 3 && !me.f) throw Error('Only a few closed plots were found. Check that the plot lines are closed and visible.'); me.r = r; if (me.f) { const was = path.join(dataDir, 'mapfiles', me.f.id + '.svg.gz'); me.first = fs.existsSync(was) ? (await readFile(dir, zlib.gunzipSync(fs.readFileSync(was)), () => {})).plots : null; } const c = me.f && await compare(q, me.f, r, await placeNow(q), me.first); me.state = 'ready'; me.summary = { ...c?.sum, placed: !!me.f, plots: r.plots.length, named: r.plots.filter(p => p.en || p.dv).length, lost: r.lost.slice(0, 40) }; }).catch(e => { me.state = 'error'; me.error = e.message; });
     return { id: me.id };
   }, 95e6);
