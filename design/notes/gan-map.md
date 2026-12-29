@@ -129,7 +129,7 @@ Then he wrote: "close the gaps, and still keep gan as partaly draft. open for im
 - Built in 2.10.0: the green, the white pieces and the word "Draft" at Settings, Islands, Gan. The main app chat now corrects English names with another PDF from Yoosuf (ArcMap, December 2023). The drawing itself stays.
 
 ## Clean roads and round corners on Gan (29 December 2026)
-"remove these kind of extra lines from gan map. it needs to update its drawings like other islands some wha, make the corner radius like all other maps for the roads in gan. and make an editing tool in the pannel." The editing tool belongs to another chat. Yoosuf wrote "build" on 29 December 2026. The main app chat builds it, in the update after 2.11.0. Drives still ask before they move a block on Gan: that question is not answered, and it is one switch in Settings, Islands.
+"remove these kind of extra lines from gan map. it needs to update its drawings like other islands some wha, make the corner radius like all other maps for the roads in gan. and make an editing tool in the pannel." The editing tool belongs to another chat. Yoosuf wrote "build" on 29 December 2026. It is in 2.12.0, checked in the app by the main app chat. Drives still ask before they move a block on Gan: that question is not answered, and it is one switch in Settings, Islands.
 
 - Extra lines are the road edges and second lines of the old drawing that lie on no plot. All are gone on the whole of Gan. Kept: lines between plots, football grounds, harbour walls.
 - Corners of blocks have a radius of 3.5 m, as on the nine islands. Narrow pieces have less. Corners of the open land beside roads are round too.
