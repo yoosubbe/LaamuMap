@@ -135,3 +135,11 @@ Then he wrote: "close the gaps, and still keep gan as partaly draft. open for im
 - Corners of blocks have a radius of 3.5 m, as on the nine islands. Narrow pieces have less. Corners of the open land beside roads are round too.
 - White roads reach the real road edge, without notches. Data: `ready-2/clean.json`. Samples: `gan-map/14 Gan clean roads.jpg` and `15 Gan clean, three wards.jpg`.
 - All 3,615 plots keep their number. Only the large field "New Plots" became smaller, because streets with houses lay on top of it.
+
+## Green strips on the main road of Gan (29 December 2026)
+"green area infront of the houses in main road (sinaaee magu / boduthakurufaanu magu) are mising in gan. can you add those back as it was drawn in the map that i gave you".
+
+- Four long strips along Sinaaee Magu, from the roundabout to the south, were never taken over from the drawing, because no plot lies there. Their edges were the "extra lines" of before. Two very thin pieces by the sports field and south of it were missing too.
+- They are back in the shape of the drawing, about 47,000 m2, and lie on no plot. All green of the drawing was compared with the map: nothing else is missing.
+- In the drawing the strip on the west side stops at the sports field in Mukurimagu.
+- Data: `ready-2/clean-2.json`. Picture: `gan-map/16 Green on the main road.jpg`. The main app chat puts it in the next update.
