@@ -7,7 +7,7 @@ def ok(t,c,x=''):
   if not c:bad.append(t);print('WRONG',t,x)
 LIB="const B=/\\/v\\/(\\w+)\\//.exec([...document.querySelectorAll('script[src]')].map(s=>s.src).join())[1];const map=await import(`/v/${B}/map.js`),geo=await import(`/v/${B}/geo.js`),L=await import(`/v/${B}/layers.js`),M=map.M;"
 with sync_playwright() as p:
-  b=p.chromium.launch();c=b.new_context(viewport=dict(width=390,height=844),has_touch=True,service_workers='block');g=c.new_page();err=[];g.on('pageerror',lambda e:err.append(str(e)))
+  b=p.chromium.launch();c=b.new_context(viewport=dict(width=390,height=844),has_touch=True,service_workers='block');c.add_init_script("localStorage.setItem('accepted','99')");g=c.new_page();err=[];g.on('pageerror',lambda e:err.append(str(e)))
   J=lambda js:g.evaluate('async()=>{'+LIB+js+'}')
   g.goto(H);g.wait_for_selector('#osm',timeout=15000)
   if g.get_by_text('Not now').count():g.get_by_text('Not now').first.click()

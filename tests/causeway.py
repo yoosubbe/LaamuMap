@@ -21,7 +21,7 @@ def fine(P,s=9):
 def off(P,L):  # how far the spots of P are from the line L, in metres
   F=fine(L,2);return [min(math.hypot((p[0]-f[0])*KY,(p[1]-f[1])*KX) for f in F) for p in P]
 with sync_playwright() as p:
-  b=p.chromium.launch();c=b.new_context(viewport=dict(width=390,height=844),has_touch=True,service_workers='block');g=c.new_page();err=[];g.on('pageerror',lambda e:err.append(str(e)))
+  b=p.chromium.launch();c=b.new_context(viewport=dict(width=390,height=844),has_touch=True,service_workers='block');c.add_init_script("localStorage.setItem('accepted','99')");g=c.new_page();err=[];g.on('pageerror',lambda e:err.append(str(e)))
   J=lambda js:g.evaluate('async()=>{'+LIB+js+'}')
   def load():
     g.goto(H);g.wait_for_selector('#osm',timeout=15000);g.wait_for_timeout(500)

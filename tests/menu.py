@@ -26,7 +26,7 @@ put(a,key='view',first=True);put(a,key='cables/all',first=True);ok('first names 
 with sync_playwright() as p:
   b=p.chromium.launch()
   def page(s,size=None,off=True):
-    c=b.new_context(viewport=size or dict(width=390,height=844),service_workers='block' if off else 'allow');c.add_init_script("localStorage.setItem('locoff',String(Date.now()+9e9));if(!localStorage.folds)localStorage.folds='{\"map\":true,\"cables\":true}'")
+    c=b.new_context(viewport=size or dict(width=390,height=844),service_workers='block' if off else 'allow');c.add_init_script("localStorage.setItem('accepted','99');localStorage.setItem('locoff',String(Date.now()+9e9));if(!localStorage.folds)localStorage.folds='{\"map\":true,\"cables\":true}'")
     if s is not o: c.add_cookies([dict(name=k.name,value=k.value,url=U) for k in s.cookies])
     g=c.new_page();g.set_default_timeout(6000);g.on('pageerror',lambda e:ok('no error',False,str(e)));g.goto(U);g.wait_for_timeout(2300);n=g.get_by_text('Not now')
     if n.count(): n.first.click();g.wait_for_timeout(300)

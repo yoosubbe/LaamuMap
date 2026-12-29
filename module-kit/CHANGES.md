@@ -6,6 +6,11 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.5.1
+Made together with LaamuMaps 2.9.0. Only the text. Nothing to change in a module that calls `move` for every spot of a line. Section 13.
+- `map.moved` is now also told when the parts of a drawing get their right size and turn, each part its own. `turn` is 0 and `size` is 1 then, although `move` turns and stretches. So never work with `turn` and `size` alone: ask `move` for every spot.
+- Nothing moves by itself any more. The app asks first, and a block moves in one step, up to 3 metres. Undo tells `map.moved` again.
+
 ## 1.5.0
 Made together with LaamuMaps 2.8.0: the map file of one island, or of all. A module that uses it writes `"kit": "1.5.0"` and `"needs": "2.8.0"`. Everything of 1.4.0 still works. Section 12.
 - **`svg({ user, q, island })`:** `island` is new. Empty: the file of Fonadhoo, as before. A number: only that island. `'all'`: every island.
