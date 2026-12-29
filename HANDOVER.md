@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 29 December 2026. Newest version: **2.10.1**, with Meter reading 1.10.0 and Cables 1.2.3 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 29 December 2026. Newest version: **2.10.2**, with Meter reading 1.10.0 and Cables 1.2.3 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -483,6 +483,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.9.0 | The open roads are a draft that drives shape, with their width. The app asks before anything moves, also about the size of a drawing. First visit with Accept and terms, rides of visitors. Collect map data turns the way someone drives. With Meter reading 1.9.1 |
 | 2.10.0 | The new layout. One new map of Gan in place of the three wards, with a green shore, white joined roads and its own coast. Extra details for admins. Names to check. Module kit 1.6.0. With Meter reading 1.10.0 |
 | 2.10.1 | English names of Gan compared with the map of 2023 of the Maldives Bureau of Statistics |
+| 2.10.2 | Fix: the row of categories slides on an iPhone |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -509,6 +510,9 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.10.2: the row of categories
+"i cant slide this part" (an iPhone, House, Mosque, School ..). Known WebKit bug 183870, still open: a row that slides must not have `pointer-events:none` itself, even when its buttons take the finger. Chrome does slide it, so tests with Chrome did not see it. Now `#chips` takes the finger, is only as large as its buttons (`--cl`, `--cr`), and starts at the right place with large text on a computer. Test: `slide.py`, which also looks for the same mistake in all style files. Not tried on a real iPhone here.
 
 ## Built in 2.10.1: English names of Gan from the map of 2023
 "this is also a gan map, compare the names and uodate it as necessary, but i think the earlier map looks better. so keep it only use this to update english names". The PDF is from the Maldives Bureau of Statistics (ArcMap, December 2023) and has about 880 labels. Each label was laid on the plot of our drawing (458 equal names as fixed points, about 6 m exact). A name was only changed when the Dhivehi of the drawing says the same name: 107 names, and 66 that the app wrote were confirmed. The list is `gan-map/ready-2/fixes-2023.json` in the project files, `tools/gan.mjs` puts it into `gan.json`, `fixNames` in `names.js` uses it once. What a person corrected or checked stays. Every change stands under Names to check, Checked until now, with Back.
