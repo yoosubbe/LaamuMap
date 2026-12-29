@@ -76,7 +76,7 @@ mo=now.strftime('%Y-%m')
 def urls(p,pre):
   o=[]
   for k in I:
-    d=D[k];A={'address/(p\\\\d+)':[f"address/{x}" for x in(d['h'],Lo[k]['id'])],'way/(p\\\\d+)':['way/'+d['h']],'meters/(\\\\d+)':[f"meters/{d['m']}",f"meters/{d['m2']}"],'photos/([0-9a-f-]{36})':['photos/'+d['p']],'readings/([0-9a-f-]{36})/photo':[f"readings/{d['r']}/photo"],'readings/visits/([0-9a-f-]{36})/photo':[f"readings/visits/{d['v']}/photo"],'readings/visits/([0-9a-f-]{36})/look':[f"readings/visits/{d['v']}/look"],'lists/(\\\\d+)':[f"lists/{P[n][1]}?m={mo}" for n in('fread','gread')],'lists/named.xlsx':[f"lists/named.xlsx?m={mo}&own={x}&name=&u={P[n][1]}" for n in('fread','gread') for x in(0,1)],'map.svg':['map.svg',f"map.svg?island={I['G']}",'map.svg?island=all']}
+    d=D[k];A={'edit/(\\\\d+)':[f'edit/{I[k]}'],'edit/(\\\\d+)/houses':[f"edit/{I[k]}/houses?ids={d['h']},{Lo[k]['id']}"],'address/(p\\\\d+)':[f"address/{x}" for x in(d['h'],Lo[k]['id'])],'way/(p\\\\d+)':['way/'+d['h']],'meters/(\\\\d+)':[f"meters/{d['m']}",f"meters/{d['m2']}"],'photos/([0-9a-f-]{36})':['photos/'+d['p']],'readings/([0-9a-f-]{36})/photo':[f"readings/{d['r']}/photo"],'readings/visits/([0-9a-f-]{36})/photo':[f"readings/visits/{d['v']}/photo"],'readings/visits/([0-9a-f-]{36})/look':[f"readings/visits/{d['v']}/look"],'lists/(\\\\d+)':[f"lists/{P[n][1]}?m={mo}" for n in('fread','gread')],'lists/named.xlsx':[f"lists/named.xlsx?m={mo}&own={x}&name=&u={P[n][1]}" for n in('fread','gread') for x in(0,1)],'map.svg':['map.svg',f"map.svg?island={I['G']}",'map.svg?island=all']}
     o+=A.get(p) or ([] if '(' in p else [pre+p])
   return sorted(set(o))
 # Not asked: they change something, are slow, or are about nobody's data (looked at by hand).

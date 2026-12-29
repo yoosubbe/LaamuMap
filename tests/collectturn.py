@@ -7,7 +7,7 @@ with sync_playwright() as p:
   # Collect map data turns too (2.9.0), also when the first place comes after Start.
   for late in(False,True):
     c,g,P=way(b,'granted')
-    if late:c.clear_permissions();c.set_geolocation(None);c.grant_permissions(['geolocation'])
+    if late:c.set_geolocation(None)  # taking the permission away for a moment opens the help 'Location is turned off'
     ui.menu(g,'Collect map data',700);g.get_by_text('Start driving').click();g.wait_for_timeout(800)
     walk(0,1);s=see();ok(f'collecting, late={late}: turns the way someone drives',s['on'] and near(s['a'],-90) and asked()==[],(s['on'],s['a'],asked()))
     if not late:
