@@ -18,6 +18,7 @@ export function check(dir) {
   if (!bad.length && newer(KIT, man.kit)) note.push(`The kit is now ${KIT}, this module follows ${man.kit}. Read module-kit/CHANGES.md and bring the module up to date.`);
   for (const f of ['server.js', 'public/main.js', 'package.json']) if (!has(f)) bad.push(`${f} is missing.`);
   if (man.icon && !icons.has(man.icon)) bad.push(`There is no icon "${man.icon}".`);
+  if (man.tone && !['yellow', 'blue', 'green', 'slate', 'teal', 'orange', 'red'].includes(man.tone)) bad.push(`"${man.tone}" is not a tone. Take yellow, blue, green, slate, teal, orange or red.`);
   const first = ['meter-reading', 'cables'].includes(man.id); // these two are older than the kit and keep their old names
   if (!first) { for (const r of man.rights ?? []) if (!r.key.startsWith(man.id + '.')) bad.push(`The right "${r.key}" must start with "${man.id}.".`); if (man.addresses?.length) bad.push('"addresses" is only for the first two modules.'); }
   const pack = has('package.json') ? JSON.parse(file('package.json')) : {}, deps = Object.keys(pack.dependencies ?? {}); if (pack.type !== 'module') bad.push('package.json must say "type": "module".'); if (deps.length && !has('package-lock.json')) bad.push('package-lock.json is missing.');

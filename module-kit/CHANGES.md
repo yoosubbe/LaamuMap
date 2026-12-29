@@ -6,6 +6,19 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.6.0
+Made together with LaamuMaps 2.10.0, the new layout. A module that uses something from here writes `"kit": "1.6.0"` and `"needs": "2.10.0"`. Everything of 1.5.0 still works, nothing was taken away.
+- **`tone` in `module.json`:** the colour of your buttons in the menu: `yellow`, `blue`, `green`, `slate`, `teal`, `orange` or `red`. Without it the app chooses one that is free. No purple. Section 2.
+- **New hook `work()`** in the browser: `{ mode, text, bar }`, or `null`. The card "work to do" on the map and in the menu, such as "14 of 43". A tap goes to that mode. Section 4.
+- **`colors` in `panel()`:** the colours of your mode with a number, and a tap filters. Section 11. Take your own row of filters out of `top` when you use it.
+- **`short`** in `panel()`, and `short` of a mode, are used more now: keep them really short, "14 of 43". A mode with `short: 'Reading'` has that word on its small button.
+- **The panel on a phone** is a bar at the top and low cards at the bottom, so more of the map is in view. Call it as before.
+- **Class names:** the main app uses `mnt` and `who9`. Give your own classes a name of your own (Meter reading and the main app both had `who`).
+- **A new drawing can take the place of older ones.** The houses keep their ids, and `map.moved` is told, so lines and spots go along. Section 13.
+- In the hook `lines`, `layers` and `svg` nothing changed.
+
+Ideas for the next version: `lifted(f)` of `ui.js` in the kit (Meter reading), `block: true` in `map.moved` (Cables), `islandAt` for many spots (Cables).
+
 ## 1.5.1
 Made together with LaamuMaps 2.9.0. Only the text. Nothing to change in a module that calls `move` for every spot of a line. Section 13.
 - `map.moved` is now also told when the parts of a drawing get their right size and turn, each part its own. `turn` is 0 and `size` is 1 then, although `move` turns and stretches. So never work with `turn` and `size` alone: ask `move` for every spot.

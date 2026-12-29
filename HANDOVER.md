@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 29 December 2026. Newest version: **2.9.0**, with Meter reading 1.9.1 and Cables 1.2.3 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 29 December 2026. Newest version: **2.10.0**, with Meter reading 1.10.0 and Cables 1.2.3 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -182,19 +182,16 @@ Underground lines: electricity `#d92d20` solid, fiber `#e07b00` dashes, water `#
 All icons are own line drawings in `code/app/public/ui.js`, in the list `I`: 24 x 24, line 1.9, round ends. No icon library. The app icon is `icon.svg`: a map with a pin on slate.
 
 ## Layout
+Since 2.10.0 (sample "Pictures 1 to 6", he tapped "Build it"):
+
 **Phone (under 900 px wide)**
-- Search bar on top: menu on the left, account on the right. Category chips under it.
-- Round buttons at the bottom right: layers, location pin, whole island. A compass only while the map is turned.
-- Explore: a tapped house opens a small window beside it. Details, meters and readings open as a card from the bottom. Pull it down to close.
-- The menu slides in from the left with the modes on top: Explore, Names, Meters, Read, Check, Set location. Then the pages.
-- Pages such as Houses, People and Settings fill the screen with a round back button.
-- Setting a place: the pin stays in the middle and the map moves under it.
+- The map fills the screen. At the top the island and the account, under it the chips of categories. At the bottom one bar: the menu, the search, the location button. Layers and whole island are round buttons above it.
+- The menu comes from the bottom: big buttons in groups, one group for each module with its own colour (`tone`). "Show what each button does" adds the small lines. Work that waits ("14 of 43") is a card on the map and in the menu (hook `work`).
+- A mode has its name with a cross at the top. Reading: a bar at the top, low cards at the bottom.
+- The compass button is in My settings.
 
 **Computer (900 px and wider)**
-- The menu is a panel on the left, 290 px, and can be hidden.
-- The house card is a panel on the right, about 372 px.
-- Extra buttons: plus, minus and rotate. The mouse wheel zooms. Shift and drag, or the right button, turns the map.
-- Pages are one column in the middle.
+- A narrow bar of buttons on the left. A module opens its panel beside it. The house card is on the right, plus, minus, turn and layers at the bottom right.
 
 **For everyone**
 - Touch targets are about 40 px or more. Works with the keyboard and screen readers.
@@ -484,6 +481,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.8.0 | Each island as an SVG file, or all in one, and a changed island goes back in. One clean land colour with a green edge. Drives move the roads of the open map a little. The driving data as a file |
 | 2.8.1 | Touch no longer stops when an iPhone takes a finger away without telling the page. With Meter reading 1.9.0 (the photo reader) and Cables 1.2.3 |
 | 2.9.0 | The open roads are a draft that drives shape, with their width. The app asks before anything moves, also about the size of a drawing. First visit with Accept and terms, rides of visitors. Collect map data turns the way someone drives. With Meter reading 1.9.1 |
+| 2.10.0 | The new layout. One new map of Gan in place of the three wards, with a green shore, white joined roads and its own coast. Extra details for admins. Names to check. Module kit 1.6.0. With Meter reading 1.10.0 |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -504,12 +502,29 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 5. Real underground lines, as SVG layers.
 
 ## Left to do, after he writes "build"
-1. One whole drawing of Gan in place of the three wards, when he has it. Names, meters and lines must stay with their houses (see `match` in `mapscan.js`; the old plots must be placed first).
+1. (Built in 2.10.0: one drawing of Gan in place of the three wards.)
 2. **Read the number from the meter photo.** The person always confirms or edits. An unsure number leaves the box empty. Sample: `design/approved-samples/photo-reading-sample.jpg`. Plan in the notes, item 11 after 1.7.1.
 3. The monthly fee for each Sub, if he says yes.
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.10.0: new Gan map, new layout, names to check
+**The new Gan map.** "here is an updated gan map use this and remove my old one, use the existing address if this doesn't have it. remove all the marks like the one i marked. use the compass to adjust it but fully don't depend on it, i will still mark the location later".
+- `tools/gan.mjs` makes `gan.json` from the project files (`gan-map/ready-2`, prepared in the thread "Add Gan map from three files"). `gan.js` puts it in once, at the start of the new version: the three ward drawings become one, 2,026 pairs keep their ids, so houses, meters, cables and joined places stay. An old name stays where the new map has none. Settings, Islands, Gan lists the plots to look at, and the older drawing can be put back.
+- Plots with a person's name stay off the map until he says so (`PRIVATE people.json` in the project files, `gan.mjs` stops when one slips in). The road "Councillor Magu" is not sent to people who are not signed in.
+- **Extra details** (block labels, dots, plot numbers, measures): "don't show it to public. not even on my map view. keep it in a setting to allow it for admins". Settings, Extra details. Off: nobody gets them. On: only people with the right `settings`.
+
+**Roads and shore.** "i think gan needs to adjust the drawing of yours. maybe use the updated drawing for roads, once i draw maandhoo and kahdhoo i will upload the map of my own".
+- `groundOf` gives `coast|lanes`: the land between plots, and narrow roads or wide avenues that the drawing shows with two lines (`lanesOf`). They are white. The open map's roads stop where a drawing is, also the ones just beside it (`beside` in `measure.js`), and so does its shore (`ownShore`).
+- The outline of Gan comes from the drawing (`data.shore`). The green along it, about 14 m wide, is made in the Gan thread: "Build, same width as Fonadhoo", then "close the gaps, and still keep gan as partaly draft. open for improvements". The green is a filled line with `e: 2` (a way may cross it), 257 small white pieces close gaps in roads (`data.white`, `lane: 2`), `data.draft` shows "Draft" in Settings, Islands, Gan. All of it moves with the drawing. Drives, points and a new drawing still correct it.
+- "i don't think i'm using openstreetmap in gan anymore". Still from there: the main road and one crossing from the last houses of Mukurimagu to Maandhoo, the thin north tip, about 500 m of shore at Thundi harbour, the south end, harbour walls and the north jetty, a few short tracks, two names. So the credit stays, but it is only a small "i" where nothing of the open map is on the screen (`openSeen` in `map.js`), and after 7 seconds elsewhere. "hide this", "make it shorter": the page Who made this map is short now.
+
+**New layout.** His picture was the reference: "this is the layout that i realy l ike. use this as reference. improvise and make it better". See Layout above. No page, button or setting went away, the names from Settings, Menu names are used.
+
+**Names to check.** "keep a list of converted names for users with rights so i can correct it manually,". 1,027 English names of Gan were written from the Dhivehi: 400 are guesses, 447 by sound, 180 roads. Menu, Names to check, only with "Edit names". Tick: right. Pen: correct it, on all plots with the same Dhivehi name. `019.sql` (`names_to_check`), `names.js`, `check.js`. The corrections are in that table: use them when the drawing of Gan is made again.
+
+- `018.sql`, `019.sql`. Tests: `newgan.py`, `names.py`, `ui.py`, `ui.mjs`. Everything was tested with made-up data on copies, not on a real iPhone.
 
 ## Built in 2.9.0: draft roads, questions, first visit, rides of visitors
 He wrote "ok. build." on 29 December 2026. Samples: `design/samples/draft-roads.jpg`, `design/samples/first-visit-accept.jpg`, and `draft-roads/Gan question and first visit.jpg` in the project files (with plots of Gan, so not here).
@@ -675,7 +690,6 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 Nothing now.
 
 ## Offered, waiting for his answer
-- **The new Gan map** (for the update after 2.9.0). His words (29 December 2026): "here is an updated gan map use this and remove my old one, use the existing address if this doesn't have it. remove all the marks like the one i marked. use the compass to adjust it but fully don't depend on it, i will still mark the location later". Then: "maybe keep those details on another layer, and the black dot with the numbers too. it could be helpful. don't show it to public. not even on my map view. keep it in a setting to allow it for admins". The thread "Add Gan map from three files" prepares the files in the project files (`gan-map/ready-2`: `gan.json`, `pairs.json`, `details.json`). To build here: three ward drawings become one, old plots keep their ids (houses, meters, cables, joined places), old names stay where the new map has none, plots without a new one are listed first. The details (block labels, dots, plot numbers, measurements) are a layer that is off for everyone until an admin turns it on in Settings, and the server sends it to nobody else. He sees a sample first.
 - **"Split a block" in the menu.** His words, with a picture of the Map group: "add a block spliter mode here" (28 December 2026). Sample: `design/samples/split-a-block.jpg`. A mode under Map: tap a block, then the same steps as "Split this block" in House details (`splitBlock` in `areas.js`), then the next block. Right `edit`. Waiting for "build".
 - **Draw the map by driving.** First test built in 2.4.0, see above. His words: "can you make a way to draw the map inside it, maybe i can drive across the blocks and then it draws the block?" (28 December 2026). Sample: `design/samples/drive-a-block.jpg`. Drive around a block, the app makes the lines straight and puts the block inside the roads, corners can be moved, and the wall lines are drawn by hand with what "Split this block" does. A phone is about 5 metres exact, so roads and blocks work, walls between houses do not. The screen must stay on. A road that was driven before is used again, not drawn twice. Most useful for a new island, which needs more locations first. Then he wrote: "that's correct, when i open the map and drive when im in data collection mode it should use the data and draw. but only when im in it. and you can reference it from google map". So it is a mode of its own, "Collect map data", and nothing is recorded outside it: `design/samples/collect-map-data.jpg`. Google does not allow drawing from its map or pictures (Maps Platform terms, 3.2.3 (c): no tracing of roads or building outlines). Esri World Imagery may allow it, to be checked in its terms first. Not built, waits for "build".
 - **A limit for people who are not signed in.** His words: "can you add a limit to every device? i understand that they can use another browser but they will run out of it. i'm gonna give unlimited usage for people signed in (for now)", "i do not want to set a time frame but how many times they close and open, and all that. so someone can use it to find a direction and follow. i do not want to limit it. i want it to people like delivery person, they can't be using it for free" (28 December 2026). Offered: count each new place (advised), each opening, each direction, or both. A direction that was started never stops. The number is set in Settings, the server counts per device, not by internet address. He chose "Each time they open the app". Sample sent: `design/samples/free-uses.jpg`. Offered details: opening again within 5 minutes is the same use (an iPhone reloads pages by itself), coming back to an open map after 30 minutes is a new use, but never while a direction is followed; the last 5 uses are told; at the end the map stays behind a box with Sign in and Call. The server must refuse too, not only the screen. Then: "that looks good but add an option to add the texts too": a page Texts with the note, title, message and call button, a preview and the first texts back (no "council" or "meter reading" in them, the public reads them). He asked what else can tell devices apart: advised a saved mark only; phone details and internet address can block the wrong people; a phone number with an SMS code is the strongest, for later. Not built, waits for "build".

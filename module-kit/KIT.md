@@ -37,6 +37,7 @@ modules/<id>/
 |---|---|
 | `id` | The same as the folder. Small letters. Never changes |
 | `name`, `icon`, `about` | What people see in the menu and in Settings, Modules. `icon` is a name from section 6 |
+| `tone` | The colour of its buttons in the menu (1.6.0): `yellow`, `blue`, `green`, `slate`, `teal`, `orange` or `red`. Without it the app chooses |
 | `version` | Three numbers. Raise it for every update |
 | `kit` | The version of this kit that the module follows |
 | `needs` | The oldest LaamuMaps version it works with |
@@ -127,6 +128,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 | `layers()`, `layersName` | Switches in the layer menu: `{ name, icon, color, on, note, set(on) }` or `{ name, icon, go() }` |
 | `tap([x, y])` | A tap on the map, before the house gets it. Return true when it was for you |
 | `boot(mode)` | The app has opened. May be `async` |
+| `work()` | Work that waits for this person (1.6.0): `{ mode, text, bar }`, such as `{ mode: 'read', text: '14 of 43', bar: .33 }`, or `null`. Shown on the map and in the menu, a tap goes to the mode. Only for people who are signed in |
 | `leave()` | Before sign-out. Return false to stay, for example when work was not sent |
 | `answers` | `{ question(data) }` for other modules |
 | `hears` | `{ 'cables.saved'(data) }`: something happened somewhere else. The main app says `'app.houses'` after two houses became one, or after Undo: load your list again |
@@ -138,6 +140,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 - `fill` gives the colour of a house, `fade` is true for a house that steps back. Colours of a module show only in its own mode.
 - `chips` is the row at the top, `summary` the card with no house chosen (call `app.sheet(..., 'sum')`), `card` the card of a house.
 - `panel()` is new in 1.1.0: a list beside the map on a computer, and cards to swipe on a phone. See section 11.
+- `short` (1.6.0) is one word for the small buttons, such as "Reading".
 - `chip` is a shorter or clearer name for the button that leaves the mode. `follow` lets the map follow the person.
 
 ### What `app` gives
@@ -247,6 +250,7 @@ A mode can have `panel()`. It returns `null` (then `summary` is used as before) 
   short: '48 of 428',             // for the small bar on a phone; without it "sub" is used
   bar: .11,                       // how far, 0 to 1
   tool: { icon: 'up', name: 'Send', go() },
+  colors: [{ id, name, n, color, on, go() }],  // 1.6.0: what the colours mean, with a number; a tap calls go, on: this one is chosen
   top: [ ... ],                   // your own parts above the list: seg(), a search box, a button
   ids: ['p0001', ...],            // the houses, in the order you want
   row(u) { return { icon, tone, name, text, end } },
@@ -256,7 +260,7 @@ A mode can have `panel()`. It returns `null` (then `summary` is used as before) 
   empty: 'All meters are read' }
 ```
 - **Computer:** a panel on the left, 300 wide. The map, the search and the chips make room. The card of the house stays on the right.
-- **Phone:** the bar, and under it cards that you swipe. The house in front is dark on the map, and the map goes there. Pull up for the list, with the map still in view.
+- **Phone:** a bar at the top of the screen with the title, `short`, the progress and `tool`, and low cards at the bottom that you swipe. The house in front is dark on the map, and the map goes there. Pull up for the list, with the map still in view.
 - `row` and `card` are only called for houses that are in view, so `ids` may be long.
 - Call `app.panel()` when something changed. The place in the list stays as it is. Give the same parts in `top` again when they did not change (make a search box only once), so the person can go on typing.
 - While the panel shows, `summary` is not used and the search bar of the map makes room: on a computer give your own search in `top`, on a phone the search is at the top of the screen.
@@ -286,5 +290,6 @@ app.hear('map.moved', async (t, { on, move }) => {
   `on` works with the old numbers. `turn` is the angle in radians, `size` the factor. Old copies that a module keeps for an earlier map must move too.
 - **One block can move too (LaamuMaps 2.6.0).** When many drives agree that a block is off, the app asks, and then moves it, up to 3 metres (2.9.0). The same `map.moved` is told, with only the houses of that block. `move` then changes only spots on the block and gives every other spot back as it was, so call it for every spot of a line. `drawing` is `null` for Fonadhoo's own drawing. `turn` 0 and `size` 1 do not prove that only a block moved: a whole island can slide without turning. Ask `move` for a spot very far away: only a block gives it back unchanged.
 - **The parts of a drawing can get their right size (LaamuMaps 2.9.0).** Each part is moved, turned and stretched in its own way, and `map.moved` is told once for the whole drawing. `turn` is 0 and `size` is 1 then: only `move(x, y)` knows it. Spots between two parts are moved smoothly.
+- **A new drawing can take the place of older ones (LaamuMaps 2.10.0).** The houses that are on both keep their ids. `map.moved` is told for the change, so lines and spots go along. A house that is not on the new drawing has no place on the map any more (`loose`), but everything on it stays.
 - **Hidden islands.** Until its switch is on, people who are not signed in get nothing of an island. Before a module answers them about a spot, it asks `app.islandAt(t, x, y)` and looks at `open`; for a house: `a.location_id IN (SELECT id FROM locations WHERE shown)`.
 - The map may be turned differently on each island, so never count on "up is north".
