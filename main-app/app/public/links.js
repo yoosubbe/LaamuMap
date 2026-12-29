@@ -1,7 +1,7 @@
 // The way from one drawing to another, over the roads that were drawn by driving.
 // Every drawing finds its own ways (road.js). Here they are joined: the end of a driven road touches a drawing, or another driven road.
 import { M } from './map.js';
-import { roads, reach, roadNear, wayFrom, long } from './road.js';
+import { roads, reach, roadNear, spot, wayFrom, long } from './road.js';
 import { onEdge, within } from './cut.js';
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), JOIN = 60, TOUCH = 18; // metres
 // The drawing of the closest plot, and how far it is. In the numbers of the map.
@@ -21,7 +21,7 @@ function links(u) {
   legs = new Map(); return net = { rev: M.rev, N, on };
 }
 const dot = p => ({ x0: p[0] - 1, x1: p[0] + 1, y0: p[1] - 1, y1: p[1] + 1, cx: p[0], cy: p[1], p: [[p[0] - 1, p[1] - 1], [p[0] + 1, p[1] - 1], [p[0] + 1, p[1] + 1], [p[0] - 1, p[1] + 1]] });
-const touch = (q, p, u) => { const i = roadNear(q, ...p); if (i < 0) return -1; const x = (i % q.W) / q.R + q.x0, y = Math.floor(i / q.W) / q.R + q.y0; return Math.hypot(x - p[0], y - p[1]) * u < JOIN * 1.6 ? i : -1; };
+const touch = (q, p, u) => { const i = roadNear(q, ...p); if (i < 0) return -1; const [x, y] = spot(q, i); return Math.hypot(x - p[0], y - p[1]) * u < JOIN * 1.6 ? i : -1; };
 
 // from and to: { w, p } a spot on a drawing, or { r, s, p } a spot on a driven road. goal(q) starts the search at the house itself.
 // u: how many metres one step of the map is. shut: closed roads. Null when nothing joins them.

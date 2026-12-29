@@ -76,6 +76,8 @@ export function openAt(x, y, r) {
   for (const s of laidOM.near) if (x > s.x0 - 40 && x < s.x1 + 40 && y > s.y0 - 40 && y < s.y1 + 40) see(s.p, s.w, laidOM.streets, s.no, s.ok); laidOM.strips.forEach((w, no) => w.by.forEach(s => see(s.p, s.w, laidOM.ways, no, s.ok))); if (!b) return null;
   const u = metresPerUnit(M.place), hand = (M.widths ?? []).find(h => { const c = closest(b.first, x, y).p; return closest(h.p, ...c).d * u < 3; }); return { ok: b.ok, w: Math.round(b.w * u * 2) / 2, first: b.first, spot: closest(b.first, ...b.at).p, hand, now: p => p.map(q => laidOM.go?.(q) ?? q), driven: M.driven.find(d => !d.h && closest(d.p, ...b.at).d * u < 9) };
 }
+// The roads of the open map as lines, for finding the way where a drawing has no plots.
+export const openLines = () => laidOM?.near ?? [];
 export const openShown = () => !!laidOM && tinted();
 // Close by, only the pieces on the screen are drawn. That is what keeps the map quick.
 function openLand(c, vis) {
