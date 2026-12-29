@@ -120,3 +120,9 @@ One drawing of all of Gan (PDF, page 9071 x 3685). "here is an updated gan map u
 - The green of Fonadhoo is about 14 m wide, with a thin beach outside, and roads to the sea cut it. Gan gets the same, along the shore of his drawing. In the south-west and north, where the drawing has no shore, it follows the open map's.
 - No green at Thundi harbour, Mukurimagu harbour, the jetty in the west and the two stone arms. About 87% of the shore gets green.
 - Gan is much larger, so on a view of the whole island the green looks thinner than in Fonadhoo.
+
+Then he wrote: "close the gaps, and still keep gan as partaly draft. open for improvements".
+
+- Gaps, as I read it: breaks in the green that are not a harbour, and sand-coloured pieces in the middle of white roads. Both are closed in `ready-2/green.json` (`green` and `white`). Samples: `gan-map/11 Gan with green shore.jpg` (new) and `13 Gaps before and now.jpg`.
+- At the sports field in Mukurimagu and at the narrow neck in the north the drawing leaves almost no room, so the green is thinner there and lies a few metres over the edge of the plot.
+- Gan stays partly a draft: drives, mapping points and a later drawing may still change it, also the green and the white pieces.
