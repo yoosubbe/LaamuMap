@@ -441,7 +441,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
             if (!r.raw) { try { body = JSON.parse(body.toString() || '{}'); } catch { need(false, 'Bad request.'); } need(body && typeof body === 'object', 'Bad request.'); }
           }
           // The islands that this request touches. The right has to count on each of them.
-          let isles = null; if (r.right?.find) { isles = [...new Set((await r.right.find({ req, url, user, m, body })).filter(i => i != null).map(Number))]; need(isles.every(i => r.right.rights.some(x => can(user, x, i))), 'Your account does not have the right to do this on this island.', 403); }
+          let isles = null; if (r.right?.rights && r.right.find) { isles = [...new Set([await r.right.find({ req, url, user, m, body })].flat().filter(i => i != null).map(Number))]; need(isles.every(i => r.right.rights.some(x => can(user, x, i))), 'Your account does not have the right to do this on this island.', 403); }
           const out2 = await now9.run(isles, () => r.fn({ req, res, url, user, token, m, body, send, isles })); return out2 === res ? undefined : await send(200, out2);
         }
         need(false, 'Not found.', 404);
