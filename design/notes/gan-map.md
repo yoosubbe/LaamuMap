@@ -142,4 +142,4 @@ Then he wrote: "close the gaps, and still keep gan as partaly draft. open for im
 - Four long strips along Sinaaee Magu, from the roundabout to the south, were never taken over from the drawing, because no plot lies there. Their edges were the "extra lines" of before. Two very thin pieces by the sports field and south of it were missing too.
 - They are back in the shape of the drawing, about 47,000 m2, and lie on no plot. All green of the drawing was compared with the map: nothing else is missing.
 - In the drawing the strip on the west side stops at the sports field in Mukurimagu.
-- Data: `ready-2/clean-2.json`. Picture: `gan-map/16 Green on the main road.jpg`. The main app chat puts it in the next update.
+- Data: `ready-2/clean-2.json`. Picture: `gan-map/16 Green on the main road.jpg`. It is in 2.16.0. The app keeps the white road whole below the strips, because it uses the white to know where land is.
