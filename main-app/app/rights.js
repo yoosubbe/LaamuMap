@@ -17,6 +17,7 @@ export const GROUPS = [
     { key: 'people', name: 'Manage people', text: 'Add accounts, make groups, change rights', whole: true },
     { key: 'fields', name: 'Details and categories', text: 'Boxes and colours', whole: true },
     { key: 'history', name: 'See history', text: 'Who changed what, and when' },
+    { key: 'stats', name: 'See statistics', text: 'Visits, devices, time and data. Staff show with their account name', see: true, whole: true },
     { key: 'settings', name: 'Settings, modules and updates', text: 'Public map, port, internet, app updates', whole: true }] }];
 export const RIGHTS = GROUPS.flatMap(g => g.rights.map(r => r.key));
 const needs = r => GROUPS.flatMap(g => g.rights).find(x => x.key === r)?.needs ?? [];

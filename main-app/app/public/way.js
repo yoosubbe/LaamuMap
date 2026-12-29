@@ -1,5 +1,5 @@
 // "Show direction": the way to a house along the roads, and the guide that walks along.
-import { $, h, put, icon, toast, btn, api } from './ui.js';
+import { $, h, put, icon, toast, btn, api, hook } from './ui.js';
 import { M, title, partsOf, show, boxOf, kick, select } from './map.js';
 import { okPlace, metresPerUnit } from './geo.js';
 import { G } from './layers.js';
@@ -19,7 +19,7 @@ function card(key, t, s, ...kids) { let e = $('wcd'); if (!e) { e = h('', { id: 
 const x = () => h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onclick: stop }, icon('x', 18));
 
 export async function wayTo(u) {
-  wayEnd(); const me = W = { u, stage: 'load' }; document.body.classList.add('way'); card('load', 'Looking for the way', h('span', {}, 'To ', name(u)), x()); await new Promise(r => setTimeout(r, 60));
+  wayEnd(); hook.did('way'); const me = W = { u, stage: 'load' }; document.body.classList.add('way'); card('load', 'Looking for the way', h('span', {}, 'To ', name(u)), x()); await new Promise(r => setTimeout(r, 60));
   // The server only says on which side of the house to stop.
   const s = u.biz?.x != null ? { stop: [u.biz.x, u.biz.y] } : G.app.offline() ? null : await api('GET', 'way/' + (u.house?.id ?? u.id), null, { silent: true }).catch(() => null); if (W !== me) return; me.stop = s?.stop ?? null;
   let q; try { q = await roads(closed(), u.w); if (W !== me) return; if (!q.size || !goal(q, me)) throw 0; } catch { if (W === me) { stop(); toast('No way was found on this map.'); } return; } me.q = q;

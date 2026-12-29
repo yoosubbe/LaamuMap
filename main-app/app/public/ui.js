@@ -6,7 +6,8 @@ export const h = (tag, a = {}, ...kids) => {
   e.append(...kids.flat(9).filter(x => x != null && x !== false).map(x => x instanceof Node ? x : String(x))); return e;
 };
 export const put = (el, ...k) => el.replaceChildren(...k.flat(9).filter(Boolean));
-const I = { grid: '<rect x="4" y="4" width="6.500" height="6.500" rx="1.800"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.800"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.800"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.800"/>', pause: '<path d="M8.500 5.500v13M15.500 5.500v13" stroke-width="3"/>',
+const I = { chart: '<path d="M4 20h16M6.500 16.500v-5M12 16.500V5M17.500 16.500V8.500"/>', pc: '<rect x="3.500" y="5" width="17" height="11.500" rx="2"/><path d="M9 20h6M12 16.500V20"/>', ph: '<rect x="7" y="3" width="10" height="18" rx="2.800"/><path d="M11 18h2"/>', tab: '<rect x="5" y="3.500" width="14" height="17" rx="2.500"/><path d="M11 17.500h2"/>', dn: '<path d="M12 4.500v11m-4.500-4.500 4.500 4.500 4.500-4.500M5 19.500h14"/>',
+  grid: '<rect x="4" y="4" width="6.500" height="6.500" rx="1.800"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.800"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.800"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.800"/>', pause: '<path d="M8.500 5.500v13M15.500 5.500v13" stroke-width="3"/>',
   cup: '<path d="M5 9.500h11.500V14a4.500 4.500 0 0 1-4.500 4.500H9.500A4.500 4.500 0 0 1 5 14zM16.500 10.500h1.300a2.200 2.200 0 0 1 0 4.400h-1.400M8.200 3.800v2.500M11 3.800v2.500M13.800 3.800v2.500M4.500 21h13"/>',
   cable: '<circle cx="5" cy="18.5" r="2.200"/><circle cx="19" cy="5.500" r="2.200"/><path d="M7.200 18.500H11a3 3 0 0 0 3-3v-7a3 3 0 0 1 2.800-3"/>', chev: '<path d="m6.500 9.500 5.500 5.500 5.500-5.500"/>', next: '<path d="m9.500 6.500 5.500 5.500-5.500 5.500"/>', puzzle: '<path d="M9 4.500a2 2 0 0 1 4 0V7h5v5h-1.500a2 2 0 0 0 0 4H18v4.500h-5V19a2 2 0 0 0-4 0v1.500H4V15h1.500a2 2 0 0 0 0-4H4V7h5z"/>',
   door: '<path d="M6 20.500V4.500h12v16M3.500 20.500h17M14.500 12.500v.6"/>', road: '<circle cx="12" cy="12" r="8.700"/><path d="M7.500 12h9" stroke-width="3"/>',
@@ -39,11 +40,11 @@ addEventListener('pagehide', lift); addEventListener('blur', lift); document.add
 // After typing, an iPhone sometimes leaves the page pushed up. Then a tap lands beside the button that is seen.
 addEventListener('focusout', () => setTimeout(() => { const v = window.visualViewport; if (v && Math.abs(v.scale - 1) < .01 && (v.offsetTop > .5 || scrollY > 0) && !document.activeElement?.matches?.('input,textarea,select')) scrollTo(0, 0); }, 350));
 
-export const hook = { lost: () => {}, newer: () => {} };
+export const hook = { lost: () => {}, newer: () => {}, did: () => {} }; // did: what people do, for the statistics (count.js)
 export const BUILD = /\/v\/(\w+)\//.exec(import.meta.url)?.[1];
-export async function api(method, url, body, { raw, headers, silent } = {}) {
+export async function api(method, url, body, { raw, headers, silent, last } = {}) {
   let r; const E = (m, status) => Object.assign(Error(m), { status });
-  try { r = await fetch('/api/' + url, { method, headers: method === 'GET' ? {} : { 'X-App': '1', 'Content-Type': raw ? 'application/octet-stream' : 'application/json', ...headers }, body: raw ? body : body && JSON.stringify(body) }); }
+  try { r = await fetch('/api/' + url, { method, headers: method === 'GET' ? {} : { 'X-App': '1', 'Content-Type': raw ? 'application/octet-stream' : 'application/json', ...headers }, body: raw ? body : body && JSON.stringify(body), keepalive: last === true }); }
   catch { throw E('There is no connection to the app. Check the internet and try again.', 0); }
   const j = await r.json().catch(() => null), nb = r.headers.get('x-build'); if (nb && BUILD && nb !== BUILD) hook.newer(nb);
   if (r.status === 401 && !silent) hook.lost();
@@ -93,7 +94,7 @@ export const page = (name, sub, ...k) => {
   $('page').scrollTop = 0; $('page').querySelector('h1').focus({ preventScroll: true }); return $('page').firstChild;
 };
 export async function share(title, id) {
-  const url = location.origin + '/' + (id ? 'h/' + id : '');
+  const url = location.origin + '/' + (id ? 'h/' + id : ''); hook.did('share');
   try { if (navigator.share) return void await navigator.share({ title, text: id ? title : undefined, url }); } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { page('Share', title, h('.card', {}, h('input.in', { value: url, readOnly: true, onfocus: e => e.target.select() }))); }
 }

@@ -28,6 +28,7 @@ import { blockRoutes } from './blocks.js';
 import { drivenOn, widthsOn, driveRoutes, spotsOnce } from './drives.js';
 import { learnRoutes } from './learn.js';
 import { rideRoutes, firstVisit } from './rides.js';
+import { statsRoutes, counting } from './stats.js';
 import { islandRoutes, hiddenAt, islandsOf, others, detailsOf, spotOf, finder, SHOWN, isleSql, sight } from './islands.js';
 import { seedGan, cleanGan, ganRoutes } from './gan.js';
 import { seedIsles } from './isles.js';
@@ -112,7 +113,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const shown = async () => { const o = []; for (const m of host.on()) if (m.man.open?.length && await m.hooks.visitors?.()) o.push({ main: `m/${m.id}/${m.man.open[0]}`, files: m.man.open.map(f => `m/${m.id}/${f}`) }); return o; };
   const userOf = async req => { const token = /(?:^|;\s*)fm=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1], user = token ? (await q('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active', [sha(token)]))[0] : null; if (user) { await withGrants(q, [user], host.offRights()); user.rights = user.everywhere; } return { token, user }; };
 
-  on('GET', 'state', null, async ({ req, user }) => ({ setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: (await setting('public')) === true, search: (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), first: !user && (await setting('public')) === true ? await firstVisit(setting) : undefined, map: user?.must_change_password || !user && (await setting('public')) !== true ? undefined : mapTag(user), location: (await setting('public')) === true || user ? location.name : undefined, menu: (await setting('public')) === true || user ? menuFor(await setting('menu_names'), user) : undefined, modules: user ? user.must_change_password ? [] : mine(user) : (await setting('public')) === true ? await shown() : [] }));
+  on('GET', 'state', null, async ({ req, user }) => ({ setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: (await setting('public')) === true, search: (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), first: !user && (await setting('public')) === true ? await firstVisit(setting) : undefined, count: await counting(setting), map: user?.must_change_password || !user && (await setting('public')) !== true ? undefined : mapTag(user), location: (await setting('public')) === true || user ? location.name : undefined, menu: (await setting('public')) === true || user ? menuFor(await setting('menu_names'), user) : undefined, modules: user ? user.must_change_password ? [] : mine(user) : (await setting('public')) === true ? await shown() : [] }));
   on('GET', 'leftover', '', async ({ user }) => leftover(user));
   // The person's own settings. They follow the account to every device.
   on('PUT', 'prefs', '', async ({ user, body }) => { need(['s', 'n', 'l', 'x'].includes(body.size), 'Choose a text size.'); await q("UPDATE users SET prefs=prefs||jsonb_build_object('size',$2::text) WHERE id=$1", [user.id, body.size]); return {}; });
@@ -388,6 +389,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   // The files that a phone keeps for work without internet.
   on('GET', 'shell', null, async ({ user }) => ({ build: BUILD, files: user && !user.must_change_password ? mine(user).flatMap(m => m.files) : [], ...(user && !user.must_change_password && { modules: mine(user), location: location.name }) }));
   const updates = updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveConfig, onStop, host, version: VERSION, isLocal, check: (u, p) => verify(p, u.password_hash) });
+  const stats = statsRoutes({ dataDir, on, need, q, tx, log, save, setting, calm, ipOf, isHttps, version: VERSION });
   colorRoutes({ on, need, tx, log, save, setting, changed, islesOf }); menuRoutes({ on, need, tx, log, save }); blockRoutes({ on, need, q, tx, log }); driveRoutes({ version: VERSION, on, need, q, tx, log, changed, learn: learnRoutes({ on, need, q, tx, log, changed, setting, host }) }); rideRoutes({ on, need, str, q, tx, log, save, setting, calm, ipOf, changed });
   svgRoutes({ dataDir, colors: async () => colorsOf(await setting('map_colors')), on, need, q, tx, log, host, location: async () => (await q('SELECT name FROM locations ORDER BY position LIMIT 1'))[0]?.name ?? 'Island', coastNow });
   const share = shareRoutes({ q, setting, revision: Object.assign(() => rev, { start: Date.now() }) });
@@ -401,7 +403,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   }));
   on('GET', 'logo', null, async ({ res }) => { need(fs.existsSync(logo) && (await setting('signin'))?.logo, 'Not found.', 404); res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' }); fs.createReadStream(logo).pipe(res); return res; });
   const BUTTONS = ['me', 'dir', 'follow', 'way', 'turn', 'layers', 'home'];
-  on('GET', 'options', at(['settings', 'map', 'fields']), async ({ user }) => { const g = await setting('google'), all = can(user, 'settings'); return { marks: (await setting('public_marks')) === true, details: all && (await q('SELECT 1 FROM drawings WHERE details IS NOT NULL LIMIT 1')).length ? (await setting('details_on')) === true : undefined, search: (await setting('public_search')) !== false, strength: (await setting('layer'))?.strength ?? 35, google: g?.key ? { set: true, ...(all && { key: g.key }) } : { set: false }, fix: await setting('corrections'), buttons: { ...Object.fromEntries(BUTTONS.map(k => [k, true])), ...await setting('buttons') }, loc: (await setting('need_location')) !== false, unit: await setting('unit'), scale: await scale(), ...Object.assign({}, ...await host.ask('options', { user })) }; });
+  on('GET', 'options', at(['settings', 'map', 'fields']), async ({ user }) => { const g = await setting('google'), all = can(user, 'settings'); return { marks: (await setting('public_marks')) === true, count: await counting(setting), details: all && (await q('SELECT 1 FROM drawings WHERE details IS NOT NULL LIMIT 1')).length ? (await setting('details_on')) === true : undefined, search: (await setting('public_search')) !== false, strength: (await setting('layer'))?.strength ?? 35, google: g?.key ? { set: true, ...(all && { key: g.key }) } : { set: false }, fix: await setting('corrections'), buttons: { ...Object.fromEntries(BUTTONS.map(k => [k, true])), ...await setting('buttons') }, loc: (await setting('need_location')) !== false, unit: await setting('unit'), scale: await scale(), ...Object.assign({}, ...await host.ask('options', { user })) }; });
   on('PUT', 'options', 'settings', ({ user, body }) => tx(async t => {
     if ('search' in body) { await save(t, 'public_search', !!body.search); await log(t, user, body.search ? 'Search needs sign-in' : 'Search opened to everyone', null); }
     if ('loc' in body) { await save(t, 'need_location', !!body.loc); await log(t, user, body.loc ? 'Location needed to use the map' : 'Location no longer needed', null); }
@@ -427,7 +429,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const handler = async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('X-Robots-Tag', 'noindex');
     res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'; frame-src 'self'; manifest-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
-    const url = new URL(req.url, 'http://x');
+    const url = new URL(req.url, 'http://x'); stats.hit(req, res, url.pathname);
     const send = async (s, o, gz) => {
       const small = /\bgzip\b/.test(req.headers['accept-encoding'] ?? ''), H = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' };
       let b = gz ?? Buffer.from(JSON.stringify(o)), z = !!gz; if (gz && !small) { b = zlib.gunzipSync(gz); z = false; } else if (!gz && small && b.length > 2000) { b = await gzip(b); z = true; }
@@ -460,7 +462,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
           }
           // The islands that this request touches. The right has to count on each of them.
           let isles = null; if (r.right?.rights && r.right.find) { isles = [...new Set([await r.right.find({ req, url, user, m, body })].flat().filter(i => i != null).map(Number))]; need(isles.every(i => r.right.rights.some(x => can(user, x, i))), 'Your account does not have the right to do this on this island.', 403); }
-          const out2 = await now9.run(isles, () => r.fn({ req, res, url, user, token, m, body, send, isles })); if (user && req.method !== 'GET') wrote++; return out2 === res ? undefined : await send(200, out2);
+          const out2 = await now9.run(isles, () => r.fn({ req, res, url, user, token, m, body, send, isles })); if (user && req.method !== 'GET' && url.pathname !== '/api/beat') wrote++; return out2 === res ? undefined : await send(200, out2);
         }
         need(false, 'Not found.', 404);
       }
@@ -503,6 +505,6 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   };
   let server;
   const start = async () => { await readyModules(); await new Promise((ok, no) => { server = http.createServer(handler).once('error', no).listen(config.port, config.lan ? '0.0.0.0' : '127.0.0.1', ok); }); };
-  const stop = () => new Promise(r => { if (!server) return r(); server.close(() => r()); server.closeAllConnections(); });
+  const stop = async () => { await stats.flush(); await close(); }, close = () => new Promise(r => { if (!server) return r(); server.close(() => r()); server.closeAllConnections(); });
   return { start, stop };
 }

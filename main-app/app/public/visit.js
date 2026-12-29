@@ -4,9 +4,10 @@
 import { $, h, put, icon, api, store, btn, sw, card, page, safe } from './ui.js';
 import { distance } from './geo.js';
 import { G } from './layers.js';
+import { beat } from './count.js';
 let F = null, asking = null;
 export const visitIs = f => { F = f ?? null; ride = null; };
-const accepted = () => !!F && Number(store.get('accepted')) >= F.v, mine = () => store.get('rides') !== 'off';
+export const accepted = () => !!F && Number(store.get('accepted')) >= F.v, mine = () => store.get('rides') !== 'off';
 // Are the rides of this person used? For the words where the app asks for the place.
 export const rides = () => !G.app.me() && !!F?.rides && mine();
 
@@ -17,7 +18,7 @@ const mySwitch = on => on && card(sw('Use my rides for the map', 'You can turn t
 // Done when the person tapped Accept, or when nobody has to be asked.
 export const welcome = () => asking ??= new Promise(ok => {
   if (!F || G.app.me() || accepted()) return ok(true); $('ovl')?.remove(); const v = F.v, box = h('div'), d = h('', { id: 'ovl', role: 'dialog', 'aria-label': F.title, tabIndex: -1 }, box);
-  const first = () => { put(box, h('.cir', {}, icon('map', 30)), h('h2', { dir: 'auto' }, F.title), para(F.about), btn('Accept', null, () => { store.set('accepted', String(v)); d.remove(); ok(true); }), h('small.agr', {}, 'By tapping Accept you agree to the ', h('button.link', { type: 'button', onclick: safe(terms) }, 'terms of use'), '.')); d.focus({ preventScroll: true }); };
+  const first = () => { put(box, h('.cir', {}, icon('map', 30)), h('h2', { dir: 'auto' }, F.title), para(F.about), btn('Accept', null, () => { store.set('accepted', String(v)); d.remove(); beat(); ok(true); }), h('small.agr', {}, 'By tapping Accept you agree to the ', h('button.link', { type: 'button', onclick: safe(terms) }, 'terms of use'), '.')); d.focus({ preventScroll: true }); };
   const terms = async () => { const t = await api('GET', 'terms'); put(box, h('h2', {}, 'Terms of use'), h('.trms', { tabIndex: 0 }, parts(t.terms), mySwitch(t.rides)), btn('Back', 'left', first, '.soft')); box.querySelector('.trms').focus({ preventScroll: true }); };
   document.body.append(d); first();
 }).finally(() => { asking = null; });
