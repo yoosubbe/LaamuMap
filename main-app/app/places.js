@@ -3,6 +3,7 @@ import { lastNo, idOf } from './houses.js';
 import { landOf, tellMoved } from './businesses.js';
 import { worldMoved } from './islands.js';
 import { seedGan } from './gan.js';
+import { fixNames } from './names.js';
 // Categories, joined places and changes to many plots at once.
 export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
   const hex = v => { v = str(v, 9).toLowerCase(); if (/^[0-9a-f]{6}$/.test(v)) v = '#' + v; if (/^#[0-9a-f]{3}$/.test(v)) v = '#' + [...v.slice(1)].map(c => c + c).join(''); need(/^#[0-9a-f]{6}$/.test(v), 'Write the colour as a code, such as #CFE0FF.'); return v; };
@@ -60,6 +61,6 @@ export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
     if (body.back) { const [b] = await t("SELECT value FROM settings WHERE key='place_before'"); need(okPlace(b?.value), 'There is no earlier position.'); body.place = b.value; body.how = 'back'; }
     const p = body.place; need(p === null || okPlace(p), 'This position is not complete. Move the map again.');
     const v = p && { a: p.a, b: p.b, tx: p.tx, ty: p.ty }; await t("UPDATE settings SET value=(SELECT value FROM settings WHERE key='place') WHERE key='place_before'"); await t("UPDATE settings SET value=$1 WHERE key='place'", [JSON.stringify(v)]); await worldMoved(t, (...a) => host.tell(...a), user); await log(t, user, !v ? 'Map location removed' : body.how === 'gps' ? 'Map location set with GPS' : body.how === 'back' ? 'Earlier map location put back' : 'Map matched with Google Maps', null); return {};
-  })).then(async r => { if (await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d), holds: host.holds })) changed(); return r; }));
+  })).then(async r => { if (await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d), holds: host.holds })) changed(); if (await fixNames({ q, tx, log })) changed(); return r; }));
   on('PUT', 'unit', 'map', ({ user, body }) => done(tx(async t => { const u = body.unit === null ? null : Number(body.unit); need(u === null || u > .001 && u < 1000, 'Write the distance in metres.'); await t("UPDATE settings SET value=$1 WHERE key='unit'", [JSON.stringify(u)]); await log(t, user, 'Map scale changed', null); return {}; })));
 }

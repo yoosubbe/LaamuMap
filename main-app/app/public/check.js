@@ -3,7 +3,7 @@ import { h, put, icon, toast, api, safe, form, input, card, tag, btn, when, num,
 import { M, find, show } from './map.js';
 import { app } from './mods.js';
 const S = { tab: 'm', L: [], done: [], find: '' }, TAB = { m: ['Guessed', 'Guessed: the app thought it is an English word. Look at these first.'], s: ['By sound', 'By sound: written letter by letter, as the Dhivehi sounds.'], r: ['Roads', 'The roads of the drawing.'] };
-const tabOf = n => n.kind === 'road' ? 'r' : n.how === 'meaning' ? 'm' : 's', plain = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''), left = k => S.L.filter(n => tabOf(n) === k).length;
+const tabOf = n => n.kind === 'road' ? 'r' : n.src ? `Compared with the ${n.src}.` : n.how === 'meaning' ? 'm' : 's', plain = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''), left = k => S.L.filter(n => tabOf(n) === k).length;
 let tell = () => {};
 export const countNames = async () => (await api('GET', 'names/count', null, { silent: true })).n;
 const load = async () => { const r = await api('GET', 'names'); S.L = r.open; S.done = r.done; tell(S.L.length); };
