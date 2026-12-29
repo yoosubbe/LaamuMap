@@ -34,6 +34,6 @@ CREATE TABLE hit_hours (
 -- The server itself, every hour: averages and the highest. Empty = could not be read on this server.
 CREATE TABLE server_hours (
   day date NOT NULL, hour smallint NOT NULL, n int NOT NULL DEFAULT 0, cpu real, cpu_top real, load real, load_top real, -- cpu: 0 to 100, of all cores
-  mem bigint, mem_top bigint, disk bigint, up bigint NOT NULL DEFAULT 0, down bigint NOT NULL DEFAULT 0, up_top bigint NOT NULL DEFAULT 0, down_top bigint NOT NULL DEFAULT 0, -- up_top: the most in one minute
+  mem bigint, mem_top bigint, disk bigint, up bigint NOT NULL DEFAULT 0, down bigint NOT NULL DEFAULT 0,
   PRIMARY KEY (day, hour)
 );

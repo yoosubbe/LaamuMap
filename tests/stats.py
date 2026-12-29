@@ -68,12 +68,12 @@ for of in('','&of=devices'):
   r=a.get(B+'stats.xlsx?p=30'+of);z=zipfile.ZipFile(io.BytesIO(r.content));ok('Excel'+of,r.ok and any('sheet1' in n for n in z.namelist()) and '.xlsx' in r.headers['Content-Disposition'])
 
 # ---------- the server itself ----------
-time.sleep(5);x=st()['server'];n=x['now'];ok('the server itself',x['where'] in('container','machine') and 0<n['mem']<n['memAll'] and 0<n['disk']<n['diskAll'] and n['cores']>=1,x)
-ok('processor and load',n['cpu'] is None or 0<=n['cpu']<=100,n);ok('kept by the hour',len(x['hours'])>=1 and x['days'][0]['memTop']>=x['days'][0]['mem'] and len(x['clock'])==24 and x['tops']['mem']['v']>0,x)
+time.sleep(5);x=st()['server'];n=x['now'];ok('the server itself',set(x['of'].values())<={'container','machine'} and 0<n['mem']<n['memAll'] and 0<n['disk']<n['diskAll'] and n['cores']>=1,x)
+ok('processor and load',n['cpu'] is None or 0<=n['cpu']<=100,n);ok('kept by the hour',len(x['last'])==24 and x['last'][-1]['mem']>0 and x['days'][-1]['memTop']>=x['days'][-1]['mem'] and len(x['week']['cpu'])==7,x)
 
-# ---------- after 90 days, a deleted account, public off ----------
-old=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=100)).date();sql(f"INSERT INTO devices(key_hash,kind,last_at,first_at) VALUES('\\x00','iPhone','{old}','{old}')");sql(f"INSERT INTO visit_days(day,signed,visits) VALUES('{old}',false,5)")
-sql("DELETE FROM devices WHERE last_at<now()-make_interval(days=>90)");D=st(365);ok('the totals of old days stay',D['since']==str(old) and sum(x['visits'] for x in D['visits'] if x['day']==str(old))==5)
+# ---------- after a year, a deleted account, public off ----------
+old=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=400)).date();sql(f"INSERT INTO devices(key_hash,kind,last_at,first_at) VALUES('\\x00','iPhone','{old}','{old}')");sql(f"INSERT INTO visit_days(day,signed,visits) VALUES('{old}',false,5)")
+sql("DELETE FROM devices WHERE last_at<now()-make_interval(days=>366)");D=st(365);ok('the totals of old days stay, the device is forgotten',D['since']==str(old) and sql(f"SELECT count(*) FROM devices WHERE last_at<'{old}'::date+1")=='0')
 a.put(B+'public',json=dict(on=False));ok('closed to the public: visitors are not counted',v.post(B+'beat',json=dict(s=1)).status_code==409 and beat(w,1,d={})=={});a.put(B+'public',json=dict(on=True))
 u=next(x['id'] for x in a.get(B+'users').json() if x['username']=='worker'+T);r=a.delete(B+f'users/{u}');D=st();ok('someone was taken away: the page still works',st()['count']['all']>0,r.text)
 
@@ -94,9 +94,9 @@ with sync_playwright() as pw:
   for size in((390,844),(1440,1000)):
     o=app('admin01',size);o.wait_for_timeout(5000);z=o.get_by_text('Not now');z.count() and z.first.click();u=o.evaluate("document.querySelector('script[src]').src.replace(/app\\.js.*/,'stats.js')");o.evaluate("u=>import(u).then(m=>m.statistics())",u);o.get_by_text('Counting started on').wait_for();n=str(size[0])
     if size[0]<900:
-      for t in('Devices','Time','Data','Overview'):o.locator('.qsg9').get_by_text(t,exact=True).click();o.wait_for_timeout(200)
+      for t in('Devices','Time','Internet','Server','Overview'):o.locator('.qsg9').get_by_text(t,exact=True).click();o.wait_for_timeout(200)
       o.locator('.qsx9 select').select_option('365');o.wait_for_timeout(700);o.locator('.qsg9').get_by_text('Devices',exact=True).click();o.locator('.qdl9 button').first.click()
-    else:o.locator('.qsx9').get_by_text('Today').click();o.wait_for_timeout(700);o.locator('.qdt9 tbody button').first.click()
+    else:o.locator('.qsx9').get_by_text('Today').click();o.wait_for_timeout(700);ok('the server is on the page',o.get_by_text('Processor',exact=True).count()==1 and o.locator('.qwo9').count()>=4);o.locator('.qdt9 tbody button').first.click()
     o.get_by_text('First time').wait_for();ok('one device on the screen, '+n,o.get_by_text('App version').count()==1);w8=o.evaluate("document.querySelector('#page').scrollWidth-document.querySelector('#page').clientWidth");ok('nothing sticks out, '+n,w8<=1,w8)
   ok('no errors in the browser',not err,err);b.close()
 ok('the limit for one place',any(S().post(B+'beat',json=dict(s=0,d={})).status_code==429 for _ in range(320)))

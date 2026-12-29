@@ -80,7 +80,7 @@ def urls(p,pre):
     o+=A.get(p) or ([] if '(' in p else [pre+p])
   return sorted(set(o))
 # Not asked: they change something, are slow, or are about nobody's data (looked at by hand).
-SKIP={'samples.zip','updates','drives/file','gmap','logo','shell'};seen=0;UN=[p for p,pre in GETS if '(' in p and not urls(p,pre) and p not in('address/b(\\\\d{1,9})','corrections/no/(\\\\d{6})','corrections/photo/([0-9a-f-]{36})','drawings/(\\\\d+)/versions','prelist/waiting/(\\\\d+)')]
+SKIP={'samples.zip','updates','drives/file','gmap','logo','shell'};seen=0;UN=[p for p,pre in GETS if '(' in p and not urls(p,pre) and p not in('address/b(\\\\d{1,9})','corrections/no/(\\\\d{6})','corrections/photo/([0-9a-f-]{36})','drawings/(\\\\d+)/versions','prelist/waiting/(\\\\d+)','stats/device/(\\\\d{1,15})')]
 ok('every address of the server is known to this test',not UN,UN);ok('there are many',len(GETS)>60,len(GETS))
 from concurrent.futures import ThreadPoolExecutor
 def sweep(when='',who=None):

@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import { workbook } from './xlsx.js';
 import { createMachine } from './machine.js';
-const AWAY = 30 * 60e3, KEEP = 90, COOKIE = 'lm_d', ACTS = ['house', 'search', 'way', 'share'], sha = t => crypto.createHash('sha256').update(t).digest();
+const AWAY = 30 * 60e3, KEEP = 366, COOKIE = 'lm_d', ACTS = ['house', 'search', 'way', 'share'], sha = t => crypto.createHash('sha256').update(t).digest();
 const local = (d = Date.now()) => new Date(d + 5 * 36e5), dayOf = d => local(d).toISOString().slice(0, 10), step = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
 const bucket = s => s < 30 ? 0 : s < 120 ? 1 : s < 300 ? 2 : s < 900 ? 3 : s < 1800 ? 4 : 5;
 // The part of the terms of use that tells about it. Nothing is counted before a visitor has accepted it.
@@ -51,7 +51,7 @@ export function statsRoutes({ on, need, q, tx, log, save, setting, calm, ipOf, i
         for (const [k, a] of A) { const [day, hour] = k.split(' '); await t('INSERT INTO hit_hours AS x VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(day,hour) DO UPDATE SET hits=x.hits+$3,failed=x.failed+$4,sent=x.sent+$5,got=x.got+$6,s_map=x.s_map+$7,s_photo=x.s_photo+$8,s_app=x.s_app+$9,s_other=x.s_other+$10,top=greatest(x.top,$11)', [day, hour, a.hits, a.failed, a.sent, a.got, a.s_map, a.s_photo, a.s_app, a.s_other, a.top]); }
         if (B.size) { const L = [...B]; await t('INSERT INTO device_days AS x(device_id,day,hits,sent,got) SELECT d.id,$1,y.h,y.s,y.g FROM unnest($2::bytea[],$3::int[],$4::bigint[],$5::bigint[]) AS y(k,h,s,g) JOIN devices d ON d.key_hash=y.k ORDER BY d.id ON CONFLICT(device_id,day) DO UPDATE SET hits=x.hits+excluded.hits,sent=x.sent+excluded.sent,got=x.got+excluded.got', [now.toISOString().slice(0, 10), L.map(([k]) => sha(k)), L.map(([, d]) => d.hits), L.map(([, d]) => d.sent), L.map(([, d]) => d.got)]); }
       });
-      // A device that did not come for 90 days is forgotten. The totals of the days stay.
+      // A device that did not come for a year is forgotten. The totals of the days stay.
       if (cleaned !== dayOf()) { cleaned = dayOf(); await q('DELETE FROM devices WHERE last_at<now()-make_interval(days=>$1)', [KEEP]); }
     } catch (e) { console.error('  Statistics: ' + e.message); }
   })().finally(() => { busy = null; });
@@ -90,7 +90,8 @@ export function statsRoutes({ on, need, q, tx, log, save, setting, calm, ipOf, i
     // Every hour of the week, and the totals of each day. The single hours stay here.
     const week = Array.from({ length: 7 }, () => Array(24).fill(0)), day = new Map(), kinds = { map: 0, photo: 0, app: 0, other: 0 }; let top = null, eve = 0; const evenings = new Set();
     for (const x of h) { week[(new Date(x.day).getUTCDay() + 6) % 7][x.hour] += x.hits; const o = day.get(x.day) ?? { day: x.day, hits: 0, failed: 0, sent: 0, got: 0 }; for (const k of ['hits', 'failed', 'sent', 'got']) o[k] += x[k]; day.set(x.day, o); for (const k in kinds) kinds[k] += x[k]; if (x.top && (!top || x.top > top.b)) top = { b: x.top, day: x.day }; if (x.hour >= 18 && x.hour < 23) { eve += x.sent; evenings.add(x.day); } }
-    return { days: n, from, to, since: f.d, on: await counting(setting), visits: V, server: await machine.report(q, from, to), data: [...day.values()], hours: n === 1 ? h.map(({ hour, hits, sent }) => ({ hour, hits, sent })) : undefined, week, kinds, devices: D.slice(0, 2000), types: Object.entries(D.reduce((o, d) => { o[d.kind] = (o[d.kind] ?? 0) + 1; return o; }, {})).sort((a, b) => b[1] - a[1]), count: { all: D.length, ever: f.ever, vis: D.filter(d => !d.who).length, users: new Set(D.filter(d => d.who).map(d => d.who)).size, fresh: D.filter(d => dayOf(new Date(d.first).getTime()) >= from).length, here: D.filter(d => d.here).length, hereSigned: D.filter(d => d.here && d.who).length },
+    const each = await q('SELECT day::text,count(*)::int n FROM device_days WHERE day BETWEEN $1 AND $2 AND visits>0 GROUP BY day ORDER BY day', [from, to]);
+    return { days: n, from, to, since: f.d, each, on: await counting(setting), visits: V, server: await machine.report(q, from, to), data: [...day.values()], hours: n === 1 ? h.map(({ hour, hits, sent }) => ({ hour, hits, sent })) : undefined, week, kinds, devices: D.slice(0, 2000), types: Object.entries(D.reduce((o, d) => { o[d.kind] = (o[d.kind] ?? 0) + 1; return o; }, {})).sort((a, b) => b[1] - a[1]), count: { all: D.length, ever: f.ever, vis: D.filter(d => !d.who).length, users: new Set(D.filter(d => d.who).map(d => d.who)).size, fresh: D.filter(d => dayOf(new Date(d.first).getTime()) >= from).length, here: D.filter(d => d.here).length, hereSigned: D.filter(d => d.here && d.who).length },
       speed: { now: Date.now() - last.at < 130e3 ? last.bits : 0, evening: evenings.size ? eve * 8 / (evenings.size * 5 * 3600) : 0, top: top && { bits: top.b * 8 / 60, day: top.day } } };
   });
   on('GET', 'stats/device/(\\d{1,15})', 'stats', async ({ url, m }) => {
