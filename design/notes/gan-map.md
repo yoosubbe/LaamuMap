@@ -94,8 +94,19 @@ Three PDFs again, saved that day. These are the main drawings now.
 - A better first place for the wards, `open-map/wards-place-from-roads.json`, same form as `satellite/wards-place.json`: Thundi agrees within about 5 m. Mukurimagu moves about 127 m; four landmarks that both maps have were about 100 to 115 m off and are now 7 to 25 m off. Mathimaradhoo does not fit in one piece: its parts are drawn at different places and are 30 to 60 m off, so it needs his points and then moving in parts.
 
 ## One clean land colour (28 December 2026)
-On two pictures of Kahdhoo in 2.7.0, with circles around the grey buildings, the sand patches and the two greens: "can you clean this kind of color difference? make a clean single color, just like in fonadhoo, show me a sample", "not only kahdhoo, kahdhoo to gan". Not built. Waits for the answer on the card.
+On two pictures of Kahdhoo in 2.7.0, with circles around the grey buildings, the sand patches and the two greens: "can you clean this kind of color difference? make a clean single color, just like in fonadhoo, show me a sample", "not only kahdhoo, kahdhoo to gan". He chose A, with the green edge. Built in 2.8.0.
 
 - Sample: project files, `gan-map/8 One clean land colour.jpg`, for Kahdhoo, Maandhoo and Gan. All land has the plot colour. Gone: buildings, both greens inside the land, pitches of the open map, sand patches inside the land, the white rim along the beach. Kept: roads, runway, harbours, beach, water, names, his own drawings.
 - A has one even green edge along the beach (20 m, where trees stand), as Fonadhoo has. B has none.
 - Data: `open-map/clean.geojson` (ground, sand, edge), made by `source/clean3.py`.
+
+## The updated Gan map (29 December 2026)
+One drawing of all of Gan (PDF, page 9071 x 3685). "here is an updated gan map use this and remove my old one, use the existing address if this doesn't have it. remove all the marks like the one i marked. use the compass to adjust it but fully don't depend on it, i will still mark the location later". "maybe keep those details on another layer, and the black dot with the numbers too. it could be helpful. don't show it to public. not even on my map view. keep it in a setting to allow it for admins". And with a circle around the shore road in the south: "i think there are extra lines here, make it go away and connect to the main road when theres data, i'll drive with map data on sometime". Not built. Waits for the answer on the card.
+
+- Samples: project files, `gan-map/9 Updated Gan map.jpg` and `10 Shore road before and after.jpg`. Data for the app: `gan-map/ready-2/`, with a READ-ME.
+- 3615 plots, 1672 with an address, 183 road names. 66 addresses are kept from the old drawings, because the new one has none there.
+- Off the map: six compasses, coast lines, black dots, plot numbers, measurements, block labels. The last four are kept in `details.json` for the hidden layer: 603 plot numbers, 211 measurements, 176 block labels, 116 dots. Off for everyone, also him, until a setting turns it on. The server must not send it to anyone without the right.
+- Shore road in the south: his lines ran in the water when the villages are in their right place. They are out, and the main road of the open map is there. His drives can correct it.
+- Place: the compass gives the direction to about 2 degrees. After that every village is fitted to the open roads. The villages are drawn true to size, the empty land between them is not, so the sheet is bent a little. Streets in the villages are about 2 to 9 m off in most places; the new, not yet built areas cannot be checked.
+- Old and new plots: of 1929 old plots 1595 have the same shape in the new drawing, most of them with the same address. The others are split, joined or a little changed (`pairs.json`). 65 have no new plot, three of them with an address.
+- Some plots carry the name of a person. They stay off the map, and out of this repository, until he says so.
