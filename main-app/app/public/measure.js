@@ -23,9 +23,10 @@ export function alongDrives(P, D, u, reach = 60) {
 // Nobody drives in the middle: when there are drives both ways, the middle lies between them.
 // The drives from "own" on are rides of visitors. They only help where one of the others drove too, and never count more than those.
 // Gives also what is known every 40 m: [x, y, width or 0, drives one way, drives the other way].
-export function betterRoad(P, T, reach = 25, own = T.length) {
+// lane(q): on a road with a lane for each way, how far a lane is from the middle. People drive on the left, so when only one way was driven, the middle is that far to their right.
+export function betterRoad(P, T, reach = 25, own = T.length, lane = null) {
   let Q = [P[0]]; for (let i = 1; i < P.length; i++) { const l = far(P[i - 1], P[i]), n = Math.max(1, Math.round(l / 8)); for (let k = 1; k <= n; k++) Q.push([0, 1].map(j => P[i - 1][j] + (P[i][j] - P[i - 1][j]) * k / n)); }
-  const mid = L => { L.sort((a, b) => a - b); const h = L.length >> 1; return L.length % 2 ? L[h] : (L[h - 1] + L[h]) / 2; }; let used = 0, go = [], both = [];
+  const mid = L => { L.sort((a, b) => a - b); const h = L.length >> 1; return L.length % 2 ? L[h] : (L[h - 1] + L[h]) / 2; }; let used = 0, go = [], both = [], laned = false;
   for (let round = 0; round < 2; round++) {
     go = Q.map(() => [[], []]); both = Q.map(() => []); used = 0; const more = Q.map(() => [[], []]); T.forEach((t, no) => {
       let hit = 0; Q.forEach((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = far(a, b) || 1, x = (b[0] - a[0]) / l, y = (b[1] - a[1]) / l, best = [null, null];
@@ -33,13 +34,16 @@ export function betterRoad(P, T, reach = 25, own = T.length) {
           const f = s0 / (s0 - s1), o = -((p0[0] + (p1[0] - p0[0]) * f - q[0]) * y) + (p0[1] + (p1[1] - p0[1]) * f - q[1]) * x, w = s1 > s0 ? 0 : 1; if (Math.abs(s1 - s0) < far(p0, p1) * .7 || Math.abs(o) > reach) continue; if (best[w] === null || Math.abs(o) < Math.abs(best[w])) best[w] = o; }
         for (const w of [0, 1]) if (best[w] !== null) { (no < own ? go : more)[i][w].push(best[w]); hit++; } if (no < own && best[0] !== null && best[1] !== null) both[i].push([no, best[0] - best[1]]); }); if (hit > 3 && no < own) used++; });
     const near = (i, w) => { const L = go[i][w], M = more[i][w]; return L.length && M.length ? [...L, ...L, ...M.slice(0, L.length)] : L; };
-    const D = go.map((_, i) => [near(i, 0), near(i, 1)]).map(([a, b]) => a.length && b.length ? (mid(a) + mid(b)) / 2 : a.length ? mid(a) : b.length ? mid(b) : null), F = D.map((d, i) => { if (d !== null) return d; for (let k = 1; k < 6; k++) { const v = D[i - k] ?? D[i + k]; if (v != null) return v * (1 - k / 6); } return 0; }), S = steady(F, 4);
+    const side = i => { const v = lane?.(Q[i], Q[Math.max(0, i - 1)], Q[Math.min(Q.length - 1, i + 1)]) || 0; if (v) laned = true; return v; };
+    const D = go.map((_, i) => [near(i, 0), near(i, 1)]).map(([a, b], i) => a.length && b.length ? (mid(a) + mid(b)) / 2 : a.length ? mid(a) - side(i) : b.length ? mid(b) + side(i) : null), F = D.map((d, i) => { if (d !== null) return d; for (let k = 1; k < 6; k++) { const v = D[i - k] ?? D[i + k]; if (v != null) return v * (1 - k / 6); } return 0; }), S = steady(F, 4);
     Q = Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = far(a, b) || 1; return [q[0] - (b[1] - a[1]) / l * S[i], q[1] + (b[0] - a[0]) / l * S[i]]; });
   }
   // There and back in one drive has the same mistake both ways, so the distance between the two is right. It is about half of the road.
   // Someone who rides in the middle both ways says nothing about the width.
-  const spots = []; for (let i = 2; i < Q.length; i += 5) { const by = new Map(); for (let k = Math.max(0, i - 12); k <= Math.min(Q.length - 1, i + 12); k++) for (const [no, d] of both[k]) by.has(no) ? by.get(no).push(d) : by.set(no, [d]); const W = [...by.values()].filter(L => L.length > 7).map(L => 2 * half(L)), v = W.length > 1 ? half(W) : 0, w = v < 3 ? 0 : Math.round(Math.min(16, v) * 2) / 2, c = k => half([-2, -1, 0, 1, 2].map(o => go[i + o]?.[k].length).filter(v => v !== undefined)); if (c(0) || c(1)) spots.push([...Q[i], w, c(0), c(1)]); }
-  return { p: Q, used, spots };
+  // On a road with two lanes, many drives that went only one way each say it too: the middle of 5 or more there, and of 5 or more back.
+  const lanes = i => { if (!lane?.(Q[i], Q[i - 1], Q[Math.min(Q.length - 1, i + 1)])) return 0; const L = []; for (let k = Math.max(0, i - 12); k <= Math.min(Q.length - 1, i + 12); k++) { const [a, b] = go[k]; if (a.length > 4 && b.length > 4) L.push(2 * (mid(a) - mid(b))); } return L.length > 7 ? half(L) : 0; };
+  const spots = []; for (let i = 2; i < Q.length; i += 5) { const by = new Map(); for (let k = Math.max(0, i - 12); k <= Math.min(Q.length - 1, i + 12); k++) for (const [no, d] of both[k]) by.has(no) ? by.get(no).push(d) : by.set(no, [d]); const W = [...by.values()].filter(L => L.length > 7).map(L => 2 * half(L)), v = W.length > 1 ? half(W) : lanes(i), w = v < 3 ? 0 : Math.round(Math.min(16, v) * 2) / 2, c = k => half([-2, -1, 0, 1, 2].map(o => go[i + o]?.[k].length).filter(v => v !== undefined)); if (c(0) || c(1)) spots.push([...Q[i], w, c(0), c(1)]); }
+  return { p: Q, used, spots, laned };
 }
 // Fewer corners: nothing moves more than e.
 export function thin(P, e) { if (P.length < 3) return P; const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]]; while (st.length) { const [a, b] = st.pop(), [x, y] = P[a], u = P[b][0] - x, v = P[b][1] - y, l = Math.hypot(u, v) || 1; let m = 0, k = 0; for (let i = a + 1; i < b; i++) { const d = Math.abs((P[i][0] - x) * v - (P[i][1] - y) * u) / l; if (d > m) { m = d; k = i; } } if (m > e) { keep[k] = 1; st.push([a, k], [k, b]); } } return P.filter((_, i) => keep[i]); }

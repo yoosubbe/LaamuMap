@@ -2,8 +2,9 @@
 // Everyone sees the roads. The drives themselves are only for people who may change the map.
 import { fromLl, okPlace, distance } from './public/geo.js';
 import { within } from './public/cut.js';
-import { betterRoad, thin, SURE } from './public/measure.js';
+import { betterRoad, thin, closest, even, SURE } from './public/measure.js';
 import { placeNow } from './islands.js';
+import { OPEN } from './public/openmap.js';
 const r6 = v => Math.round(v * 1e6) / 1e6, r1 = v => Math.round(v * 10) / 10, good = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 85 && Math.abs(p[1]) <= 180;
 const long = P => P.reduce((s, p, i) => i ? s + distance(P[i - 1][0], P[i - 1][1], p[0], p[1]) : 0, 0);
 
@@ -21,14 +22,16 @@ export async function widthsOn(q, all) { const P = await placeNow(q); if (!okPla
 
 // The roads near this drive get their shape again, from their first shape and all drives over them. So it does not matter in which order drives come or go.
 const boxLl = (P, by = 0) => P.reduce((b, p) => [Math.min(b[0], p[0] - by), Math.min(b[1], p[1] - by), Math.max(b[2], p[0] + by), Math.max(b[3], p[1] + by)], [99, 199, -99, -199]), meet = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+// The main road from Fonadhoo to Gan with its causeways has two lanes, one for each way (he said so). It is drawn from the widest roads of the open map.
+const MAIN = [...OPEN.streets.filter(s => s.w > 12), ...OPEN.ways].map(s => { const L = []; let x = 0, y = 0; for (let i = 0; i < s.p.length; i += 2) { x += s.p[i]; y += s.p[i + 1]; L.push([OPEN.from[0] + y / 1e6, OPEN.from[1] + x / 1e6]); } return { L, b: boxLl(L, 4e-4) }; }), LANE = 3;
 export async function better(t, track) {
   const near = boxLl(track, 3e-4), R = (await t('SELECT id,points,first,drives,spots FROM driven_roads WHERE seen')).map(r => ({ ...r, base: r.first ?? r.points })).filter(r => meet(boxLl(r.base), near)); if (!R.length) return 0;
   const T = (await t('SELECT track FROM drives ORDER BY id DESC LIMIT 200')).map(d => ({ p: d.track, b: boxLl(d.track) })), V = (await t('SELECT track FROM public_rides ORDER BY day DESC LIMIT 3000')).map(d => ({ p: d.track, b: boxLl(d.track) })); let n = 0;
   for (const r of R) {
     const b = boxLl(r.base, 5e-4), [a0, b0] = r.base[0], kx = 111320 * Math.cos(a0 * Math.PI / 180), m = p => [(p[1] - b0) * kx, (p[0] - a0) * 110580], parts = [];
     let own = 0; for (const [Z, most] of [[T, 60], [V, 100]]) { for (const d of Z) { if (parts.length >= most) break; if (!meet(d.b, b)) continue; const L = []; let on = false; for (const p of d.p) { const i = p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3]; if (i) L.push(m(p)); else if (on) L.push([1e7, 1e7]); on = i; } if (L.length > 1) parts.push(L); } if (Z === T) own = parts.length; }
-    const ll9 = ([x, y]) => [r6(a0 + y / 110580), r6(b0 + x / kx)], f = betterRoad(r.base.map(m), parts, 25, own), K = JSON.stringify(f.spots.map(k => [...ll9(k), ...k.slice(2)])), P = f.used < 2 ? r.base : thin(f.p, .6).map(ll9), same = JSON.stringify(P) === JSON.stringify(r.points); if (same && f.used === r.drives && r.spots && K === JSON.stringify(r.spots)) continue;
-    await t('UPDATE driven_roads SET points=$2,first=$3,drives=$4,spots=$5 WHERE id=$1', [r.id, JSON.stringify(P), f.used < 2 ? null : JSON.stringify(r.base), Math.max(1, f.used), K]); if (!same) n++;
+    const ll9 = ([x, y]) => [r6(a0 + y / 110580), r6(b0 + x / kx)], near9 = MAIN.filter(w => meet(w.b, b)).map(w => w.L.map(m)), lane = near9.length ? (q, a, z) => near9.some(L => { const c = closest(L, ...q); return c && c.d < 25 && Math.abs((z[0] - a[0]) * c.v - (z[1] - a[1]) * c.u) < .4 * Math.hypot(z[0] - a[0], z[1] - a[1]) * Math.hypot(c.u, c.v); }) ? LANE : 0 : null, f = betterRoad(r.base.map(m), parts, 25, own, lane), stay = f.used < 2 && !f.laned, K = JSON.stringify(f.spots.map(k => [...ll9(k), ...k.slice(2)])), P = stay ? r.base : thin(f.p, .6).map(ll9), same = JSON.stringify(P) === JSON.stringify(r.points); if (same && f.used === r.drives && r.spots && K === JSON.stringify(r.spots)) continue;
+    await t('UPDATE driven_roads SET points=$2,first=$3,drives=$4,spots=$5 WHERE id=$1', [r.id, JSON.stringify(P), stay ? null : JSON.stringify(r.base), Math.max(1, f.used), K]); if (!same) n++;
   } return n;
 }
 
