@@ -361,9 +361,10 @@ let whereAt = '', whereIs = 1; M.where = () => {
 // From far away the islands have their names, but not the one that is on the screen already.
 const labels = []; function isleNames(c) {
   labels.length = 0; if (M.islands.length < 2 || M.preview || view.k > .4) return; const now = M.where(); c.setTransform(D, 0, 0, D, 0, 0); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.direction = 'ltr'; c.font = `700 ${15 * M.z}px Figtree,sans-serif`;
-  for (const i of M.islands) { if (i.id === now || !i.c && !i.box) continue; const e = i.mid ??= i.c ? middle(i.c) : [i.box.cx, i.box.cy], [x, y0] = toScreen(...e); if (x < -60 || x > W + 60 || y0 < -20 || y0 > H + 20) continue;
-    // Islands that are close together: the second name goes a line lower or higher.
-    const w = c.measureText(i.name).width / 2 + 10, l = 19 * M.z, y = [0, l, -l, 2 * l, -2 * l].map(d => y0 + d).find(y => !labels.some(o => Math.abs(x - o[1]) < w + o[3] - 14 && Math.abs(y - o[2]) < l * .95)) ?? y0; c.strokeStyle = '#ffffffe0'; c.lineWidth = 5; c.strokeText(i.name, x, y); c.fillStyle = '#2f4858'; c.fillText(i.name, x, y); labels.push([i.id, x, y, w]); }
+  const L = [], l = 19 * M.z; for (const i of M.islands) { if (i.id === now || !i.c && !i.box) continue; const e = i.mid ??= i.c ? middle(i.c) : [i.box.cx, i.box.cy], [x, y] = toScreen(...e); if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue; const w = c.measureText(i.name).width / 2 + 10; L.push({ i, w, y, x: Math.max(pad.l + w, Math.min(W - w, x)) }); }
+  // Islands that are close together: their names go apart, up and down, in the order in which the islands lie.
+  L.sort((a, b) => a.y - b.y); for (let k = 0; k < 60; k++) { let any = false; for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) { const A = L[a], Z = L[b], d = l - (Z.y - A.y); if (d < .5 || Math.abs(A.x - Z.x) > A.w + Z.w - 14) continue; A.y -= d / 2; Z.y += d / 2; any = true; } if (!any) break; }
+  for (const { i, w, x, y } of L) { c.strokeStyle = '#ffffffe0'; c.lineWidth = 5; c.strokeText(i.name, x, y); c.fillStyle = '#2f4858'; c.fillText(i.name, x, y); labels.push([i.id, x, y, w]); }
 }
 export const isleAt = (x, y) => labels.filter(l => Math.abs(x - l[1]) < l[3] && Math.abs(y - l[2]) < 20).sort((a, b) => Math.abs(y - a[2]) - Math.abs(y - b[2]))[0]?.[0] ?? null;
 

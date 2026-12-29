@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 29 December 2026. Newest version: **2.11.0**, with Meter reading 1.10.0 and Cables 1.2.3 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 29 December 2026. Newest version: **2.11.1**, with Meter reading 1.10.0 and Cables 1.2.3 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -484,6 +484,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.10.0 | The new layout. One new map of Gan in place of the three wards, with a green shore, white joined roads and its own coast. Extra details for admins. Names to check. Module kit 1.6.0. With Meter reading 1.10.0 |
 | 2.10.1 | English names of Gan compared with the map of 2023 of the Maldives Bureau of Statistics |
 | 2.10.2 | Fix: the row of categories slides on an iPhone |
+| 2.11.1 | Names of the islands in "All islands" do not lie over each other on a phone |
 | 2.11.0 | Nine more islands of Laamu. There the drives move blocks by themselves |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
@@ -517,7 +518,7 @@ On 29 December 2026 he chose "Build, blocks move by themselves" on the card "Bui
 
 **The islands.** Isdhoo, Kalaidhoo, Dhabidhoo, Maabaidhoo, Mundhoo, Maamendhoo, Hithadhoo, Kunahandhoo, Maavah: 3,399 plots, 2,229 with a name (English only). `node tools/isles.mjs <project files>/nine-islands` makes `main-app/app/isles.json` (never commit it: names of houses). `isles.js` puts them on the map once (`isles` in the settings), after Fonadhoo has a place. An island that someone added already and that has a drawing or houses is left alone, one without gets the drawing. They start closed to people who are not signed in. `PRIVATE names left off.json` (names of persons) is never read by the tool.
 - The open map covers them too: `python3 tools/openmap.py <project files>/nine-islands/open-map`.
-- "All islands" now shows the whole atoll, and names of islands that are close together stand under each other.
+- "All islands" now shows the whole atoll, and names of islands that are close together stand under each other (better on phones since 2.11.1).
 - Places are a few metres exact. Kalaidhoo and Maavah are the least sure.
 
 **Blocks that move by themselves.** The switch is on the page of each drawing (Settings, Islands): on for the nine, off for Gan. Fonadhoo has none: there and on Gan the app asks, as before, until he says otherwise. `alone()` in `learn.js`, `021.sql` (`drawings.auto`, `map_moves.auto`).
