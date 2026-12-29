@@ -37,7 +37,8 @@ export function betterRoad(P, T, reach = 25, own = T.length) {
     Q = Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = far(a, b) || 1; return [q[0] - (b[1] - a[1]) / l * S[i], q[1] + (b[0] - a[0]) / l * S[i]]; });
   }
   // There and back in one drive has the same mistake both ways, so the distance between the two is right. It is about half of the road.
-  const spots = []; for (let i = 2; i < Q.length; i += 5) { const by = new Map(); for (let k = Math.max(0, i - 12); k <= Math.min(Q.length - 1, i + 12); k++) for (const [no, d] of both[k]) by.has(no) ? by.get(no).push(d) : by.set(no, [d]); const W = [...by.values()].filter(L => L.length > 7).map(L => 2 * half(L)), w = W.length > 1 ? Math.round(Math.max(3, Math.min(16, half(W))) * 2) / 2 : 0, c = k => half([-2, -1, 0, 1, 2].map(o => go[i + o]?.[k].length).filter(v => v !== undefined)); if (c(0) || c(1)) spots.push([...Q[i], w, c(0), c(1)]); }
+  // Someone who rides in the middle both ways says nothing about the width.
+  const spots = []; for (let i = 2; i < Q.length; i += 5) { const by = new Map(); for (let k = Math.max(0, i - 12); k <= Math.min(Q.length - 1, i + 12); k++) for (const [no, d] of both[k]) by.has(no) ? by.get(no).push(d) : by.set(no, [d]); const W = [...by.values()].filter(L => L.length > 7).map(L => 2 * half(L)), v = W.length > 1 ? half(W) : 0, w = v < 3 ? 0 : Math.round(Math.min(16, v) * 2) / 2, c = k => half([-2, -1, 0, 1, 2].map(o => go[i + o]?.[k].length).filter(v => v !== undefined)); if (c(0) || c(1)) spots.push([...Q[i], w, c(0), c(1)]); }
   return { p: Q, used, spots };
 }
 // Fewer corners: nothing moves more than e.

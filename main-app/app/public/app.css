@@ -201,3 +201,5 @@ input.in:not(.big),.find1 input,.find input,textarea.in,select.in,#pop .in{font-
 .nowt{background:#f3f6f8;border-radius:16px;padding:8px;margin:8px 0}.nowt svg{display:block;width:100%;max-height:300px}.nowt small{display:flex;gap:6px;align-items:center;justify-content:center;margin-top:6px}.nowt i{width:18px;border-top:3px solid #1c7a4f}.nowt i.a{border-top:3px dashed #a3580f}.nowt i.b{margin-left:14px}
 .rdw span small{display:block;font-weight:500;font-size:12.5px;color:var(--mt)}
 .ques .two{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}
+#ovl .agr .link{display:inline;width:auto;min-height:0;margin:0;font-size:inherit}.card.trm>*+*{border-top:0}
+.card.ques>*+*{border-top:0}

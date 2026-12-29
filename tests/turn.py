@@ -13,7 +13,7 @@ def way(b,kind,deg=270):
   c=b.new_context(viewport=dict(width=390,height=760),has_touch=True,is_mobile=True,service_workers='block',permissions=['geolocation'],geolocation=dict(latitude=1.83,longitude=73.4,accuracy=5))
   if kind in('granted','denied'): c.add_init_script(IPHONE%kind)
   assert c.request.post(U+'api/login',data=dict(username='admin01',password='admin-pass-1'),headers={'X-App':'1'}).ok
-  g=c.new_page();g.on('pageerror',lambda e:ok(f'{kind}: no error',False,str(e)));g.goto(U);g.wait_for_timeout(2200);P=g.evaluate(SPOT)
+  g=c.new_page();g.on('pageerror',lambda e:ok(f'{kind}: no error',False,str(e)));g.goto(U);g.wait_for_selector('#locb',state='attached');g.wait_for_timeout(2200);P=g.evaluate(SPOT)
   if kind!='none': g.evaluate("""([ios,d])=>{window.deg=d;setInterval(()=>{const e=new Event(ios?'deviceorientation':'deviceorientationabsolute');for(const[k,v]of Object.entries(ios?{webkitCompassHeading:window.deg,webkitCompassAccuracy:5}:{alpha:360-window.deg,beta:30,gamma:0,absolute:true}))Object.defineProperty(e,k,{value:v});dispatchEvent(e)},50)}""",[kind in('granted','denied'),deg])
   c.set_geolocation(dict(latitude=P['lat'],longitude=P['lng'],accuracy=5));g.wait_for_timeout(1500);return c,g,P
 def near(a,b): return abs((a-b+180)%360-180)<3
@@ -35,5 +35,6 @@ with sync_playwright() as p:
   if os.environ.get('SHOT'): g.screenshot(path=os.environ['SHOT'])
   g.wait_for_timeout(5000);chip().click();g.wait_for_timeout(1500);g.evaluate('()=>{window.deg=271}');g.wait_for_timeout(2000);# riding, the way someone moves counts more than the compass, for 6 seconds
   s=see();ok('iPhone: the compass button asks once, and the compass turns the map',near(s['a'],90) and asked()==[True] and chip().count()==0,(s['a'],asked()));tap(1200);tap(2500);ok('iPhone: after that no button and no question',near(see()['a'],90) and asked()==[True] and chip().count()==0,see()['a']);c.close()
-  c,g,P=way(b,'denied');tap(1000);ok('the button is there while it turns',chip().count()==1);tap(1000);ok('and gone when it stops',chip().count()==0 and not see()['on']);tap(1000);chip().click();g.wait_for_timeout(500);s=see();ok('iPhone said no: goes on by moving, and the button goes',s['on'] and 'still turns the way you move' in s['t'] and chip().count()==0);walk(0,1);ok('iPhone said no: still turns',near(see()['a'],-90),see()['a']);c.close();b.close()
+  c,g,P=way(b,'denied');tap(1000);ok('the button is there while it turns',chip().count()==1);tap(1000);ok('and gone when it stops',chip().count()==0 and not see()['on']);tap(1000);chip().click();g.wait_for_timeout(500);s=see();ok('iPhone said no: goes on by moving, and the button goes',s['on'] and 'still turns the way you move' in s['t'] and chip().count()==0);walk(0,1);ok('iPhone said no: still turns',near(see()['a'],-90),see()['a']);c.close()
+  b.close()
 print('ALL OK' if not bad else f'{bad} BAD');raise SystemExit(bad>0)
