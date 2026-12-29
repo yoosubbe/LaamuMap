@@ -43,8 +43,8 @@ export function peopleRoutes({ on, need, str, q, tx, log, host, hash, pass, unam
       const o = await one(t, m[1]), was = await boss(t); need(over(user, o), 'This person has rights that you do not have, so you cannot change this account.', 403);
       const active = body.active !== false, before = { active: o.active }, after = { active }, names = async ids => (await t('SELECT name FROM people_groups WHERE id=ANY($1) ORDER BY name', [ids])).map(g => g.name).join(', ') || 'none';
       if (L && (L.length || o.groups.length)) { before[o.by_groups ? 'groups' : 'rights'] = o.by_groups ? await names(o.groups) : o.rights; after.groups = await setGroups(t, user, o.id, o.groups, L); }
-      // Rights of a module that is switched off stay as they are.
-      else if (Array.isArray(body.rights) && !o.groups.length) { const w = [...clean(body.rights), ...o.rights.filter(r => !free(r))]; need(RIGHTS.filter(r => w.includes(r) !== o.rights.includes(r)).every(r => can(user, r)), NOT, 403); if (w.length || !o.by_groups) await t('UPDATE users SET rights=$2,by_groups=false WHERE id=$1', [o.id, w]); before.rights = o.rights; after.rights = w; }
+      // Own rights only for someone in no group. Rights of a module that is switched off stay as they are.
+      if (Array.isArray(body.rights) && !(L ?? o.groups).length) { const w = [...clean(body.rights), ...o.rights.filter(r => !free(r))]; need(RIGHTS.filter(r => w.includes(r) !== o.rights.includes(r)).every(r => can(user, r)), NOT, 403); if (w.length || !o.by_groups) await t('UPDATE users SET rights=$2,by_groups=false WHERE id=$1', [o.id, w]); if (w.length || o.rights.length) { before.rights = o.rights; after.rights = w; } }
       await t('UPDATE users SET active=$2,password_hash=coalesce($3,password_hash),must_change_password=must_change_password OR $3 IS NOT NULL WHERE id=$1', [o.id, active, h]); await kept(t, was);
       if (h || !active) await t('DELETE FROM sessions WHERE user_id=$1', [o.id]);
       await log(t, user, h ? 'Account changed, new password set' : 'Rights changed', o.username, before, after); return {};

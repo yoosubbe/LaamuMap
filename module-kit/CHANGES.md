@@ -6,6 +6,18 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.7.0
+Made together with LaamuMaps 2.13.0: groups with rights by island. A module that follows it writes `"kit": "1.7.0"` and `"needs": "2.13.0"`. **Every module should follow it.** Until then it runs as before for people with rights on all islands, and is closed for people who have only some islands. All of it is in section 14.
+- **Server:** `can(user, right, island)`, `where`, `whereSql`, `inIsles`, `at(right, find)` for `on`, `isleFinder(t)` for many spots. In SQL `may(user, right, island)`, `may_somewhere`, `might`.
+- **Without an island, `can(user, right)` is only true when the right counts on all islands.** The same for `on(..., 'key', ...)`.
+- **Hooks:** `house` also gets `island`. `loose` may give a list of islands. `svg` is asked for people with only some islands too. New in the browser: `leftover()`.
+- **Browser:** `app.can(right, u)`, with a house or the number of an island.
+- **`see: true`** on a right in `module.json` puts its tick under "They can see".
+- **The right `details` is split:** `owner` (owner names), `contacts` (contact numbers), `details` (the other boxes), and `seephotos` for photos of houses. A module that shows contact numbers now asks `contacts`. Meter reading does.
+- **Never read `users.rights` in SQL.** It is empty for people in a group.
+
+The idea `islandAt` for many spots is done with this. Still open: `lifted(f)` and `block: true` in `map.moved`.
+
 ## 1.6.2
 Made together with LaamuMaps 2.12.0. Only the text became clearer, modules keep working.
 - **Businesses outside of a house:** a shop or a place can now stand anywhere on the map. Modules see only those in houses, as before. New type `place`. Section 10.

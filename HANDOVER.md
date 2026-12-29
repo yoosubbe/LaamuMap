@@ -34,7 +34,7 @@ A web map of the island Fonadhoo in Laamu Atoll, Maldives. It finds any house by
 | Checkers | Approve or correct readings, export to Excel |
 | List assigners | Give each reader his houses |
 | Editors | Names, categories, joined places, doors, requests |
-| Owner (all rights) | Everything, also people, settings and updates |
+| Owner (all rights, all islands) | Everything, also people, settings and updates |
 
 **What it does now**
 
@@ -74,12 +74,15 @@ A web map of the island Fonadhoo in Laamu Atoll, Maldives. It finds any house by
 - Shops can show hours and phone to the public, only if switched on for that shop. Never houses.
 
 ## Rights
-- Set per person with switches. Nobody can give a right he does not have. One account always keeps all rights.
-- Main app: `details`, `edit`, `import`, `photos`, `addphotos`, `map`, `people`, `fields`, `history`, `settings`. Meter reading: `meters`, `addmeters`, `meter-reading.edit`, `meter-reading.move`, `meter-reading.delete`, `read`, `check`, `assign`, `meter-reading.all`, `prelist`. Cables: `seelines`, `lines`. A new module brings its own in `module.json`.
-- With 2.0.0 `import` was split: `prelist` is the list from paper. Everyone who had `import` got both, and everyone got `seelines`, so nobody lost anything.
-- With Meter reading 1.6.0 `addmeters` was split: it is now only "Add meters", and edit, move and delete are rights of their own. Everyone who had `addmeters` got all of them.
+His words (29 December 2026): "even with a map finalized, never show any other house details like owner name, contact etc. make a tick mark in settings for which should be available for wihch people, let me make some user groups and then set their location of the rights, for an example, fonadhoo meter reading people can never see any details of gan or any other island", then "build". Before 2.13.0 rights were per person only.
+- **He makes the groups.** A group has a name, islands (or "All islands", also later ones), ticks and people. There are no ready-made groups. A person can be in several. A tick counts only on the islands of its own group; two groups are never mixed.
+- On an island without a tick a signed-in person gets exactly the answer of the public. No switch opens owners, contacts, details, meters, readings, bills, house photos or lines that are not public for people who are not signed in.
+- People in no group keep their own rights on all islands ("No group"). The first group ends the own rights, and the page shows what is kept and lost before Save. Leaving the last group leaves only the public map; the old rights do not come back.
+- Nobody gives a tick, or an island, that they do not have. One account always keeps all rights on all islands.
+- Main app: `owner`, `contacts`, `details` (the other boxes), `seephotos`, `edit`, `import`, `photos`, `addphotos`, `map`, `mapsvg`, `history`, and only for all islands together `people`, `fields`, `settings`. Meter reading: `meters`, `addmeters`, `meter-reading.edit`, `meter-reading.move`, `meter-reading.delete`, `read`, `check`, `assign`, `meter-reading.all`, `prelist`. Cables: `seelines`, `lines`. A new module brings its own in `module.json`.
+- Some rights need another one: `addmeters`, `read`, `check`, `assign` and the four `meter-reading.` rights need `meters`; `import` needs `owner`, `contacts`, `details`; `photos` and `addphotos` need `seephotos`; `lines` needs `seelines`.
 - Names (`edit`) and meters (`addmeters`) are separate modes and separate rights.
-- Some rights need another one: `addmeters`, `read`, `check`, `assign` and the four `meter-reading.` rights need `meters`; `import` and `prelist` need `details`; `lines` needs `seelines`.
+- A new right always reaches the accounts and the groups with all islands that had every right.
 
 ## Location
 - Everyone who uses the map must allow location. There is a switch in Settings, Public map, to turn this rule off.
@@ -112,7 +115,7 @@ A web map of the island Fonadhoo in Laamu Atoll, Maldives. It finds any house by
 |---|---|
 | Purple theme | No. "not purple" |
 | Other themes: Ocean blue, Lagoon, Black, Navy, Sky, Orange, Coral red, Olive | Not chosen. Slate was |
-| Fixed groups of rights (viewer, editor and so on) | No, rights per person |
+| Ready-made groups of rights (viewer, editor and so on) | No. Since 2.13.0 he makes his own groups |
 | Block numbers | Remove them |
 | Dark mode bar at the bottom of the map | Moved to the side panel |
 | Large plus and minus buttons on phones | Removed; two fingers zoom |
@@ -484,6 +487,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.10.0 | The new layout. One new map of Gan in place of the three wards, with a green shore, white joined roads and its own coast. Extra details for admins. Names to check. Module kit 1.6.0. With Meter reading 1.10.0 |
 | 2.10.1 | English names of Gan compared with the map of 2023 of the Maldives Bureau of Statistics |
 | 2.10.2 | Fix: the row of categories slides on an iPhone |
+| 2.13.0 | Groups with rights by island. Meter reading 1.11.0, Cables 1.3.0, module kit 1.7.0 |
 | 2.12.0 | All islands open to everyone with a draft note, the categories in one button, "Add a place" with a pin, the clean drawing of Gan |
 | 2.11.1 | Names of the islands in "All islands" do not lie over each other on a phone |
 | 2.11.0 | Nine more islands of Laamu. There the drives move blocks by themselves |
@@ -513,6 +517,16 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.13.0: groups with rights by island
+Sample pictures and notes: `rights-by-group/` in the project files. The rules are in section 2, Rights.
+- **Server:** `rights.js` knows where every right counts (`can(user, right, island)`), `groups.js` has the people and the groups, `023.sql` the tables and the SQL functions `may`, `may_somewhere`, `might`. `can` without an island is only true for all islands, so a forgotten island shows too little and never too much. An address says its island with `at(right, find)`.
+- **The boxes of a house** know who may see them: `detail_fields.about` is `owner`, `contact` or `other`. The update guessed it from the name; it is changed in Settings, Address details. A new box starts as `other`.
+- **History** knows its island (`history.location_id`). Lines from before 2.13.0 have none, so only people with the history of all islands see them.
+- **Phones:** when the rights of a person change, the kept copy of the map, meters and lists is emptied at the next contact. Readings that wait are sent, also when the island was taken away in the meantime (`rights_ended`, 62 days). They are marked for whoever checks.
+- **Pages:** `public/groups.js`. People and rights has two tabs, People and Groups. On a computer the groups are one table with all ticks.
+- Meter reading 1.11.0 and Cables 1.3.0 follow the islands, module kit 1.7.0. A meter without a house is only for people with the right on all islands. A line belongs to the island of its middle. Older versions of both are closed for people with only some islands.
+- Tests: `tests/groups.py` asks every address of the server as eleven different people and looks for invented words of the other island. `tests/groupsui.py` uses the pages, and the phone of a reader whose island is taken away.
 
 ## Built in 2.12.0: open islands, categories, places, clean Gan
 - **All islands for everyone, with a note.** His words, with a picture of the island list where "Only after sign-in" under Gan and the nine islands is circled: "why does this say? maybe show it to public and say map is not calliborated or might not be acurate or something like that" (29 December 2026). The sample shows a drawing of an island, so it is only in the project files: `islands-for-everyone/`. The update opens Gan and the nine islands by itself, once (`locations.shown`); each can be closed again under Islands, "Show to everyone". In the list "Draft, may not be accurate yet" in place of "Only after sign-in", and "Draft map, may not be accurate yet" on the map while someone looks at such an island. A switch in the page of the island, "The position is right", takes the note away. An island that he closes still says "Only after sign-in" to people who are signed in.His rule for it: "even with a map finalized, never show any other house details like owner name, contact etc." So opening an island, or "The position is right", never changes what the server sends to people who are not signed in: no owner, contact, detail or meter, on any island. The build needs a test for that on every island. (Rights by group and island, from the same message, are made in a thread of their own.) Built.
@@ -728,7 +742,7 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 Nothing now.
 
 ## Offered, waiting for his answer
-- **He wrote "build" to all of these on 29 December 2026. One update each, in this order:** groups with rights by island, the editing tool "Edit the map", the statistics dashboard. Notes and pictures: `rights-by-group/`, `edit-the-map/`, `statistics/` in the project files (`BUILD-NOTES.md` in each).
+- **He wrote "build" to all of these on 29 December 2026. One update each, in this order:** groups with rights by island (built, 2.13.0), the editing tool "Edit the map", the statistics dashboard. Notes and pictures: `rights-by-group/`, `edit-the-map/`, `statistics/` in the project files (`BUILD-NOTES.md` in each).
 - **"Split a block" in the menu.** His words, with a picture of the Map group: "add a block spliter mode here" (28 December 2026). Sample: `design/samples/split-a-block.jpg`. A mode under Map: tap a block, then the same steps as "Split this block" in House details (`splitBlock` in `areas.js`), then the next block. Right `edit`. Waiting for "build".
 - **Draw the map by driving.** First test built in 2.4.0, see above. His words: "can you make a way to draw the map inside it, maybe i can drive across the blocks and then it draws the block?" (28 December 2026). Sample: `design/samples/drive-a-block.jpg`. Drive around a block, the app makes the lines straight and puts the block inside the roads, corners can be moved, and the wall lines are drawn by hand with what "Split this block" does. A phone is about 5 metres exact, so roads and blocks work, walls between houses do not. The screen must stay on. A road that was driven before is used again, not drawn twice. Most useful for a new island, which needs more locations first. Then he wrote: "that's correct, when i open the map and drive when im in data collection mode it should use the data and draw. but only when im in it. and you can reference it from google map". So it is a mode of its own, "Collect map data", and nothing is recorded outside it: `design/samples/collect-map-data.jpg`. Google does not allow drawing from its map or pictures (Maps Platform terms, 3.2.3 (c): no tracing of roads or building outlines). Esri World Imagery may allow it, to be checked in its terms first. Not built, waits for "build".
 - **A limit for people who are not signed in.** His words: "can you add a limit to every device? i understand that they can use another browser but they will run out of it. i'm gonna give unlimited usage for people signed in (for now)", "i do not want to set a time frame but how many times they close and open, and all that. so someone can use it to find a direction and follow. i do not want to limit it. i want it to people like delivery person, they can't be using it for free" (28 December 2026). Offered: count each new place (advised), each opening, each direction, or both. A direction that was started never stops. The number is set in Settings, the server counts per device, not by internet address. He chose "Each time they open the app". Sample sent: `design/samples/free-uses.jpg`. Offered details: opening again within 5 minutes is the same use (an iPhone reloads pages by itself), coming back to an open map after 30 minutes is a new use, but never while a direction is followed; the last 5 uses are told; at the end the map stays behind a box with Sign in and Call. The server must refuse too, not only the screen. Then: "that looks good but add an option to add the texts too": a page Texts with the note, title, message and call button, a preview and the first texts back (no "council" or "meter reading" in them, the public reads them). He asked what else can tell devices apart: advised a saved mark only; phone details and internet address can block the wrong people; a phone number with an SMS code is the strongest, for later. Not built, waits for "build".

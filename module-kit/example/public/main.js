@@ -6,7 +6,7 @@ const save = safe(async (u, on, note = '') => { await api('PUT', 'x/example/star
 // The card of a house in the mode "Stars".
 async function starCard(u) {
   const a = await api('GET', 'address/' + u.id), f = form(a.star ? 'Save' : 'Give a star', f => save(u, true, f.get('note')), input('Note', 'note', a.star?.note, { maxLength: 200, dir: 'auto' }));
-  app.sheet([app.head(u, h('p.sub', {}, a.star ? 'Has a star' : 'No star yet')), f, a.star && h('button.link.red', { type: 'button', onclick: () => save(u, false) }, 'Remove the star')]);
+  app.sheet([app.head(u, h('p.sub', {}, a.star ? 'Has a star' : 'No star yet')), f, a.star && app.can('example.mark', u) && h('button.link.red', { type: 'button', onclick: () => save(u, false) }, 'Remove the star')]);
 }
 const starsPage = safe(async () => {
   const L = await api('GET', 'x/example/stars');

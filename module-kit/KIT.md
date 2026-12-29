@@ -1,4 +1,4 @@
-# LaamuMaps module kit 1.6.2
+# LaamuMaps module kit 1.7.0
 
 Read this before every change of a module. Then read `CHANGES.md` from the version in your `module.json` up to now, and bring the module up to date.
 
@@ -7,7 +7,7 @@ Read this before every change of a module. Then read `CHANGES.md` from the versi
 1. **Stay in your folder.** A module changes only `modules/<id>`. The main app owns the map, houses, people, rights, locations and settings. Something missing in the kit is asked from the main app chat.
 2. **Never go around the kit.** The browser part imports only `../../kit.js` and its own files. The server part uses only what `start(app)` gives it, `node:` and its own packages.
 3. **Talk, do not reach.** A module never reads the tables or files of another module. It asks (`app.ask`) or listens (`hear`, `hears`). The other module can be missing or switched off, so `undefined` is a normal answer.
-4. **Rights are per person and the server checks them.** Every address has a right. Hiding a button is not enough.
+4. **A right counts on an island, and the server checks it.** Groups give rights on their own islands (section 14). Every address has a right and asks it with the island of the house, meter, line or spot. Hiding a button is not enough.
 5. **People who are not signed in** get nothing from a module, unless it gives them something on purpose with `open` and `visitors`. Never send them owners, details, contact numbers, meters, readings, bills or photos of homes. Never write "council" or "meter reading" where they can see it.
 6. **Nothing is deleted by an update.** Changes of the database are new numbered files. An old one is never changed.
 7. **Everything on the screen is English**, in short plain words. House names have English and Dhivehi; use `dir: 'auto'`. Theme Slate, glass look, no purple, no block numbers.
@@ -41,7 +41,7 @@ modules/<id>/
 | `version` | Three numbers. Raise it for every update |
 | `kit` | The version of this kit that the module follows |
 | `needs` | The oldest LaamuMaps version it works with |
-| `rights` | `{ key, name, text, needs }`. Keys start with `<id>.` |
+| `rights` | `{ key, name, text, needs, see }`. Keys start with `<id>.` `see: true` puts the tick under "They can see", the others are under "They can do". A name that starts with "See", and the right in `see` below, go there by themselves |
 | `see` | The right that opens the module |
 | `also` | Rights of the main app that also bring the module to the screen, such as `settings` |
 | `offline` | Rights whose people need the module without internet |
@@ -57,7 +57,7 @@ Meter reading and Cables are older than the kit, so they keep their old names of
 ### What `app` gives
 | | |
 |---|---|
-| `on(method, path, right, fn, raw)` | A new address `/api/x/<id>/<path>`. `path` is the text of a regular expression. `right`: a key, a list of keys (one is enough), `''` for everyone signed in, `'open'` for everyone while the public map is on, `null` for everyone always. `raw`: the largest number of bytes, when the body is a file and not JSON |
+| `on(method, path, right, fn, raw)` | A new address `/api/x/<id>/<path>`. `path` is the text of a regular expression. `right`: a key, a list of keys (one is enough): only for people who have it on **all** islands. `at(key, find)`: by island, section 14. `''` for everyone signed in, `'open'` for everyone while the public map is on, `null` for everyone always. `raw`: the largest number of bytes, when the body is a file and not JSON |
 | `fn({ req, res, url, user, m, body, send })` | What it returns is sent as JSON. `m` is the match of the path. For a file: write to `res` yourself and return `res` |
 | `need(ok, text, status)` | Stops with this text for the person when `ok` is false. Status 400 when left out |
 | `str(value, max)` | Clean text, and stops when it is too long |
@@ -65,12 +65,14 @@ Meter reading and Cables are older than the kit, so they keep their old names of
 | `tx(async t => ...)` | Several changes together: `t(sql, values)`. All of them happen or none |
 | `log(t, user, action, target, before, after)` | A line in History. Every change gets one |
 | `setting(key)`, `saveSetting(t, key, value)` | Settings. Start your keys with `<id>.` |
-| `can(user, right)` | True or false. `user` may be null |
+| `can(user, right, island)` | True or false. `user` may be null. `island` is a number, a list (all of them) or `'any'`. Without it: only when the right counts on all islands. Section 14 |
+| `where`, `whereSql`, `inIsles`, `at` | The islands of a right, for lists and SQL. Section 14 |
 | `changed()` | The public map has changed, send it again |
 | `houses` | `create(t, name, island)` (without `island` it is Fonadhoo), `contact(t, id, phone)`, `alias(t, id, name)`, `remove(t, user, id)`, `assign(t, user, id, to, how)`, `PLACED`, `norm`, `far`. New in 1.1.0: `contacts(t)`, `contactOf(t, id)`, and the same-name calls of section 9 |
 | `businesses` | The shops, cafés and restaurants in the houses. See section 10 |
 | `location` | `{ id, name }` of the first island. Never write the name in the code |
 | `islands(t)`, `islandAt(t, x, y)` | All islands `[{ id, name }]`, and `{ id, open }` for a spot on the map. `open` is false while the public may not see it. Section 13 |
+| `isleFinder(t)` | For many spots (1.7.0): `const find = await isleFinder(t)`, then `find(x, y)` gives `{ id, open }` at once, without the database |
 | `files` | A folder only for the files of this module. It moves along to another server |
 | `readSheet(buffer)`, `workbook(name, head, rows, widths)` | Read and write Excel |
 | `bareJpeg(buffer)` | A photo without the hidden data of the phone |
@@ -97,9 +99,9 @@ When a whole house moves, its businesses move along and keep their `id`. Then yo
 ### Hooks that `start` can return
 | Hook | |
 |---|---|
-| `house({ user, id })` | An object that is added to the answer about one house. Check the right |
+| `house({ user, id, island })` | An object that is added to the answer about one house. Check the right on `island` (1.7.0) |
 | `map({ user })` | An object that is added to the map. `user` is null for people who are not signed in |
-| `loose(user)` | True when this person may see houses without a place on the map |
+| `loose(user)` | True when this person may see houses without a place on the map. Or the list of islands where they may (1.7.0), as `where` gives it |
 | `holds(a)` | A piece of SQL that is true while house `a` is in use by the module, such as `EXISTS(SELECT 1 FROM ...)` |
 | `counts()` | `[['Name', number]]` for the page about the server |
 | `options({ user })`, `saveOptions({ t, user, body })` | Extra settings in Settings |
@@ -146,7 +148,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 ### What `app` gives
 | | |
 |---|---|
-| `can(right)`, `me()`, `offline()`, `location` | Who is here, and is there internet |
+| `can(right, where)`, `me()`, `offline()`, `location` | Who is here, and is there internet. `where`: a house `u` or a number of an island. `'all'`: on every island. Left out: on one island or more, for a menu entry. Section 14 |
 | `islands()`, `island()`, `islandName(id)` | All islands, the id of the one on the screen, and a name. Section 13 |
 | `mode(id)`, `now()` | Go to a mode, and which one is on |
 | `open(u, far, full)`, `openHouse(u)`, `showAt(u)` | Open a house, also from a page, or only show where it is |
@@ -277,6 +279,7 @@ Someone with the right "Download the map file" can download the map as one SVG w
 ```
 - `marks` stand under the name of their house, a dot with the text. `lines` are in the numbers of the drawing. Use one or both.
 - **`island`:** empty is the file of Fonadhoo by itself, a number is the file of that island, `'all'` is one file with every island. Give only lines of that island, and write `island: <number>` in the layer, otherwise its lines are left out. For `'all'` give all lines. The lines stay in the numbers of the map (section 13), the main app turns them for the file. Marks need nothing.
+- **By island (1.7.0):** the file has only the islands where the person has "Download the map file". You still check your own right for each island: `can(user, '<id>.see', island)`, and for `'all'` leave out what is not theirs.
 - Never in it: owners, contact numbers, readings, samples.
 - When a drawing is uploaded, the layers Sea and land, House marks, Road names, Addresses, Businesses and Meters are left out, and the lines are read by their layer names. From the file of another island only the layer Map is read. A new layer with another name must be told to the main app chat, or its marks become plots.
 
@@ -296,3 +299,37 @@ app.hear('map.moved', async (t, { on, move }) => {
 - **A new drawing can take the place of older ones (LaamuMaps 2.10.0).** The houses that are on both keep their ids. `map.moved` is told for the change, so lines and spots go along. A house that is not on the new drawing has no place on the map any more (`loose`), but everything on it stays.
 - **Hidden islands.** Until its switch is on, people who are not signed in get nothing of an island. Before a module answers them about a spot, it asks `app.islandAt(t, x, y)` and looks at `open`; for a house: `a.location_id IN (SELECT id FROM locations WHERE shown)`.
 - The map may be turned differently on each island, so never count on "up is north".
+
+## 14. Rights by island (new in 1.7.0)
+The owner makes groups in People and rights. A group has a name, islands ("All islands" counts for new ones too), ticks and people. A tick counts only on the islands of its own group. Someone in two groups has two sets, and they are never mixed. People in no group keep the rights they had, on all islands. On an island without a tick a person gets **exactly** what everyone gets who did not sign in.
+
+**A module that is not changed shows too little, never too much.** `can(user, right)` without an island, and `on(..., 'key', ...)`, are only true for people with the right on all islands.
+
+### On the server
+| | |
+|---|---|
+| `can(user, right, island)` | On this island. A list: on all of them. `'any'`: on one or more, then you look at the island yourself afterwards |
+| `where(user, right)` | `null`: all islands. Otherwise a list of numbers, empty when there is none |
+| `whereSql(user, right, 'a.location_id')` | A piece of SQL for a list: `true`, `a.location_id IN (1,4)` or `false` |
+| `inIsles(list, 'a.location_id')` | The same from a list of `where` |
+| `at(right, find)` | For `on`. `find(c)` gives the island the request is about (a number, a list, or a promise of it). `c` is what `fn` gets. Without `find`: on one island or more, and your function does the rest |
+
+```js
+const isle = async id => (await q('SELECT location_id i FROM addresses WHERE id=$1', [id]))[0]?.i;
+on('GET', 'stars', at('example.see'), ({ user }) => q(`SELECT s.* FROM example_stars s JOIN addresses a ON a.id=s.address_id WHERE ${whereSql(user, 'example.see', 'a.location_id')}`));
+on('PUT', 'stars/(p\\d+)', at('example.mark', ({ m }) => isle(m[1])), async ({ user, m }) => { ... });
+```
+In SQL: `may(user_id, 'right', island)`, `may(user_id, 'right')` (all islands) and `may_somewhere(user_id, 'right')`. Ask these, never the columns of `users` or the tables of the groups.
+
+### What to look at
+- **Every way out:** lists, search, counts, badges, exports, Excel, pictures by their address, houses without a place, history, answers to other modules (`answer`), the hooks `house`, `map`, `loose` and `svg`.
+- **Every way in:** also the ids inside a body. A person of Fonadhoo must not change, move, join or give away something of Gan by sending its number. Something that goes from one island to another needs the right on both.
+- **A thing without a house or a spot** has no island: only for people with the right on all islands.
+- **A thing that moves to another island** follows the rights of the new one. Take the island from the house each time, do not save a copy of it.
+- **Work without internet.** When rights or islands change, the main app empties the kept copy on the phone (`keep`) at the next contact. The `queue` stays. Take work that was done while the person still had the right: `might(user_id, 'right', island, moment)` in SQL is true when they have it now, or had it until after `moment` (62 days at most). Mark it for someone to check.
+- **New hook `leftover()`** in the browser: called when this person may not open the module any more but work of it still waits on the phone. Send it and give back how many. Show nothing.
+- **Contact numbers** need the right `contacts` of the main app, on that island. Owner names `owner`, other boxes `details`, photos of houses `seephotos`.
+- **History:** a line of `log` belongs to the island that `find` of `at` gave, when it was one. Without it only people with the history of all islands see the line.
+
+### In the browser
+`app.can('example.mark', u)` for a button on a house, `app.can('example.mark')` for a line in the menu. The browser only hides, the server decides.

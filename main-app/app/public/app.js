@@ -6,7 +6,7 @@ import { setNames, called, groupOf, keyOf, inMenu } from './menu.js';
 import { keep } from './db.js';
 import { G, setPlace, layerTap, menu, menuBtn, closeMenu, resetLayers, cancelBusy, drawLines } from './layers.js';
 import { photoBox, photosPage, mySettings, applySize } from './pages.js';
-import { people } from './people.js';
+import { people } from './groups.js';
 import { settings } from './settings.js';
 import { countNames, namesPage } from './check.js';
 import { turnButtons, turnTick, along, isTurning } from './turn.js';
