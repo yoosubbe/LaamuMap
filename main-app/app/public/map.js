@@ -78,6 +78,8 @@ export function openAt(x, y, r) {
 }
 // The roads of the open map as lines, for finding the way where a drawing has no plots.
 export const openLines = () => laidOM?.near ?? [];
+// The causeways too, as they are drawn now.
+export const openWays = () => laidOM?.strips ?? [];
 // The land that a drawing shows, with its roads and avenues: there one can go from road to road, also far from the plots.
 export const openGround = c => { for (const p of grounds) c.fill(p, p.rule); };
 // Does the screen show something of the open map now: a road, a causeway, a jetty, the airport, a name, or land that no drawing covers?

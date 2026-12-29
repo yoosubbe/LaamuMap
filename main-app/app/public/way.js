@@ -5,7 +5,7 @@ import { okPlace, metresPerUnit } from './geo.js';
 import { G } from './layers.js';
 import { able, running, locate, awake, again } from './where.js';
 import { roads, reach, roadNear, wayFrom, wayFromHouse, long, ahead, nextTurn, heading } from './road.js';
-import { across, drawingAt, drivenAt } from './links.js';
+import { across, drawingAt, outside, roadAt } from './links.js';
 import { follow, unfollow, roadAhead } from './turn.js';
 import { closed } from './ask.js';
 let W = null; export const waying = () => W?.stage ?? null;
@@ -25,11 +25,11 @@ export async function wayTo(u) {
   let q; try { q = await roads(closed(), u.w); if (W !== me) return; if (!q.size || !goal(q, me)) throw 0; } catch { if (W === me) { stop(); toast('No way was found on this map.'); } return; } me.q = q;
   if (near()) return look(); if (M.me) return pick(apart()); if (!able() || !okPlace(G.place) || !G.ok('me')) return pick(); if (!running()) locate(); wait();
 }
-// Where the way starts: on a drawing, or on a road that was drawn by driving. Null when nothing is close.
-const place = (x, y) => { const k = unit() || .45, g = drawingAt(x, y), r = drivenAt(x, y), p = [x, y]; return g && g.d * k < 60 ? { w: g.w, p } : r && r.d * k < 60 ? { r: r.r, s: r.s, p } : g && g.d * k < 180 ? { w: g.w, p } : null; };
+// Where the way starts: on a drawing, or on a road outside it. Null when nothing is close.
+const place = (x, y) => { const k = unit() || .45, g = drawingAt(x, y), r = roadAt(x, y), p = [x, y]; return g && g.d * k < 60 ? { w: g.w, p } : r && r.d * k < 60 ? { r: r.r, s: r.s, p } : g && g.d * k < 180 ? { w: g.w, p } : r && r.d * k < 400 ? { r: r.r, s: r.s, p } : null; };
 const here = () => { const o = M.me?.to ?? M.me; return o ? place(o.x, o.y) : null; }, same = s => s.r === undefined && s.w === W.u.w;
 // The place of the phone can take a moment. Meanwhile a house can be the start.
-const near = () => { const s = here(); return !!s && (same(s) || M.driven.length > 0); }, apart = () => `No road to ${G.app.islandName(W.u.i)} is drawn from your place yet.`;
+const near = () => { const s = here(); return !!s && (same(s) || outside().length > 0); }, apart = () => `No road to ${G.app.islandName(W.u.i)} is drawn from your place yet.`;
 function wait() {
   const me = W; me.stage = 'wait'; me.n = 0; card('wait', 'Looking for your place', 'Go outside if it takes long', btn('Choose the start', null, () => pick(), '.soft'), x());
   me.t = setInterval(() => { if (W !== me || me.stage !== 'wait') return clearInterval(me.t); if (M.me) { clearInterval(me.t); near() ? look() : pick(apart()); } else if (G.away) { clearInterval(me.t); pick('You are not on the map now.'); } else if (++me.n % 20 === 0) again(); }, 400);
