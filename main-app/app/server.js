@@ -28,6 +28,7 @@ import { learnRoutes } from './learn.js';
 import { rideRoutes, firstVisit } from './rides.js';
 import { islandRoutes, hiddenAt, islandsOf, others, detailsOf, spotOf, SHOWN } from './islands.js';
 import { seedGan, ganRoutes } from './gan.js';
+import { nameRoutes } from './names.js';
 import { okPlace, metresPerUnit } from './public/geo.js';
 import { createMove } from './move.js';
 
@@ -362,7 +363,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   placeRoutes({ on, need, str, q, tx, log, changed, host });
   photoRoutes({ on, need, str, q, tx, log, dataDir });
   fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host });
-  islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host }); ganRoutes({ on, need, q, tx, log, setting });
+  islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host }); ganRoutes({ on, need, q, tx, log, setting }); nameRoutes({ on, need, str, q, tx, log, changed });
   businessRoutes({ on, need, str, tx, log, changed, host, hours: hoursOf(need, str) });
   landRoutes({ on, need, str, q, tx, log, changed, host });
   // Modules: which are here, and switching one off. Its data stays, and it is back when it is switched on.

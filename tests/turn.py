@@ -1,5 +1,6 @@
 # The location button: one tap follows and turns, the next one stops. With a pretend walk, on a filled test map (setup_fresh.py). Everything is invented.
-import os
+import os,sys
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))));import ui
 from playwright.sync_api import sync_playwright
 U=os.environ.get('FM_URL','http://localhost:8080')+'/';bad=0
 def ok(n,c,x=''):
@@ -28,13 +29,18 @@ with sync_playwright() as p:
   c,g,P=way(b,'none');tap(2600);s=see();ok('no compass: only follows',s['on'] and near(s['a'],0) and 'The map follows you' in s['t'],s['l']);tap(800);ok('no compass: next tap stops',not see()['on']);c.close()
   def walk(n,e,at=(0,0)):
     for i in range(1,5): c.set_geolocation(dict(latitude=P['lat']+at[0]+n*i*1e-4,longitude=P['lng']+at[1]+e*i*1e-4,accuracy=5));g.wait_for_timeout(1500)
-  chip=lambda:g.locator('#cmpa');asked=lambda:g.evaluate('()=>window.asked')
+  # The compass is a line in My settings, not a button on the map (2.10.0).
+  def ask(back=True):
+    ui.opened(g);g.locator('#side .me1').click();g.wait_for_timeout(500);l=g.locator('#page .it',has_text='Turn with the compass');n=l.count()
+    if back:l.click();g.wait_for_timeout(300)
+    t=g.inner_text('body');g.locator('#page .bk').first.click();g.wait_for_timeout(500);return n,t
+  asked=lambda:g.evaluate('()=>window.asked')
   c,g,P=way(b,'granted');tap(1500);s=see();ok('iPhone: one tap follows and asks nothing',s['on'] and near(s['a'],0) and s['l']=='Stop following me' and asked()==[] and 'turns the way you move' in s['t'],(s,asked()))
   walk(0,1);x=see();ok('iPhone: turns the way someone walks',near(x['a'],-90) and asked()==[],x['a']);g.wait_for_timeout(7500);ok('iPhone: stays like that when standing still',near(see()['a'],-90) and see()['on'],see()['a'])
   walk(-1,0,(0,4e-4));ok('iPhone: and turns again on the way back',near(abs(see()['a']),180),see()['a'])
   if os.environ.get('SHOT'): g.screenshot(path=os.environ['SHOT'])
-  g.wait_for_timeout(5000);chip().click();g.wait_for_timeout(1500);g.evaluate('()=>{window.deg=271}');g.wait_for_timeout(2000);# riding, the way someone moves counts more than the compass, for 6 seconds
-  s=see();ok('iPhone: the compass button asks once, and the compass turns the map',near(s['a'],90) and asked()==[True] and chip().count()==0,(s['a'],asked()));tap(1200);tap(2500);ok('iPhone: after that no button and no question',near(see()['a'],90) and asked()==[True] and chip().count()==0,see()['a']);c.close()
-  c,g,P=way(b,'denied');tap(1000);ok('the button is there while it turns',chip().count()==1);tap(1000);ok('and gone when it stops',chip().count()==0 and not see()['on']);tap(1000);chip().click();g.wait_for_timeout(500);s=see();ok('iPhone said no: goes on by moving, and the button goes',s['on'] and 'still turns the way you move' in s['t'] and chip().count()==0);walk(0,1);ok('iPhone said no: still turns',near(see()['a'],-90),see()['a']);c.close()
+  g.wait_for_timeout(5000);ok('iPhone: nothing about it on the map','compass' not in g.inner_text('body').lower() and g.locator('#cmpa').count()==0);n,t=ask();g.wait_for_timeout(1200);ok('iPhone: it is in My settings, and says On',n==1 and '\nOn' in t[t.index('Turn with the compass'):][:90],t[-400:]);g.evaluate("()=>{window.deg=272}");g.wait_for_timeout(2000);# riding, the way someone moves counts more than the compass, for 6 seconds
+  s=see();ok('iPhone: My settings asks once, and the compass turns the map',near(s['a'],90) and asked()==[True],(s['a'],asked()));tap(1200);tap(2500);ok('iPhone: after that no question',near(see()['a'],90) and asked()==[True],see()['a']);c.close()
+  c,g,P=way(b,'denied');tap(1000);n,t=ask();s=see();ok('iPhone said no: goes on by moving',n==1 and s['on'] and 'still turns the way you move' in t,(s['on'],t[-300:]));walk(0,1);ok('iPhone said no: still turns',near(see()['a'],-90),see()['a']);c.close()
   b.close()
 print('ALL OK' if not bad else f'{bad} BAD');raise SystemExit(bad>0)

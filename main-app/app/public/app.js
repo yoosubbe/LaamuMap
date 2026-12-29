@@ -8,7 +8,8 @@ import { G, setPlace, layerTap, menu, menuBtn, closeMenu, resetLayers, cancelBus
 import { photoBox, photosPage, mySettings, applySize } from './pages.js';
 import { people } from './people.js';
 import { settings } from './settings.js';
-import { turnButtons, turnTick, along } from './turn.js';
+import { countNames, namesPage } from './check.js';
+import { turnButtons, turnTick, along, isTurning } from './turn.js';
 import { wayTo, wayEnd, wayTap, wayPicked, waying } from './way.js';
 import { visitIs, welcome, termsPage } from './visit.js';
 import { locButton, locReady, locOff, locAsk, locLook, able } from './where.js';
@@ -21,7 +22,7 @@ import { roadShow, roadEdit, roadPin, splitBlock } from './areas.js';
 import { alike, mergePair, undoMerge } from './names.js';
 import { panelSet, panelDraw, panelOff, panelOn, toFront } from './panel.js';
 
-let canFix = false, newFixes = 0, gate = false, look0 = null, wantSearch = false, me = null, isPublic = false, offline = false, mode = 'view', filter = null, choosing = false;
+let canFix = false, newFixes = 0, newNames = 0, gate = false, look0 = null, wantSearch = false, me = null, isPublic = false, offline = false, mode = 'view', filter = null, choosing = false;
 const can = r => !!me?.rights.includes(r), wide = () => innerWidth >= 900;
 // The ways to use the map. The first ones belong to the map, the others come from modules.
 // View is the same for everyone, signed in or not. What only some people may see or change is in Names and in the modes of the modules.
@@ -31,7 +32,7 @@ const OWN = [{ id: 'view', name: 'View', about: 'Find a house, shop or road', ic
 const alone = k => k === 'place' || k === 'collect'; // these two have the whole screen
 const modesOf = m => of(m, 'modes').filter(x => x.can() && (!offline || x.offline)), modes = () => M.preview ? [] : [...OWN.filter(m => m.can()), ...mods.flatMap(modesOf)], now = () => modes().find(m => m.id === mode);
 // The other lines of the menu that belong to the main app. Their words can be changed in Settings, Menu names.
-const LINES = { map: { name: 'Map', icon: 'map' }, requests: { name: 'Requests', about: 'Corrections that people sent', icon: 'note' }, mine: { name: 'My requests', about: 'Corrections that you sent', icon: 'send' }, photos: { name: 'Photos to approve', short: 'Photos', about: 'New photos of houses', icon: 'image' }, people: { name: 'People and rights', short: 'People', about: 'Who may do what', icon: 'people' }, settings: { name: 'Settings', about: 'Colours, updates and more', icon: 'set' }, terms: { name: 'Terms of use', short: 'Terms', about: 'How your rides help the map', icon: 'file' }, share: { name: 'Share this map', short: 'Share', about: 'Send the link to someone', icon: 'share' } };
+const LINES = { map: { name: 'Map', icon: 'map' }, checknames: { name: 'Names to check', short: 'Names', about: 'English names the app wrote', icon: 'text' }, requests: { name: 'Requests', about: 'Corrections that people sent', icon: 'note' }, mine: { name: 'My requests', about: 'Corrections that you sent', icon: 'send' }, photos: { name: 'Photos to approve', short: 'Photos', about: 'New photos of houses', icon: 'image' }, people: { name: 'People and rights', short: 'People', about: 'Who may do what', icon: 'people' }, settings: { name: 'Settings', about: 'Colours, updates and more', icon: 'set' }, terms: { name: 'Terms of use', short: 'Terms', about: 'How your rides help the map', icon: 'file' }, share: { name: 'Share this map', short: 'Share', about: 'Send the link to someone', icon: 'share' } };
 // The button that leaves a mode: the short name of the module, unless someone chose another name for the menu.
 const modeName = m => { const w = mods.find(x => modesOf(x).includes(m)) ?? mods.find(x => of(x, 'modes').some(y => y.id === m.id)), c = called(w ? keyOf(w, m) : m.id, m); return c.mine ? c.name : m.chip ?? c.name; };
 let picker = null; // the houses someone is choosing for a module
@@ -101,7 +102,7 @@ function topBar() {
   search = { focus: () => inp.focus(), reset: () => { if (inp.value) { inp.value = ''; go(); } drop.hidden = true; finding(false); }, hide: () => { drop.hidden = true; if (document.activeElement === inp) inp.blur(); finding(false); } };
   const enterApp = () => { wantSearch = false; signIn(); };
   put($('top'), h('.tl', {}, round('grid', 'Menu', () => side(true), '.mnu'), app.location && h('button.loc', { type: 'button', id: 'isle', onclick: () => isles() }, icon('map', 18), h('b', {}, app.location))),
-    h('.tr', {}, round('search', 'Search a house', () => { finding(true); inp.focus(); if (inp.readOnly) inp.click(); }, '.srb'), me ? h('button.rb.who', { type: 'button', id: 'who', 'aria-label': 'You and your settings', onclick: e => whoMenu(e.currentTarget) }, av('i'), bdg(() => newFixes)) : h('button.rb.who.sgn', { type: 'button', 'aria-label': 'Sign in', onclick: enterApp }, icon('user', 21))));
+    h('.tr', {}, round('search', 'Search a house', () => { finding(true); inp.focus(); if (inp.readOnly) inp.click(); }, '.srb'), me ? h('button.rb.who9', { type: 'button', id: 'who', 'aria-label': 'You and your settings', onclick: e => whoMenu(e.currentTarget) }, av('i'), bdg(() => newFixes)) : h('button.rb.who9.sgn', { type: 'button', 'aria-label': 'Sign in', onclick: enterApp }, icon('user', 21))));
   put($('dock'), h('.find1', {}, h('button.rb.grey.mnb', { type: 'button', 'aria-label': 'Menu', onclick: () => side(true) }, icon('grid', 23)), icon('search', 20), inp, clear, h('span', { id: 'locs' })), drop);
   chips(); isleTick(true);
 }
@@ -160,7 +161,7 @@ async function setMode(k) {
   if (k === mode && !document.body.classList.contains('paged')) return; if (G.busy) return toast('Finish what you are doing on the map first.'); pinEnd(); if (!await mayLeave()) return; clean(); if (choosing) endChoose(true); endMarks(); const m = modes().find(x => x.id === k); if (!m) return;
   if (!await collectLeave()) return; leave(); collectEnd(); panelOff(); mode = k; hub = alone(k) ? null : k === 'view' ? hub === 'map' ? 'map' : null : groupAt(); pageAt = null; if (wide()) side(); autoFol = !!m.follow; if (!alone(k)) store.set('mode', k); filter = null; M.dots = k === 'edit' && can('edit'); put($('page')); document.body.classList.remove('paged'); await shut(true); markSide(); chips(); redraw();
   if (alone(k)) { if (!wide()) side(false); return k === 'place' ? enter() : collect(); }
-  if (m.follow && M.me && app.autoFollow()) along(); base();
+  if (m.follow && M.me && app.autoFollow() && !isTurning()) along(); base();
   if (m.enter) try { await m.enter(); } catch (e) { toast(e.message); } if (mode === k) { chips(); redraw(); app.base(); }
 }
 
@@ -295,7 +296,7 @@ function groups() {
   const own = M.preview ? [] : OWN.filter(m => m.can()), O = [], g = called('map', LINES.map);
   if (own.length) O.push({ id: 'map', name: g.name, icon: 'map', tone: 'green', L: own.length < 2 ? [line('map', async () => { if (mode === 'view') await closePage(true); else await setMode('view'); }, { k: 'view' })] : own.map(m => mk(m)) });
   for (const m of mods.filter(m => m.name)) { const on = modesOf(m).map(x => x.id), L = inMenu(m).filter(([x, page]) => page ? !offline && (x.can?.() ?? true) : on.includes(x.id)).map(([x, page]) => { if (!page) return mk(x, m); const c = called(keyOf(m, x), x); return { key: keyOf(m, x), icon: x.icon, name: c.name, about: c.about, go: x.open, pg: true, n: x.badge }; }), c = groupOf(m); if (L.length) O.push({ id: m.id, name: c.name, about: c.about, icon: m.icon, tone: toneOf(m), L }); }
-  O.push({ id: 'app', name: 'Main app', icon: 'set', tone: 'slate', L: [...offline ? [] : [can('edit') && line('requests', () => fixesPage(P9), { pg: true, n: () => newFixes }), (canFix || can('edit')) && me && line('mine', () => minePage(), { pg: true }), can('photos') && line('photos', () => photosPage(), { pg: true, n: () => newPhotos }), can('people') && line('people', people, { pg: true }), mayset() && line('settings', () => settings(), { pg: true })], line('share', () => share('LaamuMaps')), !me && !offline && !!hasTerms && line('terms', () => termsPage(), { pg: true })].filter(Boolean) }); return O;
+  O.push({ id: 'app', name: 'Main app', icon: 'set', tone: 'slate', L: [...offline ? [] : [can('edit') && newNames > 0 && line('checknames', () => namesPage(n => { newNames = n; sideBadges(); }), { pg: true, n: () => newNames }), can('edit') && line('requests', () => fixesPage(P9), { pg: true, n: () => newFixes }), (canFix || can('edit')) && me && line('mine', () => minePage(), { pg: true }), can('photos') && line('photos', () => photosPage(), { pg: true, n: () => newPhotos }), can('people') && line('people', people, { pg: true }), mayset() && line('settings', () => settings(), { pg: true })], line('share', () => share('LaamuMaps')), !me && !offline && !!hasTerms && line('terms', () => termsPage(), { pg: true })].filter(Boolean) }); return O;
 }
 const words9 = () => store.get('about') === '1', run9 = (l, g) => async () => { if (!await mayLeave()) return; clean(); if (!wide()) side(false); await l.go(); if (l.pg && document.body.classList.contains('paged')) pageAt = wide() && g.id === 'app' ? l.key : g.id; markSide(); };
 // One line of the menu: a button with its picture and its name, or with its small line too.
@@ -314,7 +315,7 @@ function side(on, quiet) {
 function slim(s, G9) {
   const b = (g, ic, t, f, n) => h('button.rl', { type: 'button', 'data-g': g, onclick: f }, icon(ic, 23), h('span', { dir: 'auto' }, t), n && bdg(n)), open = g => async () => { if (g.L.length < 2) { hub = null; return run9(g.L[0], g)(); } if (!await mayLeave()) return; clean(); const p = document.body.classList.contains('paged'); await closePage(true); pageAt = null; hub = hub === g.id && !p ? null : g.id; side(); base(); };
   put(s, h('button.lg', { type: 'button', 'aria-label': 'Show the whole island', onclick: async () => { if (!await mayLeave()) return; clean(); await closePage(true); pageAt = null; markSide(); home(); } }, icon('pin', 23)), h('.list', {}, G9.map(g => g.id === 'app' ? g.L.filter(l => l.key !== 'mine' || !me).map(l => b(l.key, l.icon, l.short ?? l.name, run9(l, g), l.n)) : b(g.id, g.icon, g.name, open(g)))),
-    me ? h('button.rb.who', { type: 'button', 'aria-label': 'You and your settings', title: me.username, onclick: e => whoMenu(e.currentTarget) }, av('i')) : h('button.rl.sgr', { type: 'button', onclick: () => signIn() }, icon('user', 23), h('span', {}, 'Sign in')));
+    me ? h('button.rb.who9', { type: 'button', 'aria-label': 'You and your settings', title: me.username, onclick: e => whoMenu(e.currentTarget) }, av('i')) : h('button.rl.sgr', { type: 'button', onclick: () => signIn() }, icon('user', 23), h('span', {}, 'Sign in')));
 }
 // The panel beside the slim bar: the lines of one group, and under them the list of the mode that is on.
 let hubKey = '';
@@ -324,8 +325,8 @@ function seatHub() {
   if (k !== hubKey || !old) { hubKey = k; badges = badges.filter(([x]) => !e.contains(x)); put(e, h('.sc', {}, h('.hd', {}, h('h2', { dir: 'auto' }, g.name), h('button.rb.grey', { type: 'button', 'aria-label': 'Close this panel', onclick: () => { hub = null; side(); } }, icon('x', 17))), h('.mnt' + (words9() ? '.wr9' : '.t3'), {}, g.L.map(l => tile9(l, g))), about9(() => { hubKey = ''; seatHub(); sideBadges(); markSide(); }))); setTimeout(() => { markSide(); sideBadges(); }); }
   if (mine ? p.firstChild !== e : e.parentNode !== document.body) mine ? p.prepend(e) : home9.append(e); e.classList.toggle('in9', mine);
 }
-const sideBadges = () => { for (const [e, n] of badges) { let v = 0; try { v = n(); } catch {} e.textContent = v || ''; e.hidden = !v; } };
-let newPhotos = 0; const countPhotos = async () => { if (can('edit') && !offline) try { newFixes = (await api('GET', 'corrections', null, { silent: true })).length; sideBadges(); } catch {} if (!can('photos') || offline) return; try { newPhotos = (await api('GET', 'photos', null, { silent: true })).length; sideBadges(); } catch {} };
+const sideBadges = () => { for (const [e, n] of badges) { let v = 0; try { v = n(); } catch {} e.textContent = v > 99 ? '99+' : v || ''; e.hidden = !v; } };
+let newPhotos = 0; const countPhotos = async () => { if (can('edit') && !offline) try { newFixes = (await api('GET', 'corrections', null, { silent: true })).length; sideBadges(); } catch {} if (can('edit') && !offline) try { const had = newNames > 0; newNames = await countNames(); if (had !== newNames > 0) side(undefined, true); else sideBadges(); } catch {} if (!can('photos') || offline) return; try { newPhotos = (await api('GET', 'photos', null, { silent: true })).length; sideBadges(); } catch {} };
 $('veil').addEventListener('click', () => side(false)); hook.page = () => { if (!document.body.classList.contains('paged')) pageAt = null; markSide(); room(); };
 { // Pull the menu down to close it.
   let y0 = null, d = 0; const s = $('side'), off = () => { y0 = null; s.style.transform = ''; }; lifted(off); s.addEventListener('pointerdown', e => { if (!wide() && e.target.closest('.gr,.brand')) { y0 = e.clientY; d = 0; } }); addEventListener('pointermove', e => { if (y0 !== null) { d = Math.max(0, e.clientY - y0); s.style.transform = d > 4 ? `translateY(${d}px)` : ''; } }); addEventListener('pointerup', () => { if (y0 === null) return; off(); if (d > 70) side(false); }); addEventListener('pointercancel', off); }
@@ -356,7 +357,7 @@ const linked = () => /^\/h\/([pb]\d+)/.exec(location.pathname)?.[1] ?? /^#([pb]\
 // The first visit comes before the question for the place.
 let hasTerms = false; const start9 = async () => { await welcome(); if (!$('cover').firstChild) locAsk(); };
 async function boot() {
-  picking = null; choosing = whole = false; panelOff(); dropPicker(); clean(); wayEnd(); pinEnd(); leave(); collectEnd(); popOff(); locOff(); resetLayers(); newPhotos = newFixes = 0; M.preview = false; document.querySelectorAll('.pick,.ask').forEach(e => e.remove()); for (const i of ['top', 'dock', 'chips', 'tool', 'sheet', 'page', 'side']) put($(i)); $('sheet').className = ''; $('side').className = ''; hub = null; badges = []; mods.length = 0; loc = null; $('veil').hidden = true; document.body.className = ''; pick(null); M.picks = null; M.hits = new Set(); filter = null; offline = false;
+  picking = null; choosing = whole = false; panelOff(); dropPicker(); clean(); wayEnd(); pinEnd(); leave(); collectEnd(); popOff(); locOff(); resetLayers(); newPhotos = newFixes = newNames = 0; M.preview = false; document.querySelectorAll('.pick,.ask').forEach(e => e.remove()); for (const i of ['top', 'dock', 'chips', 'tool', 'sheet', 'page', 'side']) put($(i)); $('sheet').className = ''; $('side').className = ''; hub = null; badges = []; mods.length = 0; loc = null; $('veil').hidden = true; document.body.className = ''; pick(null); M.picks = null; M.hits = new Set(); filter = null; offline = false;
   let kept = null, s; try { s = await api('GET', 'state', null, { silent: true }); }
   catch (e) { const k = await keep.get('me'), m = await keep.get('map'); if (e.status || !k || !m || m.user !== k.username) return cover('LaamuMaps', e.message, btn('Try again', null, boot)); s = { user: k }; offline = true; Object.assign(s, await keptMods()); kept = JSON.parse(m.m); }
   me = s.user; setNames(s.menu); app.location = s.location ?? ''; isPublic = !!s.public; gate = s.search !== 'open'; canFix = !!s.fix; G.needLoc = s.loc !== false; G.off = new Set(me ? [] : s.off ?? []); M.turn = G.ok('turn'); hasTerms = !!s.first; visitIs(s.first); look0 = s.signin ?? look0; if (me?.prefs?.size) store.set('size', me.prefs.size); applySize();

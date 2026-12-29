@@ -1,5 +1,6 @@
 # "Collect map data": a pretend drive around a block where no map is, correcting it, and who may see it. On a filled test map (setup_fresh.py). Everything is invented.
 import os,json,math,random
+import sys;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import ui
 from playwright.sync_api import sync_playwright
 U=os.environ.get('FM_URL','http://localhost:8080')+'/';bad=0;SHOT=os.environ.get('SHOT');random.seed(5)
 def ok(n,c,x=''):
@@ -28,20 +29,19 @@ with sync_playwright() as p:
   g.reload();g.wait_for_timeout(2200);C=g.evaluate(BLOCK);shot=lambda n:SHOT and g.screenshot(path=f'{SHOT}/{n}.png')
   put=lambda q,w=70,acc=6:(c.set_geolocation(dict(latitude=q[0],longitude=q[1],accuracy=acc)),g.wait_for_timeout(w))
   def mode(g):
-    if g.locator('#side').bounding_box() is None or g.locator('#side').bounding_box()['x']<0: g.locator('[aria-label="Open the menu"],[aria-label="Menu"]').first.click();g.wait_for_timeout(400)
-    if not g.get_by_text('Collect map data').first.is_visible(): g.locator('#side').get_by_text('Map',exact=True).first.click();g.wait_for_timeout(300)
+    ui.opened(g)
     if g is g0: shot('c0')
-    g.locator('#side').get_by_text('Collect map data').click();g.wait_for_timeout(700)
+    ui.menu(g,'Collect map data',700)
   g0=g;T=path(C);put(T[0],800);n0=g.evaluate("()=>localStorage.getItem('drive')");mode(g);body=lambda:g.inner_text('body')
   ok('opens','Where no map is, the road is drawn' in body());ok('writes nothing down before Start',not g.evaluate("()=>localStorage.getItem('drive')") and not n0);shot('c1')
   g.get_by_text('Start driving').click();g.wait_for_timeout(900);half=len(T)*6//10
   for q in T[:half]: put(q)
   g.wait_for_timeout(500);ok('counts the metres',' m collected' in body(),body()[:200]);shot('c2')
   g.mouse.move(200,400);g.mouse.down();g.mouse.move(260,470,steps=6);g.mouse.up();g.wait_for_timeout(300);ok('moved by hand: Follow me','Follow me' in body());g.get_by_text('Follow me').click();g.wait_for_timeout(500);ok('and it follows again','Follow me' not in body())
-  g.reload();g.wait_for_timeout(2200);ok('closed in the middle: back in View',g.locator('#pbar').count()==0);mode(g);ok('the drive is still there','This drive was not finished' in body(),body()[:300]);g.get_by_text('Go on').click();g.wait_for_timeout(500)
+  g.reload();g.wait_for_timeout(2200);ok('closed in the middle: back in View',g.locator('#pbar').count()==0);mode(g);ok('the drive is still there','Not finished' in body(),body()[:300]);g.get_by_role('button',name='Go on',exact=True).click();g.wait_for_timeout(500)
   put((T[half][0]+.002,T[half][1]),70,90) # a weak place far away does not count
   for q in T[half:]: put(q)
-  g.wait_for_timeout(500);ok('says when it is back at the start','back at the start' in body(),body()[:300]);g.get_by_text('Finish',exact=True).click();g.wait_for_selector('text=What this drive found');ok('a road and a block','A block' in g.inner_text('#page') and 'New road' in g.inner_text('#page'),g.inner_text('#page'));g.locator('#page').get_by_text('Save',exact=True).click();g.wait_for_timeout(4200);ok('draws the block','Is this block right?' in body(),body()[:300]);shot('c3')
+  g.wait_for_timeout(500);ok('says when it is back at the start','Back at the start' in body(),body()[:300]);g.get_by_text('Finish',exact=True).click();g.wait_for_selector('text=What this drive found');ok('a road and a block','A block' in g.inner_text('#page') and 'New road' in g.inner_text('#page'),g.inner_text('#page'));g.locator('#page').get_by_text('Save',exact=True).click();g.wait_for_timeout(4200);ok('draws the block','Is this block right?' in body(),body()[:300]);shot('c3')
   g.get_by_text('Save',exact=True).click();g.wait_for_timeout(1000);B=c.request.get(U+'api/blocks').json()['blocks'];ok('saved, with 4 corners',len(B)==1 and len(B[0]['corners'])==4,B and len(B[0]['corners']));K=B[0]['corners']
   far=max(min(dist(a,k) for k in K) for a in C);ok(f'corners inside the roads, {far:.1f} m from their middle',1.5<far<9,far);ok('nothing kept on the phone',not g.evaluate("()=>localStorage.getItem('drive')"));ok('the map itself is the same',c.request.get(U+'api/map').json()['shapes'] is not None)
   mode_btn=lambda:g.get_by_text('Collected until now');mode_btn().click();g.wait_for_timeout(500);ok('is in the list','4 corners' in body());shot('c4');c.close()

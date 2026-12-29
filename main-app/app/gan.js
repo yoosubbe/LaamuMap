@@ -1,6 +1,7 @@
 // The drawing of Gan comes with the app, in a file that is not in the public repository. It is put on the map once.
 // Until 2.9.0 Gan had three drawings, one for each ward. Since 2.10.0 it is one. On an installed map the new one takes their place:
 // every house keeps its id, and with it its meters, photos, businesses, details and lists. What the app cannot be sure of goes on a list for a person to look at.
+import { toCheck } from './names.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { norm, far } from './houses.js';
@@ -19,7 +20,7 @@ export async function seedGan({ q, tx, log, tell, holds }) {
     await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const D = await t('SELECT * FROM drawings WHERE location_id=$1 ORDER BY id FOR UPDATE', [GAN]), W = G.wards.map(w => D.find(d => d.file_name === w.file) ?? D.find(d => d.name === w.name) ?? null);
     // Someone took the drawings of the app away and put an own one there: that one stays.
     if (D.length && !W.some(Boolean)) return false;
-    if (!D.length) { const id = await addDrawing(t, { island: GAN, name: G.name, file: G.file, r: G.r, rough: G.place, details: G.details }); await roads(t, G, id, mul(inv(await placeNow(t)), G.place), []); await log(t, null, 'Drawing added', G.name); return true; }
+    if (!D.length) { const id = await addDrawing(t, { island: GAN, name: G.name, file: G.file, r: G.r, rough: G.place, details: G.details }); await roads(t, G, id, mul(inv(await placeNow(t)), G.place), []); await toCheck(t, GAN, G.converted); await log(t, null, 'Drawing added', G.name); return true; }
     const n = await swap(t, G, W, tell, holds); await log(t, null, 'New map of Gan', `${n.kept} houses stay, ${n.fresh} new plots, ${n.check} to look at`); return true;
   });
 }
@@ -99,6 +100,7 @@ async function swap(t, G, W, tell, holds) {
   await t('UPDATE addresses SET drawing_id=$2 WHERE drawing_id=ANY($1)', [was, id]);
   const Z = A.filter(a => a.p).map(a => boxOf(a.p)), r = 60, [x0, y0, x1, y1] = boxOf(Z.flatMap(b => [[b[0], b[1]], [b[2], b[3]]])); await tell(t, 'map.moved', { island: GAN, drawing: id, houses: [...taken.keys()], on: (x, y) => x >= x0 - r && x <= x1 + r && y >= y0 - r && y <= y1 + r, move: (x, y) => go(x, y).map(r3), turn: 0, size: 1, user: null });
   await t('DELETE FROM drawings WHERE id=ANY($1)', [was]); await t("INSERT INTO settings VALUES('gan_was',$1),('gan_check',$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [json(was), json(check)]);
+  await toCheck(t, GAN, G.converted);
   // Points that were measured on the old drawings go on counting.
   const L = await t('SELECT x,y,lat,lng FROM place_points WHERE drawing_id=$1 ORDER BY id', [id]); if (L.length) { const [d] = await t('SELECT * FROM drawings WHERE id=$1', [id]); await moveDrawing(t, tell, d, placeOf(d, L), null); }
   return { kept: [...taken.values()].filter(x => !x.part).length, fresh: N.length - ids.filter(Boolean).length, check: check.length, loose };

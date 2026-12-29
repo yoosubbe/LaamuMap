@@ -1,5 +1,6 @@
 # Screens on a phone and a computer. First: make_test_list.py /tmp/slist.jpg, setup_fresh.py, mk_users.py. Pictures go to /tmp/shot-*.png
-import sys,re,json,requests
+import os,sys,re,json,requests
+import sys;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import ui
 from playwright.sync_api import sync_playwright
 import os;U=os.environ.get('FM_URL','http://localhost:8080')+'/';O='/tmp/shot-'
 B=U+'api/'
@@ -13,11 +14,8 @@ with sync_playwright() as p:
     c=b.new_context(viewport=dict(width=w,height=hh),device_scale_factor=sc,has_touch=w<900,is_mobile=w<900);s=S(u,pw);c.add_cookies([dict(name='fm',value=s.cookies.get('fm'),url=U)]);g=c.new_page();g.on('pageerror',lambda e:errs.append(str(e)));g.on('console',lambda m:m.type=='error' and errs.append(m.text));g.goto(U);g.wait_for_selector('#dock input');g.wait_for_timeout(900);return g
   shot=lambda g,n:(g.wait_for_timeout(350),g.screenshot(path=O+n+'.png'))
   def menu(g,t):
-    if not g.is_visible('#side.on'):
       while g.is_visible('#page .bk'):g.click('#page .bk');g.wait_for_timeout(200)
-      g.click('[aria-label=Menu]');g.wait_for_timeout(300)
-    while g.locator('#side .fd:not(.open) > .nv').count():g.locator('#side .fd:not(.open) > .nv').first.click()
-    g.click(f'#side .nv:has(span:text-is("{t}"))');g.wait_for_timeout(500)
+      ui.menu(g,t)
   g=user('taker01','own-pass-99');menu(g,'Houses');shot(g,'1houses-reader')
   g.click('text=Upload a list');g.set_input_files('[name=file]','/tmp/slist.jpg');shot(g,'2upload');g.click('text=Read the list');g.wait_for_timeout(5000);shot(g,'3reading');g.wait_for_selector('h1:text-is("Check the list")',timeout=90000);shot(g,'4check-reader');g.screenshot(path=O+'4full.png',full_page=True)
   g.fill('[name=ln]','North Area 1');g.click('button:has-text("Add this list")');g.wait_for_timeout(300);shot(g,'5ask1')

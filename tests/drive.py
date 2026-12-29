@@ -1,6 +1,7 @@
 # Drawing roads by driving (2.6.0): from Fonadhoo over open land to an invented drawing on Kahdhoo, and the way over that road.
 # On a new empty map, after setup_fresh.py. The drive is pretended, all data is invented. SHOT=<folder> also makes pictures.
 import os,math,random,time,json,re,sys
+import sys;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import ui
 from playwright.sync_api import sync_playwright
 here=os.path.dirname(os.path.abspath(__file__));T=open(here+'/islands.py').read();exec(T[:T.index("first=get()")]) # the invented drawing and its helpers
 SHOT=os.environ.get('SHOT');random.seed(7);M=get();a.put(B+'place',json=dict(place=FON,how='gps'));lla=lambda p:ll(*to(FON,*p))
@@ -34,17 +35,15 @@ with sync_playwright() as p:
   # In on the left side of the drawing, up its first road, then into the road between two rows of blocks.
   y=60+2*HT+Z/2;T1=path([*way,mid,g1,at(48,y),at(500,y)]);new=dist(end,mid)+dist(mid,g1)
   def mode():
-    g.locator('[aria-label="Menu"]').first.click();g.wait_for_timeout(500)
-    if not g.locator('#side').get_by_text('Collect map data').is_visible():g.locator('#side').get_by_text('Map',exact=True).first.click();g.wait_for_timeout(400)
-    g.locator('#side').get_by_text('Collect map data').click();g.wait_for_timeout(900)
+    ui.menu(g,'Collect map data',900)
   put(T1[0],600);mode();ok('opens','Where no map is, the road is drawn' in body(),body()[:300]);shot('d1');g.get_by_text('Start driving').click();g.wait_for_timeout(600)
   for q in T1[:30]:put(q)
-  g.wait_for_timeout(300);ok('on the map: only checking','on your map already' in body(),body()[:400]);ok('and how wide the road is',re.search(r'about \d+ m',body()));shot('d2')
+  g.wait_for_timeout(300);ok('on the map: only checking','On the map already' in body(),body()[:400]);ok('and how wide the road is',re.search(r'\d+ m\s*road width',body()));shot('d2')
   k=len(path(way,noise=0))+25
   for q in T1[30:k+14]:put(q,45)
-  g.wait_for_timeout(300);ok('no map: it draws','Here is no map yet' in body(),body()[:400]);shot('d3')
+  g.wait_for_timeout(300);ok('no map: it draws','New road, GPS' in body(),body()[:400]);shot('d3')
   for q in T1[k+14:]:put(q,40)
-  g.wait_for_timeout(300);ok('on the other island: checking again','on your map already' in body(),body()[:400]);g.get_by_text('Finish',exact=True).click();g.wait_for_selector('text=What this drive found');g.wait_for_timeout(500);t=g.inner_text('#page');shot('d4');print(t.replace('\n',' | '))
+  g.wait_for_timeout(300);ok('on the other island: checking again','On the map already' in body(),body()[:400]);g.get_by_text('Finish',exact=True).click();g.wait_for_selector('text=What this drive found');g.wait_for_timeout(500);t=g.inner_text('#page');shot('d4');print(t.replace('\n',' | '))
   ok('a new road','New road' in t);ok('position fits','Fits' in t);ok('a road without a name','without a name' in t);ok('nothing saved yet',c.request.get(B+'drives').json()['roads']==[]);before=c.request.get(B+'map').json()
   g.locator('#page').get_by_text('Save',exact=True).click();g.wait_for_timeout(2500);D=c.request.get(B+'drives').json();R=D['roads'];l=sum(r['m'] for r in R if r['seen']);ok(f'the road is as long as it was driven, {l} of {new:.0f} m',abs(l-new)<130,R);ok('one drive',len(D['drives'])==1 and D['drives'][0]['found']['on']>300,D['drives'])
   m=c.request.get(B+'map').json();ok('it is on the map',len(m['driven'])==len(R)>0);ok('the houses are the same',m['shapes']==before['shapes'] and m['background']==before['background']);ok('nothing kept on the phone',not g.evaluate("()=>localStorage.getItem('drive')"))
@@ -55,7 +54,7 @@ with sync_playwright() as p:
   # Driven back: nothing twice.
   back9=list(reversed(T1));J("localStorage.setItem('drive',JSON.stringify({who:v.who,T:v.T}))",dict(who='admin01',T=back9))
   g.reload();g.wait_for_timeout(2300);mode();
-  if 'was not finished' in body():
+  if 'Not finished' in body():
     g.get_by_text('Finish',exact=True).click();g.wait_for_selector('text=What this drive found');t=g.inner_text('#page');ok('the way back draws nothing','No new road' in t,t);g.locator('#page').get_by_text('Delete this drive').click();g.wait_for_timeout(300);g.locator('.ask').get_by_text('Delete',exact=True).click();g.wait_for_timeout(500)
   else:ok('a kept drive opens again',False,body()[:200])
   # The way from a house on Fonadhoo to a house on Kahdhoo.

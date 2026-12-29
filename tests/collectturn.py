@@ -8,9 +8,7 @@ with sync_playwright() as p:
   for late in(False,True):
     c,g,P=way(b,'granted')
     if late:c.clear_permissions();c.set_geolocation(None);c.grant_permissions(['geolocation'])
-    g.get_by_label('Menu').first.click();g.wait_for_timeout(500);side=g.locator('#side')
-    if not side.get_by_text('Collect map data').is_visible():side.get_by_text('Map',exact=True).first.click();g.wait_for_timeout(300)
-    side.get_by_text('Collect map data').click();g.wait_for_timeout(700);g.get_by_text('Start driving').click();g.wait_for_timeout(800)
+    ui.menu(g,'Collect map data',700);g.get_by_text('Start driving').click();g.wait_for_timeout(800)
     walk(0,1);s=see();ok(f'collecting, late={late}: turns the way someone drives',s['on'] and near(s['a'],-90) and asked()==[],(s['on'],s['a'],asked()))
     if not late:
       walk(-1,0,(0,4e-4));ok('collecting: and turns at the corner',near(abs(see()['a']),180),see()['a'])
