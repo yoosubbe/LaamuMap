@@ -18,9 +18,22 @@ async function drawingOf(q, island, d) {
   return { u, q: d.q, roads: true, plots, lines: [...d.data.lines, ...cuts], white: d.data.white };
 }
 
+// What stands on a plot went along when the plot moved. When the plot is back at its old place, it goes back too, and forward again with the newer map.
+const alike = (A, B) => A.length === B.length && A.every((p, i) => Math.abs(p[0] - B[i][0]) < .06 && Math.abs(p[1] - B[i][1]) < .06);
+const tellPin = (t, host, e, n, o, user) => { const b = boxOf(o.O), on = (x, y) => x >= b[0] - 2 && x <= b[2] + 2 && y >= b[1] - 2 && y <= b[3] + 2 && (within(o.O, x, y) || onEdge(o.O, x, y).d <= 2); return host.tell(t, 'map.moved', { island: e.location_id, drawing: e.drawing_id, houses: [n.id], on, move: (x, y) => on(x, y) ? pinTo(o, x, y).map(r3) : [x, y], turn: 0, size: 1, user }); };
+async function pinsAgain(t, host, user) {
+  const E = await t('SELECT id,location_id,drawing_id,names FROM map_edits ORDER BY id DESC LIMIT 60'), by = new Map(), used = new Set(); for (const e of E) for (const n of e.names) if (n.P) by.set(n.id, [...by.get(n.id) ?? [], { e, n }]); if (!by.size) return;
+  for (const { id, p } of await t(`SELECT address_id id,points p FROM plot_shapes WHERE map_version_id=${CURRENT} AND address_id=ANY($1)`, [[...by.keys()]])) {
+    const L = by.get(id), D = L.filter(x => !x.n.back), U = L.filter(x => x.n.back).reverse(); let go = [], k = D.findIndex(x => alike(x.n.a, p)); if (k >= 0 && !alike(D[0].n.z, p)) go = D.slice(0, k + 1).flatMap(x => { x.n.back = true; used.add(x.e); return x.n.P.toReversed().map(o => ({ O: o.N, N: o.O, x })); }); else if ((k = U.findIndex(x => alike(x.n.z, p))) >= 0) go = U.slice(0, k + 1).flatMap(x => { delete x.n.back; used.add(x.e); return x.n.P.map(o => ({ ...o, x })); });
+    for (const o of go) { for (const [T, c, i] of [['addresses', 'door_', 'id'], ['businesses', '', 'address_id'], ['corrections', '', 'address_id']]) for (const r of await t(`SELECT id,${c}x x,${c}y y FROM ${T} WHERE ${i}=$1 AND ${c}x IS NOT NULL`, [id])) await t(`UPDATE ${T} SET ${c}x=$2,${c}y=$3 WHERE id=$1`, [r.id, ...pinTo(o, Number(r.x), Number(r.y)).map(r3)]); if (o.x.e.drawing_id) await tellPin(t, host, o.x.e, o.x.n, o, user); }
+  }
+  for (const e of used) await t('UPDATE map_edits SET names=$2 WHERE id=$1', [e.id, json(e.names)]);
+}
 // An older map came back: a plot that has its place again gets its name again.
-export async function namesAgain(t) {
+export async function namesAgain(t, host, user) {
+  await pinsAgain(t, host, user);
   for (const e of await t('SELECT id,names FROM map_edits ORDER BY id DESC LIMIT 60')) for (const n of e.names) {
+    if (n.P) continue;
     const [a] = await t(`SELECT a.id FROM addresses a JOIN plot_shapes s ON s.address_id=a.id AND s.map_version_id=${CURRENT} WHERE a.id=$1 AND a.name_en IS NULL AND a.name_dv IS NULL`, [n.id]); if (!a || !(n.en || n.dv)) continue;
     await t('UPDATE addresses SET name_en=$2,name_dv=$3 WHERE id=$1', [a.id, n.en, n.dv]); if (n.took) await t('UPDATE addresses SET name_en=NULL,name_dv=NULL WHERE id=$1 AND name_en IS NOT DISTINCT FROM $2 AND name_dv IS NOT DISTINCT FROM $3', [n.to, n.en, n.dv]); if (n.to) await t('UPDATE addresses SET also=ARRAY(SELECT x FROM unnest(also) x WHERE NOT x=ANY($2::text[])) WHERE id=$1', [n.to, [n.en, n.dv].filter(Boolean)]);
   }
@@ -84,7 +97,9 @@ export async function publish(t, { need, host, log, user, island, d, L }) {
   await t(`DELETE FROM plot_shapes WHERE map_version_id=${CURRENT} AND address_id=ANY($1)`, [[...gone]]); await t(`UPDATE plot_shapes s SET points=x.p::jsonb FROM unnest($1::text[],$2::text[]) AS x(id,p) WHERE s.address_id=x.id AND s.map_version_id=${CURRENT}`, [old.map(o => o.id), old.map(o => json(o.p))]);
   await t(`INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT ${CURRENT},a,p::jsonb,f FROM unnest($1::text[],$2::text[],$3::text[]) AS x(a,p,f)`, [fresh.map(o => my(o.id)), fresh.map(o => json(o.p)), fresh.map(o => o.f ?? '#ffffff')]);
   // What modules drew on a plot that moved.
-  for (const n of S.pins) { const b = boxOf(n.O), on = (x, y) => x >= b[0] - 2 && x <= b[2] + 2 && y >= b[1] - 2 && y <= b[3] + 2 && (within(n.O, x, y) || onEdge(n.O, x, y).d <= S.tol); await host.tell(t, 'map.moved', { island, drawing: d?.id ?? null, houses: [my(n.id)], on, move: (x, y) => on(x, y) ? pinTo(n, x, y).map(r3) : [x, y], turn: 0, size: 1, user }); }
+  // The versions of Fonadhoo keep their own cables: those stay as they were.
+  const nets = d ? [] : await t('SELECT id,net FROM map_versions WHERE net IS NOT NULL AND NOT is_current'); for (const n of S.pins) await tellPin(t, host, { location_id: island, drawing_id: d?.id ?? null }, { id: my(n.id) }, n, user); for (const v of nets) await t('UPDATE map_versions SET net=$2 WHERE id=$1', [v.id, json(v.net)]);
+  for (const id of new Set(S.pins.map(n => n.id))) if (base.has(id) && S.plots.has(id)) names.push({ id, a: base.get(id), z: S.plots.get(id).p, P: pins(id).map(({ O, N }) => ({ O, N })) });
   await t('INSERT INTO map_edits(location_id,drawing_id,made_by,changes,names) VALUES($1,$2,$3,$4,$5)', [island, d?.id ?? null, user.id, L.length, json(names)]); await t('DELETE FROM map_drafts WHERE user_id=$1 AND location_id=$2 AND drawing_id=$3', [user.id, island, d?.id ?? 0]);
   return { done: L.length };
 }

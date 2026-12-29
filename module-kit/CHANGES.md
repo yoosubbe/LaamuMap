@@ -6,6 +6,11 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.7.3
+Made together with LaamuMaps 2.17.0. Nothing new to use, two things to know:
+- **"Edit the map".** A person can move, join, split and remove plots by hand. When it goes on the map, `map.moved` is told once for every plot that was moved, with that one house in `houses`. `move` changes only spots on that plot, and its parts can go differently far, so call it for every spot. When an older map comes back, it is told again with the way back.
+- When two plots become one, or a removed plot gives its house to another one, you hear `house.moved` with `why: 'joined'`, as when a split block is joined again.
+
 ## 1.7.2
 Made together with LaamuMaps 2.16.0. Nothing new to use, one thing to know:
 - **People who are not signed in get the shapes of the map in pieces.** First every plot is there roughly (up to about 2 metres off, `M.shapes[].p` has fewer corners), and the exact corners come when they look at that part. Do not measure or snap to corners in a file that visitors get. `x0`, `y0`, `cx`, `cy` and the names are there at once.

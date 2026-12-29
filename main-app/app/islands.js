@@ -215,7 +215,7 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
   })));
 
   on('GET', 'drawings/(\\d+)/versions', for9('map', c => ofDraw(c.m[1])), async ({ m }) => q('SELECT v.id,v.file_name name,v.added_at at,jsonb_array_length(v.shapes) plots,u.username "by" FROM drawing_versions v LEFT JOIN users u ON u.id=v.added_by WHERE v.drawing_id=$1 ORDER BY v.id DESC', [m[1]]));
-  on('POST', 'drawings/(\\d+)/versions/(\\d+)/use', for9('map', c => ofDraw(c.m[1])), ({ user, m }) => done(tx(async t => { await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const d = await one(t, m[1]), [v] = await t('SELECT * FROM drawing_versions WHERE id=$1 AND drawing_id=$2', [m[2], d.id]); need(v, 'This older drawing was not found.', 404); v.data.ground ??= groundOf(v.shapes.map(s => s.p), v.data.lines, metresPerUnit(d.place, d.width / 2, d.height / 2)); await older(t, need, d, v, user); await log(t, user, 'Older drawing put back', `${d.island}, ${d.name}`); return {}; })));
+  on('POST', 'drawings/(\\d+)/versions/(\\d+)/use', for9('map', c => ofDraw(c.m[1])), ({ user, m }) => done(tx(async t => { await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const d = await one(t, m[1]), [v] = await t('SELECT * FROM drawing_versions WHERE id=$1 AND drawing_id=$2', [m[2], d.id]); need(v, 'This older drawing was not found.', 404); v.data.ground ??= groundOf(v.shapes.map(s => s.p), v.data.lines, metresPerUnit(d.place, d.width / 2, d.height / 2)); await older(t, need, d, v, user, host); await log(t, user, 'Older drawing put back', `${d.island}, ${d.name}`); return {}; })));
 
   /* ---------- the points ---------- */
   // Without "d" they are the points of Fonadhoo. There a person decides when they are used.

@@ -4,7 +4,7 @@ import { within, onEdge } from './cut.js';
 import { metresPerUnit, fromLl } from './geo.js';
 import { beside, closest, openShape, ownShore } from './measure.js';
 export const M = { shapes: [], driven: [], words: [], byId: new Map(), places: new Map(), loose: new Map(), biz: new Map(), roads: [], units: [], cats: [], sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, guest: () => false, dots: false, preview: false, layer: 'my', place: null, islands: [], maxZoom: 20, nets: [], line: null, z: 1 };
-const cv = $('map'), g = cv.getContext('2d'), off = document.createElement('canvas'), o = off.getContext('2d');
+const cv = $('map'), g = cv.getContext('2d'); let off = document.createElement('canvas'), o = off.getContext('2d'), off2 = null;
 let W = 0, H = 0, D = 1, lines = [], texts = new Map(), loose = [], plain = false, lim = { x0: 0, x1: 1e4, y0: 0, y1: 9e3 };
 export const view = { x: 5000, y: 5400, k: .3 };
 // Google Maps always has north on top. The drawing turns to match it, and only then.
@@ -51,10 +51,10 @@ export const MARK = { live: 'Lived in', build: 'Under construction', empty: 'Emp
 let coast = null, reef = null, grounds = [], rings9 = [], shores9 = [], own9 = null; const tinted = () => !!coast && !over(), isGreen = f => { const m = /^#(..)(..)(..)$/.exec(f ?? ''); if (!m) return false; const [r, g, b] = m.slice(1).map(x => parseInt(x, 16)); return g > r * 1.15 && g > b * 1.15; };
 // The open map of the four islands (openmap.js): beach, reef, land, roads and airport. It lies under the drawings, so a drawing always wins.
 // Where a drawing is, the roads of the open map are covered: every plot has a white edge as wide as half a road.
-let OM = null, laidOM = null, others9 = null, halfRoad = 0, keyOM = '', lateOM = false;
+let OM = null, laidOM = null, others9 = null, all8 = null, halfRoad = 0, keyOM = '', lateOM = false;
 async function openMap() { if (lateOM) return; lateOM = true; try { OM = (await import('./openmap.js')).OPEN; layOpen(); redraw(); M.opened?.(); } catch { lateOM = false; } }
 function layOpen() {
-  if (!OM || !M.place) { laidOM = null; return; } own9 ??= document.createElement('canvas').getContext('2d'); const P = M.shapes.filter(s => s.w); let all8 = null; others9 = () => { if (!all8) { all8 = new Path2D(); for (const s of P) all8.addPath(s.path); } return all8; }; halfRoad = 9 / metresPerUnit(M.place);
+  if (!OM || !M.place) { laidOM = null; return; } own9 ??= document.createElement('canvas').getContext('2d'); const P = M.shapes.filter(s => s.w); all8 = null; others9 = () => { if (!all8) { all8 = new Path2D(); for (const s of M.shapes) if (s.w) all8.addPath(s.path); } return all8; }; halfRoad = 9 / metresPerUnit(M.place);
   const key = JSON.stringify([M.place, shores9.map(s => [s.d.length, ...s.m])]); if (keyOM !== key || !laidOM) {
     const [a0, b0] = OM.from, at = (u, v) => fromLl(M.place, a0 + v / 1e6, b0 + u / 1e6), u9 = metresPerUnit(M.place), turned = Math.atan2(M.place.b, M.place.a), o = {}; keyOM = key;
     const ring = (q, s) => { let x = 0, y = 0; for (let i = 0; i < s.length; i += 2) { const p = at(x += s[i], y += s[i + 1]); i ? q.lineTo(...p) : q.moveTo(...p); } };
@@ -134,7 +134,7 @@ export const KIND = { shop: ['Shop', 'shop', '#bfe0f0'], cafe: ['Café', 'cup', 
 const heart = s => { let b = [s.cx, s.cy, -1]; for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const x = s.x0 + (s.x1 - s.x0) * i / 16, y = s.y0 + (s.y1 - s.y0) * j / 16; if (!within(s.p, x, y)) continue; const d = onEdge(s.p, x, y).d - Math.hypot(x - s.cx, y - s.cy) * .16; if (d > b[2]) b = [x, y, d]; } return b; };
 const laid = l => { const q = new Path2D(); q.addPath(new Path2D(l.d), new DOMMatrix(l.m)); return q; };
 export function setMap(m, preview) {
-  const b = m.background; plain = Array.isArray(b); M.preview = !!preview; if (!preview) M.extra = m.extra ?? []; if (m.colors) { Object.assign(LAND, m.colors); LAND.wild = mix(LAND.green, LAND.plot, .38); } if (!preview && 'place' in m) M.place = m.place; if (!preview) M.speed = m.speed || null;
+  pure = null; const b = m.background; plain = Array.isArray(b); M.preview = !!preview; if (!preview) M.extra = m.extra ?? []; if (m.colors) { Object.assign(LAND, m.colors); LAND.wild = mix(LAND.green, LAND.plot, .38); } if (!preview && 'place' in m) M.place = m.place; if (!preview) M.speed = m.speed || null;
   const line = P => new Path2D('M' + P.map(p => p.join(' ')).join('L') + 'Z'); M.islands = preview ? [] : (m.islands ?? []).map(i => ({ ...i, path: i.c && line(i.c) })); reef = !preview && m.reef ? line(m.reef) : null; grounds = preview ? [] : (m.ground ?? []).map(g => Object.assign(reach(g, laid(g)), { m: g.m, rule: g.lane ? 'nonzero' : 'evenodd' })); shores9 = preview ? [] : (m.shores ?? []).map(s => { const n = s.d.match(/-?[\d.]+/g).map(Number), t = s.m, P = []; for (let i = 1; i < n.length; i += 2) P.push([t[0] * n[i - 1] + t[2] * n[i] + t[4], t[1] * n[i - 1] + t[3] * n[i] + t[5]]); return { ...s, p: P, land: laid(s), green: laid({ d: s.e, m: t }) }; }); rings9 = preview ? [] : [...m.coast ? [{ d: m.coast }] : [], ...m.ground ?? []].flatMap(({ d, m: t, lane }) => d.split('M').slice(1).map(q => { const n = q.match(/-?[\d.]+/g).map(Number), P = []; for (let i = 1; i < n.length; i += 2) P.push(t ? [t[0] * n[i - 1] + t[2] * n[i] + t[4], t[1] * n[i - 1] + t[3] * n[i] + t[5]] : [n[i - 1], n[i]]); return box({ p: P, lane }, P); })); coast = !preview && m.coast ? new Path2D(m.coast) : null; M.driven = preview || !m.place ? [] : (m.driven ?? []).map(d => ({ ...d, u: d.w / metresPerUnit(m.place), path: bend(d.p) })); M.widths = preview || !m.place ? [] : m.widths ?? [];
   lines = plain ? b.map(l => ({ f: l.fill, path: new Path2D('M' + l.points.map(p => p.join(' ')).join('L') + 'Z') })) : b.lines.map(l => { return reach(l, { ...l, path: l.m ? laid(l) : new Path2D(l.d) }); });
   texts = new Map(); loose = []; for (const t of plain ? [] : b.texts) if (t.id) texts.set(t.id, [...texts.get(t.id) ?? [], t]); else loose.push(t); M.words = loose;
@@ -153,8 +153,23 @@ export function setMap(m, preview) {
   for (const l of lines) if (l.cut) { const [a, b, c, d] = l.d.match(/-?[\d.]+/g).map(Number); for (const s of M.shapes) if (onEdge(s.p, (a + c) / 2, (b + d) / 2).d < 1) s.cut = heart(s); }
   // How far every island reaches, and all of them together.
   const first = lim.first !== false, ends = L => L.flatMap(s => [[s.x0, s.y0], [s.x1, s.y1]]), own = edges(plain ? [] : b.lines); for (const i of M.islands) { const L = M.shapes.filter(s => s.i === i.id), P = [...ends(L), ...i.id === 1 ? own : [], ...i.c && !L.length ? i.c : []]; i.n = L.length; i.box = P.length ? box({}, P) : null; }
-  lim = { ...box({}, [...ends(M.shapes), ...own, ...M.islands.flatMap(i => i.c ?? []), ...(M.driven ?? []).flatMap(d => d.p)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) start(); if (!preview && 'place' in m) setLayer(M.layer, m.place); if (!preview && M.place && coast) { layOpen(); openMap(); } redraw();
+  lim = { ...box({}, [...ends(M.shapes), ...own, ...M.islands.flatMap(i => i.c ?? []), ...(M.driven ?? []).flatMap(d => d.p)]), first: false }; M.edge = lim; M.rev = (M.rev ?? 0) + 1; if (first) start(); if (!preview && 'place' in m) setLayer(M.layer, m.place); if (!preview && M.place && coast) { layOpen(); openMap(); } redraw(); if (!preview) M.redone?.();
 }
+// Someone changes the drawing (change.js): the map shows it with these changes, and keeps what the server sent, to compare with and to go back to.
+// S: the drawing with its changes (edit.js), S0: without them. first, own: where its lines are in the list. put(id, x, y): where a spot of a plot is now. names: what new and joined plots are called.
+let pure = null; const sets = () => ({ lines, grounds, shapes: M.shapes, byId: M.byId, units: M.units, places: M.places, biz: M.biz }), use = s => { ({ lines, grounds } = s); for (const k of ['shapes', 'byId', 'units', 'places', 'biz']) M[k] = s[k]; all8 = null; };
+export function patch(c) {
+  if (pure) use(pure); if (!c) { pure = null; return redraw(); } pure ??= sets(); const { S, S0, first, own, island, put, names, cuts } = c, was = new Map(), like = M.shapes.find(s => S0.plots.has(s.id)), size9 = Math.hypot(S.Q[0], S.Q[1]);
+  const make = s => { Object.setPrototypeOf(box(s, s.p), PLOT); s.area = areaOf(s.p); if (cuts.has(s.id)) s.cut = heart(s); const n = names.get(s.id); if (n) Object.assign(s, n, { kE: norm(n.en), kD: norm(n.dv), kN: nodv(norm(n.dv)) }); return s; };
+  M.shapes = M.shapes.flatMap(s => { const a = S0.plots.get(s.id), b = S.plots.get(s.id); if (!a || a.p === b?.p && !names.has(s.id) && !cuts.has(s.id)) return [s]; if (!b) { was.set(s, null); return []; } const n = make({ ...s, p: b.p }); was.set(s, n); return [n]; });
+  for (const b of S.plots.values()) if (!S0.plots.has(b.id)) M.shapes.push(make({ id: b.id, p: b.p, f: b.f ?? like?.f, i: island, w: like?.w, a0: like?.a0, h: names.get(b.id)?.h ?? false, kE: '', kD: '', kN: '', kO: [], fresh: true })); M.shapes.sort((a, b) => b.area - a.area); M.byId = new Map(M.shapes.map(s => [s.id, s]));
+  M.places = new Map([...M.places].map(([id, p]) => { if (!p.parts.some(s => was.has(s))) return [id, p]; const parts = p.parts.map(s => was.has(s) ? was.get(s) : s).filter(Boolean); if (!parts.length) return null; const n = box({ ...p, parts }, parts.flatMap(s => s.p)); was.set(p, n); return [id, n]; }).filter(Boolean)); M.units = [...M.places.values(), ...M.shapes.filter(s => !M.places.has(s.g))];
+  M.biz = new Map([...M.biz].flatMap(([id, e]) => { if (!was.has(e.house)) return [[id, e]]; const u = was.get(e.house); if (!u) return []; const n = { ...e, house: u, parts: partsOf(u) }; if (e.biz.x == null) Object.assign(n, { x0: u.x0, x1: u.x1, y0: u.y0, y1: u.y1, cx: u.cx, cy: u.cy }); else { const [x, y] = put(u.id, e.biz.x, e.biz.y); Object.assign(n, { biz: { ...e.biz, x, y }, x0: x, x1: x, y0: y, y1: y, cx: x, cy: y }); } return [[id, n]]; }));
+  // The lines of this drawing: those that did not change are the same ones.
+  const from = pure.lines, mine = new Set(S0.lines.filter(l => l.world).map(l => l.cut)), old = from.slice(first, first + own), drawn = S.lines.flatMap(l => { const w = l.i === undefined ? null : l.i < own ? old[l.i] : null; if (!l.S || w && !l.new) return w ? [w] : []; if (!l.S.length) return []; if (l.seen?.of !== l.S) { l.seen = seenLine(l, w?.w ?? (l.w ?? S.ink) * size9); l.seen.of = l.S; } return [l.seen]; });
+  lines = [...from.slice(0, first), ...drawn, ...from.slice(first + own).filter(l => l.cut === undefined || !mine.has(l.cut))]; grounds = [...pure.grounds, ...S.white.map(p => { const q = new Path2D('M' + p.map(a => a.join(' ')).join('L') + 'Z'); q.rule = 'nonzero'; return box(q, p); })]; all8 = null; redraw();
+}
+const seenLine = (l, w) => { const q = new Path2D(), P = []; for (const s of l.S) { s.c.forEach((c, i) => { const p = s.w[i].flat(); if (c === 'M') q.moveTo(...p); else if (c === 'L') q.lineTo(...p); else if (c === 'C') q.bezierCurveTo(...p); else q.closePath(); }); P.push([s.b[0], s.b[1]], [s.b[2], s.b[3]]); } return box({ s: l.s, f: l.f, e: l.e, w, path: q }, P); };
 // The exact lines of a part come in (bits.js). Until then the rough ones are there.
 export function finer(m) {
   const b0 = [], cut = lines.filter(l => l.cut); for (const { id, p } of m.shapes) { const s = M.byId.get(id); if (!s) continue; s.p = p; delete s.path; delete s.wd; box(s, p); s.area = areaOf(p); if (s.i > 1) for (const t of texts.get(id) ?? []) t.w = span(p, t.a) * .9; const g = M.places.get(s.g); if (g) b0.push(g); for (const e of s.b ?? []) if (e.x == null) { const u = M.biz.get('b' + e.id); if (u) Object.assign(u, { x0: s.x0, x1: s.x1, y0: s.y0, y1: s.y1, cx: s.cx, cy: s.cy }); }
@@ -231,6 +246,11 @@ function sampleMarks(c, d, P, k, L) { c.textAlign = 'center'; c.textBaseline = '
 // The map is drawn once onto a larger picture. While it moves, that picture moves, which keeps phones smooth.
 const world = (c, d, w, h, x, y, k) => { const [a, b] = turn(x * k, y * k); c.setTransform(d * k * C, d * k * S, -d * k * S, d * k * C, (w / 2 - a) * d, (h / 2 - b) * d); };
 function render() {
+  render1(); if (!M.twin || !pure) { if (off2) { off2.width = off2.height = 0; off2 = null; } return; }
+  // Before and after: the map as it was is drawn a second time.
+  off2 ??= document.createElement('canvas'); const now = sets(), a = off, b = o, k = back, t = wait9; off = off2; o = off.getContext('2d'); use(pure); try { render1(); } finally { use(now); off = a; o = b; back = k; wait9 = t; }
+}
+function render1() {
   const sq = !over() && (rot || spin || lead) ? Math.hypot(W, H) * 1.12 : 0, w = sq || W * 1.5, h = sq || H * 1.5, d = Math.min(D, Math.sqrt(9e6 / (w * h)) || 1), k = view.k, hw = (Math.abs(C) * w + Math.abs(S) * h) / 2 / k, hh = (Math.abs(S) * w + Math.abs(C) * h) / 2 / k, L = view.x - hw, T = view.y - hh, R = view.x + hw, B = view.y + hh, on = over(), { x: vx0, y: vy0 } = view;
   const P = (x, y) => { const [a, b] = turn((x - vx0) * k, (y - vy0) * k); return [a + w / 2, b + h / 2]; };
   if (off.width !== Math.ceil(w * d) || off.height !== Math.ceil(h * d)) { off.width = Math.ceil(w * d); off.height = Math.ceil(h * d); }
@@ -270,6 +290,7 @@ function paint2(q, ox, oy, cover, on, da) {
   if (!back && (!cover || performance.now() > wait9)) behind(); const w = layer.w * q, h = layer.h * q, x = W / 2 - w / 2 + ox, y = H / 2 - h / 2 + oy, at0 = () => world(g, D, W, H, view.x, view.y, view.k); g.setTransform(1, 0, 0, 1, 0, 0); if (on) g.clearRect(0, 0, cv.width, cv.height); else { g.fillStyle = tinted() ? LAND.sea : '#fff'; g.fillRect(0, 0, cv.width, cv.height); }
   if (!cover) { g.save(); if (on) { g.beginPath(); g.rect(0, 0, cv.width, cv.height); g.rect(x * D, y * D, w * D, h * D); g.clip('evenodd'); } at0(); g.drawImage(back.c, back.x, back.y, back.w, back.h); g.restore(); g.setTransform(1, 0, 0, 1, 0, 0); }
   if (da) { const c = Math.cos(da), s = Math.sin(da); g.setTransform(c, s, -s, c, (W / 2 + ox) * D, (H / 2 + oy) * D); g.drawImage(off, -w * D / 2, -h * D / 2, w * D, h * D); g.setTransform(1, 0, 0, 1, 0, 0); } else g.drawImage(off, x * D, y * D, w * D, h * D);
+  if (M.twin && off2) { g.save(); g.beginPath(); g.rect(0, 0, M.twin.x * D, H * D); g.clip(); if (da) { const c = Math.cos(da), s = Math.sin(da); g.setTransform(c, s, -s, c, (W / 2 + ox) * D, (H / 2 + oy) * D); g.drawImage(off2, -w * D / 2, -h * D / 2, w * D, h * D); } else g.drawImage(off2, x * D, y * D, w * D, h * D); g.restore(); }
   const at = M.sel ?? M.front, Z0 = at && find(at), Z = Z0?.loose ? null : Z0, mark = (list, col, a, line) => {
     at0(); g.save(); const P = new Path2D(); for (const s of list) P.addPath(s.path); g.lineJoin = 'round';
     if (on) { g.globalAlpha = a * .45; g.fillStyle = col; g.fill(P); g.globalAlpha = a; g.strokeStyle = '#fff'; g.lineWidth = 7 / view.k; g.stroke(P); g.strokeStyle = line ?? col; g.lineWidth = 3.4 / view.k; g.stroke(P); }
