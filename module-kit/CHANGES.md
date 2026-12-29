@@ -6,6 +6,11 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.6.1
+Made together with LaamuMaps 2.11.0. Only the text became clearer, modules keep working.
+- **There are 13 islands now**, about 8,800 plots. Do not count on four islands, and do not draw or load everything of all islands at once.
+- **`map.moved` without a person:** on some drawings the drives move a block by themselves. Then `user` is `null`. It was `null` before too, when a new drawing took the place of older ones.
+
 ## 1.6.0
 Made together with LaamuMaps 2.10.0, the new layout. A module that uses something from here writes `"kit": "1.6.0"` and `"needs": "2.10.0"`. Everything of 1.5.0 still works, nothing was taken away.
 - **`tone` in `module.json`:** the colour of your buttons in the menu: `yellow`, `blue`, `green`, `slate`, `teal`, `orange` or `red`. Without it the app chooses one that is free. No purple. Section 2.

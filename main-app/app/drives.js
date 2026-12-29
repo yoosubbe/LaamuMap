@@ -68,7 +68,7 @@ export function driveRoutes({ on, need, q, tx, log, changed, learn, version }) {
       for (const r of R) await t('INSERT INTO driven_roads(points,width,seen,drive_id,added_by) VALUES($1,$2,$3,$4,$5)', [JSON.stringify(r.p), r.w, r.seen, d.id, user.id]);
       const shaped = await better(t, T); await learn.pace(t);
       await log(t, user, R.some(r => r.seen) ? 'Road drawn by driving' : 'Map checked by driving', `${Math.round(R.length ? R.reduce((s, r) => s + long(r.p), 0) : long(T))} m`); return { ...d, shaped };
-    }).then(async r => { changed(); return { ...r, ask: await learn.after() }; });
+    }).then(async r => { changed(); const ask = await learn.after(); return { ...r, ask, moved: learn.self() }; });
   });
   on('PUT', 'driven/(\\d{1,9})', 'map', ({ user, m, body }) => tx(async t => {
     const [r] = body.remove === true ? await t('DELETE FROM driven_roads WHERE id=$1 RETURNING id', [m[1]]) : await t('UPDATE driven_roads SET width=$2,hand=true WHERE id=$1 RETURNING id', [m[1], wide(body.w)]); need(r, 'This road was already removed.', 404); await log(t, user, body.remove ? 'Drawn road removed' : 'Width of a drawn road changed', `Road ${r.id}`); return {};

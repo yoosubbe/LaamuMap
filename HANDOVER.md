@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 29 December 2026. Newest version: **2.10.2**, with Meter reading 1.10.0 and Cables 1.2.3 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 29 December 2026. Newest version: **2.11.0**, with Meter reading 1.10.0 and Cables 1.2.3 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -484,6 +484,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.10.0 | The new layout. One new map of Gan in place of the three wards, with a green shore, white joined roads and its own coast. Extra details for admins. Names to check. Module kit 1.6.0. With Meter reading 1.10.0 |
 | 2.10.1 | English names of Gan compared with the map of 2023 of the Maldives Bureau of Statistics |
 | 2.10.2 | Fix: the row of categories slides on an iPhone |
+| 2.11.0 | Nine more islands of Laamu. There the drives move blocks by themselves |
 
 2.0.0 was tested on copies with invented data: 4,299 answers for six people and the public were the same before and after; a phone with a waiting reading from 1.9.0 still sent it; broken updates of the app and of a module went back; moving to another server; Node 20, 22 and 24.
 
@@ -510,6 +511,21 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.11.0: nine more islands, and blocks that move by themselves
+On 29 December 2026 he chose "Build, blocks move by themselves" on the card "Build these nine islands, and may driving data move blocks by itself?" (thread "Add nine more Laamu islands"), then wrote "update the maps". Data and samples: `nine-islands` in the project files, with a `READ-ME.md`.
+
+**The islands.** Isdhoo, Kalaidhoo, Dhabidhoo, Maabaidhoo, Mundhoo, Maamendhoo, Hithadhoo, Kunahandhoo, Maavah: 3,399 plots, 2,229 with a name (English only). `node tools/isles.mjs <project files>/nine-islands` makes `main-app/app/isles.json` (never commit it: names of houses). `isles.js` puts them on the map once (`isles` in the settings), after Fonadhoo has a place. An island that someone added already and that has a drawing or houses is left alone, one without gets the drawing. They start closed to people who are not signed in. `PRIVATE names left off.json` (names of persons) is never read by the tool.
+- The open map covers them too: `python3 tools/openmap.py <project files>/nine-islands/open-map`.
+- "All islands" now shows the whole atoll, and names of islands that are close together stand under each other.
+- Places are a few metres exact. Kalaidhoo and Maavah are the least sure.
+
+**Blocks that move by themselves.** The switch is on the page of each drawing (Settings, Islands): on for the nine, off for Gan. Fonadhoo has none: there and on Gan the app asks, as before, until he says otherwise. `alone()` in `learn.js`, `021.sql` (`drawings.auto`, `map_moves.auto`).
+- Needed (`ALONE`): 6 drives on 3 days, three driven roads around the block, 1 m off or more. At most 3 m for a block in all, and 8 m for a whole part. More than that, or less sure, is a question. What was undone never moves by itself again.
+- Why so strict: with the rule for questions (4 drives, 2 days) two wrong blocks moved 1.4 m in a test. They were seen from one or two roads only. In 112 tries with invented drives no wrong block passed the three roads.
+- "What the drives found" has the list "Moved by itself", each with Undo, and the history has a line for each.
+- Blocks are only worked out anew when a plot of that drawing changed (`blocksOf`), and parts only for drawings where someone drove. Without this a saved drive took 6 seconds.
+- Tests: `isles.py`, `alone.mjs`, and `rows.mjs`, which compares every row of the database before and after an update. The older tests know four islands, so they run on a map without `isles.json`. Only invented drives, not a real road or iPhone.
 
 ## Built in 2.10.2: the row of categories
 "i cant slide this part" (an iPhone, House, Mosque, School ..). Known WebKit bug 183870, still open: a row that slides must not have `pointer-events:none` itself, even when its buttons take the finger. Chrome does slide it, so tests with Chrome did not see it. Now `#chips` takes the finger, is only as large as its buttons (`--cl`, `--cr`), and starts at the right place with large text on a computer. Test: `slide.py`, which also looks for the same mistake in all style files. Not tried on a real iPhone here.

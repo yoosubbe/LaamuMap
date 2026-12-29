@@ -112,10 +112,11 @@ export function beside(S, R, u) {
   return out;
 }
 
-// Some drawings have their own shore. There the land and the green edge of the open map go away, and its beach lies under the new land without a hole.
+// Some drawings have their own shore. There the land and the green edge of the open map go away, and its beach lies under the new land without a hole. Only a lagoon stays open: a hole with hardly any land of a drawing in it.
 // A: { ground, edge, sand }, each a list of pieces, a piece is a list of rings. R: the shores as rings. Gives the same, for the new map.
 export function ownShore(A, R, u) {
   if (!R.length) return A; const inside = (P, x, y) => { let o = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[j][1] > y !== P[i][1] > y && x < (P[i][0] - P[j][0]) * (y - P[j][1]) / (P[i][1] - P[j][1]) + P[j][0]) o = !o; return o; };
   const near = 90 / u, mine = q => { const L = q[0], n = Math.max(1, Math.floor(L.length / 24)); let k = 0, all = 0; for (let i = 0; i < L.length; i += n) { all++; const [x, y] = L[i]; if (R.some(P => [[0, 0], [near, 0], [-near, 0], [0, near], [0, -near]].some(([a, b]) => inside(P, x + a, y + b)))) k++; } return k > all * .7; };
-  return { ...A, ground: A.ground.filter(q => !mine(q)), edge: A.edge.filter(q => !mine(q)), sand: A.sand.map(q => mine(q) ? [q[0]] : q) };
+  const lagoon = H => H.filter(p => R.some(P => inside(P, p[0], p[1]))).length < H.length * .05 && R.every(P => P.filter(p => inside(H, p[0], p[1])).length < 4);
+  return { ...A, ground: A.ground.filter(q => !mine(q)), edge: A.edge.filter(q => !mine(q)), sand: A.sand.map(q => mine(q) ? q.filter((H, i) => !i || lagoon(H)) : q) };
 }

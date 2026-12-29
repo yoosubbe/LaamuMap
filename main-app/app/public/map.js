@@ -92,8 +92,11 @@ export function openSeen() {
 export const openShown = () => !!laidOM && tinted();
 // The shore of a drawing itself: a thin beach, the land, and a green edge on the land side.
 function ownLand(c, k) {
-  const u = metresPerUnit(M.place); for (const s of shores9) { c.strokeStyle = LAND.sand; c.lineWidth = 16 / u; c.stroke(s.land); c.fillStyle = LAND.plot; c.fill(s.land); if (k > .12) { c.strokeStyle = LAND.line; c.lineWidth = .8 / k; c.globalAlpha = Math.min(.75, k * 1.6); c.stroke(s.land); c.globalAlpha = 1; }
-    c.save(); c.clip(s.land); c.lineCap = 'butt'; c.strokeStyle = LAND.green; c.lineWidth = 32 / u; c.stroke(s.green); c.restore(); }
+  // Everything of one kind first, so that two drawings on one island have no line between them.
+  const u = metresPerUnit(M.place); c.strokeStyle = LAND.sand; c.lineWidth = 16 / u; for (const s of shores9) c.stroke(s.land);
+  if (k > .12) { c.strokeStyle = LAND.line; c.lineWidth = 1.6 / k; c.globalAlpha = Math.min(.75, k * 1.6); for (const s of shores9) c.stroke(s.land); c.globalAlpha = 1; }
+  c.fillStyle = LAND.plot; for (const s of shores9) c.fill(s.land);
+  for (const s of shores9) { c.save(); c.clip(s.land); c.lineCap = 'butt'; c.strokeStyle = LAND.green; c.lineWidth = 32 / u; c.stroke(s.green); c.restore(); }
 }
 // Close by, only the pieces on the screen are drawn. That is what keeps the map quick.
 function openLand(c, vis) {
@@ -113,7 +116,7 @@ function openNames(c, d, P, k, vis) {
 function shore(c, vis) {
   if (laidOM) openLand(c, vis); else { c.lineJoin = 'round'; for (const [col, w] of [[LAND.deep, 520], [LAND.reef, 220]]) { c.strokeStyle = col; if (reef) { c.lineWidth = w === 520 ? 380 : 40; c.stroke(reef); if (w === 220) { c.fillStyle = col; c.fill(reef); } } c.lineWidth = w; c.stroke(coast); } }
   // The real coast. The land outside a drawing is green, with sand along the water.
-  for (const i of M.islands) if (i.path && !(laidOM && i.id <= 4)) { c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(i.path); c.fillStyle = LAND.wild; c.fill(i.path); }
+  for (const i of M.islands) if (i.path && !laidOM) { c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(i.path); c.fillStyle = LAND.wild; c.fill(i.path); }
   c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(coast); c.fillStyle = LAND.road; c.fill(coast, 'evenodd'); if (laidOM) { for (const p of grounds) c.fill(p, p.rule); c.fillStyle = c.strokeStyle = LAND.road; c.lineWidth = halfRoad * 2; if (vis) { for (const s of M.shapes) if (s.w && vis(s)) c.stroke(s.path); } else c.stroke(others9); } else for (const p of grounds) c.fill(p, p.rule); drivenRoads(c);
   c.fillStyle = LAND.plot; for (const s of M.shapes) if (!vis || vis(s)) c.fill(s.path);
 }
@@ -278,9 +281,9 @@ const bend = P => { const o = new Path2D(); o.moveTo(...P[0]); for (let i = 1; i
 /* ---------- movement ---------- */
 let vx = 0, vy = 0, zoom = null, fly = null;
 // The smallest zoom shows all islands in the free space, and no more.
-const fitK = (e = lim) => { const w = e.x1 - e.x0, h = e.y1 - e.y0, a = Math.abs(C) * w + Math.abs(S) * h, b = Math.abs(S) * w + Math.abs(C) * h; return Math.max(.005, Math.min(Math.max(150, W - pad.l - pad.r - 28) / a, Math.max(150, H - (W < 900 ? 130 : 104) - pad.b) / b)); };
+const fitK = (e = lim) => { const w = e.x1 - e.x0, h = e.y1 - e.y0, a = Math.abs(C) * w + Math.abs(S) * h, b = Math.abs(S) * w + Math.abs(C) * h; return Math.max(.0015, Math.min(Math.max(150, W - pad.l - pad.r - 28) / a, Math.max(150, H - (W < 900 ? 130 : 104) - pad.b) / b)); };
 const centreAt = (k, e = lim) => { const [a, b] = unturn((pad.l - pad.r) / 2 / k, (pad.t - pad.b) / 2 / k); return [e.cx - a, e.cy - b]; };
-const top = () => over() ? Math.min(9, Math.hypot(M.place.a, M.place.b) * 2 ** M.maxZoom) : 9, clampK = k => M.free ? Math.min(top(), Math.max(.02, k)) : Math.min(top(), Math.max(fitK(), k));
+const top = () => over() ? Math.min(9, Math.hypot(M.place.a, M.place.b) * 2 ** M.maxZoom) : 9, clampK = k => M.free ? Math.min(top(), Math.max(Math.min(.02, fitK()), k)) : Math.min(top(), Math.max(fitK(), k));
 const at = (k, cx, cy) => { const p = toMap(cx, cy); view.k = k; const q = toMap(cx, cy); view.x += p[0] - q[0]; view.y += p[1] - q[1]; };
 // The dot slides to its new place, so the map under it moves smoothly.
 export function setMe(o) { const m = M.me; if (!o) M.me = null; else if (m && Math.hypot(o.x - m.x, o.y - m.y) < 120 && !calm.matches) m.to = o; else M.me = { ...o }; kick(); }
@@ -358,9 +361,11 @@ let whereAt = '', whereIs = 1; M.where = () => {
 // From far away the islands have their names, but not the one that is on the screen already.
 const labels = []; function isleNames(c) {
   labels.length = 0; if (M.islands.length < 2 || M.preview || view.k > .4) return; const now = M.where(); c.setTransform(D, 0, 0, D, 0, 0); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.direction = 'ltr'; c.font = `700 ${15 * M.z}px Figtree,sans-serif`;
-  for (const i of M.islands) { if (i.id === now || !i.c && !i.box) continue; const e = i.mid ??= i.c ? middle(i.c) : [i.box.cx, i.box.cy], [x, y] = toScreen(...e); if (x < -60 || x > W + 60 || y < -20 || y > H + 20) continue; c.strokeStyle = '#ffffffe0'; c.lineWidth = 5; c.strokeText(i.name, x, y); c.fillStyle = '#2f4858'; c.fillText(i.name, x, y); labels.push([i.id, x, y, c.measureText(i.name).width / 2 + 10]); }
+  for (const i of M.islands) { if (i.id === now || !i.c && !i.box) continue; const e = i.mid ??= i.c ? middle(i.c) : [i.box.cx, i.box.cy], [x, y0] = toScreen(...e); if (x < -60 || x > W + 60 || y0 < -20 || y0 > H + 20) continue;
+    // Islands that are close together: the second name goes a line lower or higher.
+    const w = c.measureText(i.name).width / 2 + 10, l = 19 * M.z, y = [0, l, -l, 2 * l, -2 * l].map(d => y0 + d).find(y => !labels.some(o => Math.abs(x - o[1]) < w + o[3] - 14 && Math.abs(y - o[2]) < l * .95)) ?? y0; c.strokeStyle = '#ffffffe0'; c.lineWidth = 5; c.strokeText(i.name, x, y); c.fillStyle = '#2f4858'; c.fillText(i.name, x, y); labels.push([i.id, x, y, w]); }
 }
-export const isleAt = (x, y) => labels.find(l => Math.abs(x - l[1]) < l[3] && Math.abs(y - l[2]) < 20)?.[0] ?? null;
+export const isleAt = (x, y) => labels.filter(l => Math.abs(x - l[1]) < l[3] && Math.abs(y - l[2]) < 20).sort((a, b) => Math.abs(y - a[2]) - Math.abs(y - b[2]))[0]?.[0] ?? null;
 
 /* ---------- touch and mouse ---------- */
 const pts = new Map(); let holdT = null, held = null, twist = 0, twisting = false, moved = 0, trail = [], tapT = null, tapAt = null;

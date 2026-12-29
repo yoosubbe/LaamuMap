@@ -108,6 +108,8 @@ export async function open(opts) {
   if (!had.has('019')) await tx(async t => { await t(fs.readFileSync(here('019.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('019')"); if (before) nothingLost(before, await countAll(t)); });
   // 2.10.1: names compared with a map of another source.
   if (!had.has('020')) await tx(async t => { await t(fs.readFileSync(here('020.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('020')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.11.0: blocks that move by themselves.
+  if (!had.has('021')) await tx(async t => { await t(fs.readFileSync(here('021.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('021')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

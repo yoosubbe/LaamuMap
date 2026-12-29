@@ -41,7 +41,9 @@ def rings(g, eps, small=30):
     p = p.simplify(eps); q = [s for s in (steps(list(c.coords)[:-1]) for c in [p.exterior, *p.interiors]) if len(s) >= 6]
     if q: out.append(q)
   return out
-A = dict(deep=rings(shore['deep'].buffer(40).intersection(land.buffer(800)), 4, 2000), reef=rings(shore['reef'].intersection(land.buffer(640)), 2.5, 400), sand=rings(sand, .5), ground=rings(ground, .4), edge=rings(edge, .5, 60), pier=rings(pier, .3))
+# The new islands show the shallow water farther out.
+more = shore.get('wide', Polygon())
+A = dict(deep=rings(shore['deep'].buffer(40).intersection(land.buffer(800).union(more.buffer(1600))), 4, 2000), reef=rings(shore['reef'].intersection(land.buffer(640).union(more.buffer(1440))), 2.5, 400), sand=rings(sand, .5), ground=rings(ground, .4), edge=rings(edge, .5, 60), pier=rings(pier, .3))
 streets = [dict(w=round(w, 1), p=steps(g.coords)) for w, L in sorted(wide.items()) for g in merged(L) if g.length > 4]
 lines = [dict(p=steps(G(f).coords), w=30 if kind(f) == 'runway' else 14) for f in inf if kind(f) in ('runway', 'taxiway')]
 # Names of roads, one for about every 500 metres. "Hin'gun" is written Hingun in the drawing.

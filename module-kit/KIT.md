@@ -88,7 +88,7 @@ Meter reading and Cables are older than the kit, so they keep their old names of
 | `house.unmerged` | `{ merge, from, to, user }` | Undo. What you wrote down for `merge` and `from` goes back from `to` to `from`, as it was. What was added to `to` afterwards stays there |
 | `house.swapped` | `{ a, b, user }` | Your things of the two houses change places |
 | `house.removing` | `{ id, user }` | Say no with `need`, or let your things go |
-| `map.moved` | `{ island, drawing, houses, on(x, y), move(x, y), turn, size, user }` | The drawing of an island got another place. Spots where `on(x, y)` is true become `move(x, y)`. Section 13 |
+| `map.moved` | `{ island, drawing, houses, on(x, y), move(x, y), turn, size, user }` | The drawing of an island got another place. Spots where `on(x, y)` is true become `move(x, y)`. `user` is `null` when no person did it (1.6.1). Section 13 |
 | `business.moved` | `{ id, from, to, user }` | Business `id` now belongs to house `to`. Its things go along |
 | `business.removed` | `{ id, house, user }` | The business is about to go. Its things go back to `house` |
 
@@ -289,6 +289,7 @@ app.hear('map.moved', async (t, { on, move }) => {
 ```
   `on` works with the old numbers. `turn` is the angle in radians, `size` the factor. Old copies that a module keeps for an earlier map must move too.
 - **One block can move too (LaamuMaps 2.6.0).** When many drives agree that a block is off, the app asks, and then moves it, up to 3 metres (2.9.0). The same `map.moved` is told, with only the houses of that block. `move` then changes only spots on the block and gives every other spot back as it was, so call it for every spot of a line. `drawing` is `null` for Fonadhoo's own drawing. `turn` 0 and `size` 1 do not prove that only a block moved: a whole island can slide without turning. Ask `move` for a spot very far away: only a block gives it back unchanged.
+- **A block can move without a question (LaamuMaps 2.11.0).** On drawings where "Move blocks by itself" is on, such as the nine islands. The same `map.moved`, with `user: null`. Undo tells it again with the way back.
 - **The parts of a drawing can get their right size (LaamuMaps 2.9.0).** Each part is moved, turned and stretched in its own way, and `map.moved` is told once for the whole drawing. `turn` is 0 and `size` is 1 then: only `move(x, y)` knows it. Spots between two parts are moved smoothly.
 - **A new drawing can take the place of older ones (LaamuMaps 2.10.0).** The houses that are on both keep their ids. `map.moved` is told for the change, so lines and spots go along. A house that is not on the new drawing has no place on the map any more (`loose`), but everything on it stays.
 - **Hidden islands.** Until its switch is on, people who are not signed in get nothing of an island. Before a module answers them about a spot, it asks `app.islandAt(t, x, y)` and looks at `open`; for a house: `a.location_id IN (SELECT id FROM locations WHERE shown)`.
