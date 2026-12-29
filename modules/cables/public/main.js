@@ -5,7 +5,7 @@ import { S, forMap, ready, reset, tap, thin } from './show.js';
 import { drawLine, detailCard, endDraw } from './draw.js';
 import { moreCard, housesTool, placeSpot, spotForm } from './tools.js';
 import { pickFile } from './file.js';
-const can = r => app.can(r), draws = () => can('lines') && !app.offline(), count = n => `${n} ${n === 1 ? 'line' : 'lines'}`;
+const can = (r, at) => app.can(r, at), draws = () => can('lines') && !app.offline(), count = n => `${n} ${n === 1 ? 'line' : 'lines'}`;
 
 /* ---------- the card of the module ---------- */
 function summary() {
@@ -21,12 +21,14 @@ function depthPage(back) {
   const N = Object.keys(KIND).flatMap(k => ['main', 'house'].map(part => [k, part, L.real.filter(l => l.k === k && (l.part ?? 'main') === part && l.d == null).length])).filter(x => x[2]);
   page('Lines without depth', { back, sub: 'Write one depth for all of them. You can change each line later.' }, N.length ? N.map(([k, part, n]) => { const f = form('Set the depth', async f => { const v = Number(String(f.get('d')).replace(',', '.')); if (!(v > 0 && v <= 160)) throw Error('Write the depth in feet, such as 2.5.'); if (!await ask(`Set ${v} ft for ${count(n)}?`, 'Lines that have a depth stay as they are.', 'Set')) return; const r = await api('POST', 'x/cables/depth', { k, part, d: Math.round(v * .3048 * 100) / 100 }); clean(); toast(`Depth set for ${count(r.n)}`); await app.reload(); depthPage(back); }, input('Depth in feet', 'd', '', { inputMode: 'decimal', required: true })); return [h('h3', {}, `${KIND[k].name}: ${part === 'house' ? 'lines to houses' : 'main cables and pipes'}, ${n}`), f]; }) : h('p.sub', {}, 'Every line has a depth.'));
 }
+// Lines this person may change that have no depth yet.
+const bare = () => L.real.filter(l => l.d == null && !l.ro && l.part !== undefined);
 const linesPage = safe(async back => {
   const [files, rem, o] = await Promise.all([can('lines') ? api('GET', 'x/cables/files') : [], api('GET', 'lines/removed'), can('settings') || can('map') || can('fields') ? api('GET', 'options') : {}]), again = () => linesPage(back), unit = app.unit();
   page('All lines', { back: back ?? (() => closePage()), sub: 'From your drawing, or drawn in the app' }, card(Object.entries(KIND).map(([k, t]) => { const R = L.real.filter(l => l.k === k), s = L.samples.some(l => l.k === k); return item(t.icon, t.name, R.length ? `${count(R.length)}${unit ? `, ${metres(R.reduce((s, l) => s + lengthOf(l.p), 0) * unit)}` : ''}` : s ? 'Only samples' : 'None', !R.length && s ? tag('Sample', 'wn') : null); })),
-    draws() && card(item('up', 'Bring in a cabling file', 'From Illustrator (.ai) or PDF', null, pickFile), L.real.some(l => l.d == null) && item('ruler', 'Lines without depth', count(L.real.filter(l => l.d == null).length), null, () => depthPage(again))),
+    draws() && card(item('up', 'Bring in a cabling file', 'From Illustrator (.ai) or PDF', null, pickFile), bare().length > 0 && item('ruler', 'Lines without depth', count(bare().length), null, () => depthPage(again))),
     files.length > 0 && [h('h3', {}, 'Files you brought in'), card(files.map(f => item('file', f.name, `${KIND[f.k].name}, ${count(f.n)}, ${f.c} points, ${when(f.at)}`, tag(f.gone ? 'Put back' : 'Take back'), safe(async () => { if (!f.gone && !await ask('Take this file back?', 'All its lines and points go off the map. You can put them back here.', 'Take back', 'Keep it', true)) return; await api('PUT', 'x/cables/file/' + f.id, f.gone ? { back: true } : { remove: true }); await app.reload(); toast(f.gone ? 'Put back' : 'Taken back'); await again(); }))))],
-    'samples' in o && card(sw('Show sample lines', 'Only to people who sign in, and only until a layer has real lines', o.samples, flip(on => api('PUT', 'samples', { on }), () => app.reload()))), h('.note', {}, h('span', {}, 'Upload your SVG in Settings, Map file. Name the layers Electricity, Fiber, Water and Sewerage. Details typed here stay when you upload again.')),
+    'samples' in o && (can('map', 'all') || can('lines', 'all')) && card(sw('Show sample lines', 'Only to people who sign in, and only until a layer has real lines', o.samples, flip(on => api('PUT', 'samples', { on }), () => app.reload()))), h('.note', {}, h('span', {}, 'Upload your SVG in Settings, Map file. Name the layers Electricity, Fiber, Water and Sewerage. Details typed here stay when you upload again.')),
     rem.length > 0 && [h('h3', {}, 'Removed lines'), card(rem.map(l => item(KIND[l.k].icon, l.n || `${KIND[l.k].name} line`, `Removed ${when(l.at)}`, tag('Put back'), safe(async () => { await api('PUT', 'lines/' + l.id, { back: true }); await app.reload(); toast('Put back'); await again(); }))))]);
 });
 // What a new drawing changes.
@@ -40,8 +42,8 @@ function publicItems(o) {
 export default function start() {
   endDraw(); reset(); const V = view(), looks = () => can('map') || can('lines');
   L.where = id => { const u = find(id); return u ? title(u) : null; };
-  L.more = l => draws() && [h('.two', {}, btn('Details', 'pen', () => detailCard(l), '.soft'), thin(l) ? btn('Go on, move', 'fit', () => drawLine(l), '.soft') : btn('Houses', 'home', () => housesTool(l), '.soft')), btn('More tools', 'plus', () => moreCard(l, drawLine), '.soft')];
-  S.more = o => draws() && h('.two', {}, btn('Details', 'pen', () => spotForm(o), '.soft'), btn('Move', 'fit', () => placeSpot(o), '.soft'));
+  L.more = l => draws() && !l.ro && l.part !== undefined && [h('.two', {}, btn('Details', 'pen', () => detailCard(l), '.soft'), thin(l) ? btn('Go on, move', 'fit', () => drawLine(l), '.soft') : btn('Houses', 'home', () => housesTool(l), '.soft')), btn('More tools', 'plus', () => moreCard(l, drawLine), '.soft')];
+  S.more = o => draws() && !o.ro && h('.two', {}, btn('Details', 'pen', () => spotForm(o), '.soft'), btn('Move', 'fit', () => placeSpot(o), '.soft'));
   return { ...V, tap,
     map: m => { V.map(m); S.spots = m.spots ?? []; S.sel = null; },
     lines: () => { ready(); return forMap(V.lines()); },

@@ -24,7 +24,7 @@ export function rowsBox(u, a, b) {
 const state = b => { const o = openNow(b); return o ? o.on ? [', ', h('span.on9', {}, 'open'), ` until ${o.till}`] : ', closed now' : ''; };
 // "plain" is the list as everyone sees it.
 export function bizList(u, a, plain) {
-  const L0 = a?.biz ?? (u.b ?? []).map(b => ({ id: b.id, en: b.en, dv: b.dv, type: b.t, public: !b.p })), ed = !plain && A().can('edit') && !A().offline(), L = plain ? L0.filter(b => b.public !== false) : L0, add = ed && !u.loose && !u.biz; if (!L.length && !add) return null;
+  const L0 = a?.biz ?? (u.b ?? []).map(b => ({ id: b.id, en: b.en, dv: b.dv, type: b.t, public: !b.p })), ed = !plain && A().can('edit', u) && !A().offline(), L = plain ? L0.filter(b => b.public !== false) : L0, add = ed && !u.loose && !u.biz; if (!L.length && !add) return null;
   return h('.rws', {}, L.length > 0 && h('.gh', {}, u.place ? 'In this place' : 'In this house'), h('.card', {}, L.map(b => h('button.it', { type: 'button', onclick: () => { const e = find('b' + b.id); if (ed) A().leaving(() => bizForm(u, b, a)); else A().open(e, false); } }, badge(b.type, 36), h('div', {}, h('b', { dir: 'auto' }, b.en || b.dv), h('small', {}, KIND[b.type][0], state(b), b.public === false && ', not public')), icon('next', 17))), add && h('button.it.add9', { type: 'button', onclick: () => A().leaving(() => placeBiz(u)) }, h('i.gi', {}, icon('plus', 19)), h('div', {}, h('b', {}, 'Add a business')))));
 }
 

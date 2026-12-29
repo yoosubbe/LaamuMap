@@ -41,7 +41,7 @@ export function houseTools({ need, str, log, tell, whole }) {
     // island: the number of its island, Fonadhoo without it.
     async create(t, name, island = 1) { const id = await nextId(t); await t('INSERT INTO addresses(id,name_en,is_address,unverified,location_id) VALUES($1,$2,true,false,$3)', [id, name, island]); return id; },
     async contact(t, id, tel) {
-      const f = (await t("SELECT id FROM detail_fields WHERE lower(label)='contact number' AND NOT hidden LIMIT 1"))[0]?.id ?? (await t("INSERT INTO detail_fields(label,kind,position) SELECT 'Contact number','phone',coalesce(max(position),0)+1 FROM detail_fields RETURNING id"))[0].id;
+      const f = (await t("SELECT id FROM detail_fields WHERE lower(label)='contact number' AND NOT hidden LIMIT 1"))[0]?.id ?? (await t("INSERT INTO detail_fields(label,kind,about,position) SELECT 'Contact number','phone','contact',coalesce(max(position),0)+1 FROM detail_fields RETURNING id"))[0].id;
       await t('INSERT INTO address_details VALUES($1,$2,$3) ON CONFLICT(address_id,field_id) DO UPDATE SET value=$3', [id, f, tel]);
     },
     // Only a house that never had a plot. Modules say no, or remove their own things, when they hear "house.removing".
@@ -56,7 +56,7 @@ export function houseTools({ need, str, log, tell, whole }) {
     async assign(t, user, id, to, how) {
       whole();
       const [h] = await t(`SELECT a.*,${PLACED} placed FROM addresses a WHERE id=$1`, [id]); need(h && !h.place_id, 'This house was not found.', 404); need(!h.placed, 'This house already has its place on the map.', 409); const [x] = await t('SELECT coalesce(place_id,id) id FROM addresses WHERE id=$1', [String(to ?? '')]), [p] = x ? await t(`SELECT a.*,${PLACED} placed FROM addresses a WHERE id=$1`, [x.id]) : []; need(p?.placed && p.id !== h.id, 'Choose a plot on the map.'); await t('SELECT 1 FROM addresses WHERE id=ANY($1) FOR UPDATE', [[h.id, p.id]]);
-      const named = !!(p.name_en || p.name_dv), rename = how === 'new' && named; if (rename) need(can(user, 'edit'), 'Your account cannot change names.', 403); need(!named || rename || how === 'same', `${p.name_en || p.name_dv} is on this plot. Say if it is the same house.`, 409);
+      const named = !!(p.name_en || p.name_dv), rename = how === 'new' && named; if (rename) need(can(user, 'edit', p.location_id), 'Your account cannot change names.', 403); need(!named || rename || how === 'same', `${p.name_en || p.name_dv} is on this plot. Say if it is the same house.`, 409);
       if (!named || rename) await t('UPDATE addresses SET name_en=$2,name_dv=$3,is_address=true,unverified=false,category_id=coalesce(category_id,$4),plot_number=coalesce(plot_number,$5),updated_at=now() WHERE id=$1', [p.id, h.name_en, h.name_dv, h.category_id, h.plot_number]); else for (const w of [h.name_en, h.name_dv]) await alias(t, p.id, w);
       await t('UPDATE house_names SET address_id=$2 WHERE address_id=$1', [h.id, p.id]);
       await tell(t, 'house.moved', { from: h.id, to: p.id, why: 'assigned', user }); await t('UPDATE businesses SET address_id=$2 WHERE address_id=$1', [h.id, p.id]);
@@ -73,13 +73,13 @@ export function houseTools({ need, str, log, tell, whole }) {
       return alikeIn(H, new Set((await t('SELECT a,b FROM not_same')).map(x => `${x.a},${x.b}`)));
     },
     async different(t, user, a, b) {
-      need(can(user, 'edit'), 'Your account cannot change names.', 403); [a, b] = [String(a), String(b)].sort(); const L = await t('SELECT * FROM addresses WHERE id IN ($1,$2)', [a, b]); need(L.length === 2, 'This house was not found.', 404);
+      [a, b] = [String(a), String(b)].sort(); const L = await t('SELECT * FROM addresses WHERE id IN ($1,$2)', [a, b]); need(L.length === 2, 'This house was not found.', 404); need(can(user, 'edit', L.map(x => x.location_id)), 'Your account cannot change names.', 403);
       await t('INSERT INTO not_same(a,b,by_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [a, b, user.id]); await log(t, user, 'Not the same house', L.map(named).join(' and ')); return {};
     },
     // Two houses become one. Everything of both goes to the house that is left, and "saved" holds what Undo needs.
     async merge(t, user, o) {
-      whole(); need(can(user, 'edit'), 'Your account cannot change names.', 403); need(o.a !== o.b, 'Choose two different houses.');
-      const L = await t(`SELECT a.*,${PLACED} placed FROM addresses a WHERE id=ANY($1) ORDER BY id FOR UPDATE`, [[String(o.a), String(o.b)]]); need(L.length === 2 && L.every(a => !a.place_id), 'One of these houses was not found. Look at the list again.', 409);
+      whole(); need(o.a !== o.b, 'Choose two different houses.');
+      const L = await t(`SELECT a.*,${PLACED} placed FROM addresses a WHERE id=ANY($1) ORDER BY id FOR UPDATE`, [[String(o.a), String(o.b)]]); need(L.length === 2 && L.every(a => !a.place_id), 'One of these houses was not found. Look at the list again.', 409); need(can(user, 'edit', L.map(x => x.location_id)), 'Your account cannot change names.', 403);
       let A = L.find(x => x.id === o.a), B = L.find(x => x.id === o.b); if (!A.placed && B.placed || A.placed === B.placed && B.is_place && !A.is_place) [A, B] = [B, A]; need(!A.placed || !B.placed || A.location_id === B.location_id, 'These houses are on different islands.', 409); need(!(A.is_place && B.is_place), 'Both are joined places. Split one of them first.', 409);
       const en = str(o.en) || null, dv = str(o.dv) || null; need(en || dv, 'Choose the right name.'); const row = ({ placed, ...x }) => x, both = A.placed && B.placed, made = both && !A.is_place;
       let T = A; if (made) { const id = await nextId(t); [T] = await t('INSERT INTO addresses(id,name_en,name_dv,category_id,plot_number,is_place,unverified,is_address,door_x,door_y,location_id,drawing_id) VALUES($1,$2,$3,$4,$5,true,false,true,$6,$7,$8,$9) RETURNING *', [id, en, dv, A.category_id ?? B.category_id, A.plot_number ?? B.plot_number, A.door_x ?? B.door_x, A.door_y ?? B.door_y, A.location_id, A.drawing_id]); }
@@ -105,9 +105,9 @@ export function houseTools({ need, str, log, tell, whole }) {
       S.set = { en, dv }; await t('UPDATE merges SET saved=$2 WHERE id=$1', [merge, JSON.stringify(S)]); await log(t, user, 'Two houses made one', `${named(A)} and ${named(B)}`, null, { name: en ?? dv }); return { id: T.id, merge };
     },
     async unmerge(t, user, merge) {
-      whole(); need(can(user, 'edit'), 'Your account cannot change names.', 403); const [m] = await t('SELECT * FROM merges WHERE id=$1 FOR UPDATE', [Number(merge) || 0]); need(m && !m.undone_at, 'This was already undone.', 409); const S = m.saved, to = m.address_id;
+      whole(); const [m] = await t('SELECT * FROM merges WHERE id=$1 FOR UPDATE', [Number(merge) || 0]); need(m && !m.undone_at, 'This was already undone.', 409); const S = m.saved, to = m.address_id;
       need(!(await t('SELECT 1 FROM merges WHERE address_id=$1 AND undone_at IS NULL AND id>$2', [to, m.id])).length, 'Another house was added after this. Undo that one first.', 409);
-      const [T] = await t('SELECT * FROM addresses WHERE id=$1 FOR UPDATE', [to]); need(T && !T.place_id, 'This house was changed too much since then, so it cannot be undone.', 409);
+      const [T] = await t('SELECT * FROM addresses WHERE id=$1 FOR UPDATE', [to]); need(T && !T.place_id, 'This house was changed too much since then, so it cannot be undone.', 409); need(can(user, 'edit', T.location_id), 'Your account cannot change names.', 403);
       if (S.both) need((await t('SELECT id FROM addresses WHERE id=ANY($1) AND place_id=$2', [S.from.map(f => f.row.id), to])).length === S.from.length, 'This house was changed too much since then, so it cannot be undone.', 409);
       const cur = Object.fromEntries((await t('SELECT field_id,value FROM address_details WHERE address_id=$1', [to])).map(d => [d.field_id, d.value])), first = S.from[0].row.id;
       if (S.made) await t('DELETE FROM address_details WHERE address_id=$1', [to]); else for (const k in S.after) if (cur[k] === S.after[k]) { if (S.before[k]) await t('UPDATE address_details SET value=$3 WHERE address_id=$1 AND field_id=$2', [to, +k, S.before[k]]); else await t('DELETE FROM address_details WHERE address_id=$1 AND field_id=$2', [to, +k]); }

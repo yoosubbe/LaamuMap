@@ -1,7 +1,7 @@
 // The map itself: search, houses, names, the menu, signing in. Everything else is in its own file or in a module.
 import { lifted, $, h, put, icon, toast, store, api, hook, safe, ask, form, input, select, sw, btn, page, closePage, mayLeave, clean, share, seg, num } from './ui.js';
 import { M, KIND, bizAt, roadNameAt, setMap, find, unitOf, partsOf, title, norm, nodv, redraw, kick, select as pick, show, home, homeNext, isleAt, zoomBy, pad, blockOf, view, toScreen, boxOf, atFit, lineAt, start, atStart, LAND, MARK } from './map.js';
-import { app, mods, call, callEach, of, openMods, saveMods, keptMods, dropMods } from './mods.js';
+import { app, mods, call, callEach, of, openMods, saveMods, keptMods, dropMods, sendLeft } from './mods.js';
 import { setNames, called, groupOf, keyOf, inMenu } from './menu.js';
 import { keep } from './db.js';
 import { G, setPlace, layerTap, menu, menuBtn, closeMenu, resetLayers, cancelBusy, drawLines } from './layers.js';
@@ -23,12 +23,13 @@ import { alike, mergePair, undoMerge } from './names.js';
 import { panelSet, panelDraw, panelOff, panelOn, toFront } from './panel.js';
 
 let canFix = false, newFixes = 0, newNames = 0, gate = false, look0 = null, wantSearch = false, me = null, isPublic = false, offline = false, mode = 'view', filter = null, choosing = false;
-const can = r => !!me?.rights.includes(r), wide = () => innerWidth >= 900;
+// Has this person the right? Alone: somewhere. With an island (a number, or a house) there, and with 'all' on every island.
+const can = (r, at) => { if (!me?.rights.includes(r)) return false; const L = me.at?.[r]; return !L || at === undefined || at !== 'all' && L.includes(Number(at && typeof at === 'object' ? at.i ?? 1 : at)); }, wide = () => innerWidth >= 900;
 // The ways to use the map. The first ones belong to the map, the others come from modules.
 // View is the same for everyone, signed in or not. What only some people may see or change is in Names and in the modes of the modules.
-const seesMore = () => !!me && !offline && (['edit', 'details', 'photos', 'addphotos'].some(can) || mods.some(m => m.hooks.rows || m.hooks.house));
+const seesMore = () => !!me && !offline && (['edit', 'details', 'photos', 'addphotos'].some(r => can(r)) || mods.some(m => m.hooks.rows || m.hooks.house));
 M.guest = () => mode === 'view' && !M.preview && !picker;
-const OWN = [{ id: 'view', name: 'View', about: 'Find a house, shop or road', icon: 'eye', can: () => true }, { id: 'edit', name: 'House details', about: 'Names, shops and marks', icon: 'pen', can: seesMore }, { id: 'place', name: 'Set map position', about: 'Fit it to the real place', icon: 'pin', can: () => can('map') && !offline && able() }, { id: 'collect', name: 'Collect map data', about: 'Draw and check roads by driving', icon: 'way', can: () => can('map') && !offline }];
+const OWN = [{ id: 'view', name: 'View', about: 'Find a house, shop or road', icon: 'eye', can: () => true }, { id: 'edit', name: 'House details', about: 'Names, shops and marks', icon: 'pen', can: seesMore }, { id: 'place', name: 'Set map position', about: 'Fit it to the real place', icon: 'pin', can: () => can('map', 'all') && !offline && able() }, { id: 'collect', name: 'Collect map data', about: 'Draw and check roads by driving', icon: 'way', can: () => can('map', 'all') && !offline }];
 const alone = k => k === 'place' || k === 'collect'; // these two have the whole screen
 const modesOf = m => of(m, 'modes').filter(x => x.can() && (!offline || x.offline)), modes = () => M.preview ? [] : [...OWN.filter(m => m.can()), ...mods.flatMap(modesOf)], now = () => modes().find(m => m.id === mode);
 // The other lines of the menu that belong to the main app. Their words can be changed in Settings, Menu names.
@@ -224,8 +225,8 @@ async function openUnit(u, far, full) {
   let a; const id9 = u.house?.id ?? u.id; try { a = await api('GET', 'address/' + id9); } catch (e) { if (n !== asked) return; if (e.status) return toast(e.message); a = { ...u, meters: undefined }; }
   if (n !== asked || M.sel !== u.id) return;
   // A business in Names: its form, or only its window and lines for someone who may not edit.
-  const b = B && a.biz?.find(x => x.id === B.biz.id); if (b) { go(); return can('edit') ? bizForm(u, b, a) : sheet([bizCard(B, a), rowsBox(u, a, { id: b.id, en: b.en, dv: b.dv })], 'mini'); }
-  mode === 'edit' && can('edit') && !full ? editCard(u, a) : u.biz ? sheet(bizCard(u, a), 'mini') : viewCard(u, a); go();
+  const b = B && a.biz?.find(x => x.id === B.biz.id); if (b) { go(); return can('edit', u) ? bizForm(u, b, a) : sheet([bizCard(B, a), rowsBox(u, a, { id: b.id, en: b.en, dv: b.dv })], 'mini'); }
+  mode === 'edit' && can('edit', u) && !full ? editCard(u, a) : u.biz ? sheet(bizCard(u, a), 'mini') : viewCard(u, a); go();
 }
 // The buttons of a house that come from modules, for the small window and the full card.
 const quick = (u, a) => call('quick', u, a).map(q => ({ ...q, go: async () => { if (q.mode) { await setMode(q.mode); if (mode === q.mode) openUnit(find(u.id)); } else q.go(); } }));
@@ -235,12 +236,12 @@ function viewCard(u, a) {
   if (!me) return sheet([head(u, sub), btn('Share', 'share', () => share(title(u), u.id), '.soft'), bizList(u, a)], 'mini');
   const ph = a.photos && photoBox(u, a, c, () => openUnit(find(u.id), false, true)), all = ph && h('.phw', { hidden: true }, ph), P = a.photos ?? [], best = [1, 2].map(n => P.find(p => p.slot === n && p.s === 'live') ?? P.find(p => p.slot === n)).find(Boolean), house = !c || c.icon === 'home', src = best ? '/api/photos/' + best.id : house ? '/house-front.svg' : null;
   const flip = () => { all.hidden = !all.hidden; thumb.setAttribute('aria-expanded', String(!all.hidden)); if (!all.hidden) all.scrollIntoView({ block: 'nearest' }); }, thumb = ph && h('button.thm', { type: 'button', 'aria-label': 'Show the photos large', 'aria-expanded': 'false', onclick: flip, style: src ? null : `background:${c.color}` }, src ? h('img', { src, alt: `Photo of ${title(u)}` }) : icon(c.icon, 30), best && h('span', {}, `${best.slot} of 2`));
-  let first = true; const q = (ic, t, on, o = {}) => { const m = first; first = false; return h((o.href ? 'a' : 'button') + '.qa' + (m ? '.on' : ''), { ...(o.href ? o : { type: 'button', onclick: on }) }, h('i', {}, icon(ic, 21)), t); }, Q = quick(u, a).sort((x, y) => !!y.main - !!x.main), addPh = ph && !offline && (can('photos') || can('addphotos'));
+  let first = true; const q = (ic, t, on, o = {}) => { const m = first; first = false; return h((o.href ? 'a' : 'button') + '.qa' + (m ? '.on' : ''), { ...(o.href ? o : { type: 'button', onclick: on }) }, h('i', {}, icon(ic, 21)), t); }, Q = quick(u, a).sort((x, y) => !!y.main - !!x.main), addPh = ph && !offline && (can('photos', u) || can('addphotos', u));
   sheet([h('.hd.hd4', {}, thumb || bubble(u, 46, 23), h('div', {}, h('h2', { dir: 'auto' }, title(u)), u.en && u.dv && h('.dv', {}, u.dv), sub), h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onclick: () => shut() }, icon('x', 19))), all,
     rowsBox(u, a), bizList(u, a), call('house', u, a),
     own && a.contact && h('.card', {}, h('.rw', {}, h('span', {}, 'Contact number'), h('b', {}, a.contact))),
     D.length ? [h('.gh', {}, 'Details'), h('.card', {}, D.map(d => h('.rw', {}, h('span', {}, d.label), h('b', { dir: 'auto' }, d.kind === 'date' ? new Date(d.value).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : d.value))))] : a.details && h('p.none', {}, 'No details filled in yet.'),
-    h('.qs.row9', {}, Q.map(x => q(x.icon, x.name, x.go)), can('edit') && !offline && q('pen', 'Edit', async () => { await setMode('edit'); openUnit(find(u.id)); }), can('edit') && !offline && !u.loose && !u.biz && q('shop', 'Business', () => app.leaving(() => placeBiz(u))), addPh && q('cam', 'Photo', () => { if (all.hidden) flip(); }), tel && q('phone', 'Call', null, { href: 'tel:' + tel.value.replace(/[^\d+]/g, '') }), q('share', 'Share', () => share(title(u), u.id)))]);
+    h('.qs.row9', {}, Q.map(x => q(x.icon, x.name, x.go)), can('edit', u) && !offline && q('pen', 'Edit', async () => { await setMode('edit'); openUnit(find(u.id)); }), can('edit', u) && !offline && !u.loose && !u.biz && q('shop', 'Business', () => app.leaving(() => placeBiz(u))), addPh && q('cam', 'Photo', () => { if (all.hidden) flip(); }), tel && q('phone', 'Call', null, { href: 'tel:' + tel.value.replace(/[^\d+]/g, '') }), q('share', 'Share', () => share(title(u), u.id)))]);
 }
 
 /* ---------- edit mode ---------- */
@@ -299,7 +300,7 @@ async function pickOne(text, test, done, cancel) { await closePage(true); await 
 
 /* ---------- the menu ---------- */
 // The same lines for everyone's screen: on a phone a panel with large buttons, on a computer a slim bar with one panel beside it.
-const mayset = () => ['people', 'fields', 'map', 'import', 'settings', 'history'].some(can);
+const mayset = () => ['people', 'fields', 'map', 'import', 'settings', 'history'].some(r => can(r));
 let badges = [], hub = null, pageAt = null; // badges: [element, how many]. hub: the group whose panel is open on a computer. pageAt: the group of the page that is open.
 const TONES = ['yellow', 'blue', 'green', 'slate', 'teal', 'orange', 'red'], toneOf = m => { if (TONES.includes(m.tone)) return m.tone; const used = mods.map(x => x.tone), free = ['blue', 'teal', 'orange', 'red', 'yellow'].filter(t => !used.includes(t)); return free[mods.filter(x => x.name && !TONES.includes(x.tone)).indexOf(m) % free.length]; };
 const groupAt = () => mods.find(m => modesOf(m).some(x => x.id === mode))?.id ?? 'map';
@@ -376,12 +377,15 @@ async function boot() {
   me = s.user; setNames(s.menu); app.location = s.location ?? ''; isPublic = !!s.public; gate = s.search !== 'open'; canFix = !!s.fix; G.needLoc = s.loc !== false; G.off = new Set(me ? [] : s.off ?? []); M.turn = G.ok('turn'); hasTerms = !!s.first; visitIs(s.first); look0 = s.signin ?? look0; if (me?.prefs?.size) store.set('size', me.prefs.size); applySize();
   if (s.setup) return s.local ? cover('Welcome', 'Create the first admin account for LaamuMaps.', form('Create admin', async f => { if (f.get('password') !== f.get('again')) throw Error('The two passwords are not the same.'); await api('POST', 'setup', { username: f.get('username'), password: f.get('password') }); clean(); await boot(); }, input('Username', 'username', '', { required: true, autocapitalize: 'none' }), input('Password (at least 8 characters)', 'password', '', { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 }), input('Password again', 'again', '', { type: 'password', autocomplete: 'new-password', required: true }))) : cover('Not ready yet', 'Open the app on the server computer first to create the admin account.');
   if (!me && !isPublic) return cover(look0?.title || 'LaamuMaps', look0?.note, loginForm());
+  // Other rights than before, or no account any more: the copies on this phone go. What waits to be sent stays.
+  const had9 = offline ? null : await keep.get('me'), of9 = u => JSON.stringify([u?.username, [...u?.rights ?? []].sort(), Object.entries(u?.at ?? {}).sort(), u?.isles ?? null]); if (had9 && of9(had9) !== of9(me)) { await keep.wipe(); await dropMods(); }
   if (me?.mustChange) return passwordPage(true);
   await openMods(s.modules); if (kept) { setMap(kept); setPlace(kept); } if (offline && !modes().some(m => m.offline)) return cover('LaamuMaps', 'There is no internet. Connect to the internet and try again.', btn('Try again', null, boot));
   put($('cover')); const want = store.get('mode'), has = modes(); mode = me && !alone(want) && has.some(m => m.id === want) ? want : 'view'; if (offline) mode = has.find(m => m.offline).id; autoFol = !!now()?.follow; M.dots = mode === 'edit' && can('edit');
   if (!offline && needsCopy()) { keep.set('me', me); saveMods(s); }
   topBar(); tools(); hub = mode === 'view' ? null : groupAt(); pageAt = null; side(false, true);
   if (!offline) { try { await loadMap(); } catch (e) { return cover('LaamuMaps', e.message, btn('Try again', null, boot)); } } chips(); redraw(); base(); await callEach('boot', mode); chips(); app.base();
+  if (me && !offline) sendLeft(me.username).then(n => n && toast(`${n} ${n === 1 ? 'reading was' : 'readings were'} still on this phone. Sent, and someone checks ${n === 1 ? 'it' : 'them'}.`));
   if (offline) toast('No internet. You can keep working.'); const u = find(linked()); if (u) openUnit(unitOf(u), true); else if (linked()) { history.replaceState(null, '', '/'); toast('This address is not on the map.'); } if (wantSearch && me) search.focus(); wantSearch = false; countPhotos(); start9();
   for (const f of ['16px Faruma', '16px Figtree', '600 16px Figtree']) document.fonts.load(f, f.includes('Fa') ? 'އ' : 'a').then(redraw);
 }

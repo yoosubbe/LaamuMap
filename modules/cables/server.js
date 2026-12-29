@@ -1,9 +1,10 @@
 // Cables: the underground lines on the map and their details.
+import { setKit } from './kit.js';
 import { workRoutes, pointsFor } from './work.js';
-import { KINDS, lineRoutes, linesFor, svgLayers, previewLines, saveLines, restoreLines, keepSnapshot, moveAlong, anyOpen } from './lines.js';
+import { KINDS, lineRoutes, linesFor, svgLayers, previewLines, saveLines, restoreLines, keepSnapshot, moveAlong, anyOpen, onMine } from './lines.js';
 
 export default function start(app) {
-  const { q, setting, saveSetting, log, can } = app;
+  setKit(app); const { q, setting, saveSetting, log, can } = app;
   workRoutes({ ...app, on: app.on, read: lineRoutes(app) });
   // The house at the end of a line to a house. When two houses change places the cable stays in the ground, so it stays with its plot.
   app.hear('house.moved', async (t, { from, to, merge }) => {
@@ -16,9 +17,14 @@ export default function start(app) {
   });
   app.hear('map.moved', (t, d) => moveAlong(app, t, d));
   return {
-    map: async ({ user }) => ({ ...await linesFor(q, setting, user), ...can(user, 'seelines') && { spots: await pointsFor(q) } }),
+    map: async ({ user }) => {
+      const o = { ...await linesFor(app, q, setting, user), ...can(user, 'seelines', 'any') && { spots: await onMine(app, q, user, ['seelines'], await pointsFor(q)) } };
+      // ro: the person may look at this one, but draws on other islands only.
+      if (can(user, 'lines', 'any') && !can(user, 'lines')) for (const k of ['lines', 'spots']) { const ok = new Set(await onMine(app, q, user, ['lines'], o[k])); for (const x of o[k]) if (!ok.has(x)) x.ro = 1; }
+      return o;
+    },
     // The downloaded map file: a layer of its own for each kind of line. Never the samples.
-    svg: ({ user, island }) => can(user, 'seelines') ? svgLayers(app, q, island) : null,
+    svg: ({ user, island }) => can(user, 'seelines', 'any') ? svgLayers(app, q, island, user) : null,
     // Something to show to people who are not signed in: a kind of line that is switched on and has lines.
     visitors: async () => { const S = await setting('public_lines') ?? {}, on = KINDS.filter(k => S[k] === true); return on.length > 0 && anyOpen(app, q, on); },
     options: async () => ({ lines: await setting('public_lines'), samples: (await setting('samples')) === true }),

@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { can, norm, houses, businesses, PLACED } from './kit.js';
+import { can, at as for9, norm, houses, businesses, PLACED } from './kit.js';
 import { monthOf } from './readings.js';
-import { column, listIsland } from './island.js';
+import { column, listIsland, here, islands } from './island.js';
 import { phoneOf, moveTo, EDIT } from './meters.js';
 import { splitAddress, dateOf, reading, mnum } from './prelist.js';
 import { matcher, ways } from './match.js';
@@ -45,12 +45,14 @@ export async function settle(t, user = null) {
 }
 
 export function printedRoutes({ on, need, str, q, tx, log, changed }) {
-  const full = u => can(u, 'prelist') && can(u, 'addmeters'), lock = t => t('SELECT pg_advisory_xact_lock(1900)');
+  const NO = 'Your account does not have the right to do this.', full = (u, isle) => can(u, 'prelist', isle) && can(u, 'addmeters', isle), lock = t => t('SELECT pg_advisory_xact_lock(1900)');
   const lists = body => { const L = (Array.isArray(body.lists) ? body.lists : []).slice(0, 3); need(L.length && L.reduce((s, l) => s + (l.rows?.length ?? 0), 0) <= 9000, 'No meters were found in this list.'); return KINDS.flatMap(k => L.filter(l => l.kind === k)).map(l => ({ kind: l.kind, title: str(l.title, 80), rows: (Array.isArray(l.rows) ? l.rows : []).map((r, i) => { const type = str(r.type, 10).toUpperCase(); return { n: Number(r.n) > 0 ? Math.floor(+r.n) : i + 1, sub: str(r.sub, 20).replace(/\D/g, ''), name: str(r.name, 200), phone: phoneOf(str(r.phone, 20)) || null, ph: [1, 3].includes(+r.ph) ? +r.ph : null, type: /^[A-Z][A-Z0-9-]*$/.test(type) ? type : null, no: loud(str(r.no, 40)), date: dateOf(str(r.date, 12)), last: reading(str(r.last, 20)) }; }).filter(r => r.no.length > 2) })); };
   // Which meter and which house every row means. Nothing is saved here.
-  async function plan(t, L) {
-    const island = await listIsland(t), M = await matcher(t, island), Mt = await t('SELECT id::int,address_id a,kind,meter_number no,sub,net FROM meters WHERE active ORDER BY id'), bySub = new Map(), byNo = new Map(), home = new Map(); for (const m of Mt) { byNo.set(m.kind + mnum(m.no), m); if (m.sub) { const k = m.kind + m.sub, S = bySub.get(k); S ? S.push(m) : bySub.set(k, [m]); if (m.a) home.set(m.sub, m.a); } }
-    const G = new Map(), group = (key, o) => { let g = G.get(key); if (!g) G.set(key, g = { key, meters: 0, ...o }); return g; }, at = id => { const a = M.of.get(id); return group(id, { id, name: a?.en || a?.dv || '', placed: !!a?.placed }); }, where = new Map(), out = [], net = [], names = new Set(L.flatMap(l => l.rows.map(r => norm(r.name)))), made = new Map(), taken = new Set(byNo.keys()), mine = new Set();
+  async function plan(t, L, user) {
+    // Someone with rights on some islands: the meters of the others stay as they are, only their numbers are taken.
+    const island = await listIsland(t, user, 'prelist'); need(full(user, island), NO, 403);
+    const M = await matcher(t, island), all = await t(`SELECT id::int,address_id a,kind,meter_number no,sub,net,coalesce(${here(user, 'prelist')} AND ${here(user, 'addmeters')},false) mine FROM meters m WHERE active ORDER BY id`), Mt = all.filter(m => m.mine || !m.a), bySub = new Map(), byNo = new Map(), home = new Map(); for (const m of Mt) { byNo.set(m.kind + mnum(m.no), m); if (m.sub) { const k = m.kind + m.sub, S = bySub.get(k); S ? S.push(m) : bySub.set(k, [m]); if (m.a) home.set(m.sub, m.a); } }
+    const G = new Map(), group = (key, o) => { let g = G.get(key); if (!g) G.set(key, g = { key, meters: 0, ...o }); return g; }, at = id => { const a = M.of.get(id); return group(id, { id, name: a?.en || a?.dv || '', placed: !!a?.placed }); }, where = new Map(), out = [], net = [], names = new Set(L.flatMap(l => l.rows.map(r => norm(r.name)))), made = new Map(), taken = new Set(all.map(m => m.kind + mnum(m.no))), mine = new Set();
     for (const l of L) if (l.kind !== 'net') {
       const subs = new Set(l.rows.map(r => r.sub)), twice = new Map(); for (const r of l.rows) { const k = mnum(r.no), S = twice.get(k); S ? S.push(r) : twice.set(k, [r]); }
       for (const r of l.rows) {
@@ -69,12 +71,12 @@ export function printedRoutes({ on, need, str, q, tx, log, changed }) {
     for (const g of G.values()) g.state = g.placed ? 'same' : M.maybe(g.name).length ? 'like' : 'none';
     return { island, out, net, G: [...G.values()] };
   }
-  on('POST', 'printed/check', 'prelist', async ({ user, body }) => {
-    need(full(user), 'Your account does not have the right to do this.', 403); const L = lists(body), { out, net, G } = await plan(q, L), n = k => { const V = G.filter(g => g.state === k && g.meters); return { houses: V.length, meters: V.reduce((s, g) => s + g.meters, 0), names: V.slice(0, 400).map(g => [g.name, g.meters]) }; };
+  on('POST', 'printed/check', for9('prelist'), async ({ user, body }) => {
+    const L = lists(body), { out, net, G } = await plan(q, L, user), n = k => { const V = G.filter(g => g.state === k && g.meters); return { houses: V.length, meters: V.reduce((s, g) => s + g.meters, 0), names: V.slice(0, 400).map(g => [g.name, g.meters]) }; };
     return { same: n('same'), like: n('like'), none: n('none'), meters: out.length, fresh: out.filter(x => !x.m).length, net: net.length, lost: net.filter(x => !x.found).length, look: out.filter(x => x.look).length + net.filter(x => x.found && x.look).length };
   });
-  on('POST', 'printed/save', 'prelist', ({ user, body }) => tx(async t => {
-    need(full(user), 'Your account does not have the right to do this.', 403); const L = lists(body); await lock(t); const { island, out, net, G } = await plan(t, L), now = monthOf(), sum = { meters: out.length, added: 0, readings: 0, waiting: 0, kept: 0, net: 0, lost: 0, look: 0 }, say = 'UPDATE meters SET look=CASE WHEN looked IS DISTINCT FROM $2 THEN $2 END WHERE id=$1 AND look IS DISTINCT FROM $2';
+  on('POST', 'printed/save', for9('prelist'), ({ user, body }) => tx(async t => {
+    const L = lists(body); await lock(t); const { island, out, net, G } = await plan(t, L, user), now = monthOf(), sum = { meters: out.length, added: 0, readings: 0, waiting: 0, kept: 0, net: 0, lost: 0, look: 0 }, say = 'UPDATE meters SET look=CASE WHEN looked IS DISTINCT FROM $2 THEN $2 END WHERE id=$1 AND look IS DISTINCT FROM $2';
     for (const g of G) if (!g.id && g.meters) g.id = await houses.create(t, g.name, island);
     const have = new Map(), S = new Map(); for (const x of await t('SELECT address_id a,kind,fee,business::int FROM meters WHERE active AND address_id=ANY($1)', [G.map(g => g.id)])) { const V = have.get(x.a); V ? V.push(x) : have.set(x.a, [x]); } for (const b of await businesses.list(t)) { const V = S.get(b.house); V ? V.push(b) : S.set(b.house, [b]); }
     for (const x of out) {
@@ -86,7 +88,7 @@ export function printedRoutes({ on, need, str, q, tx, log, changed }) {
       }
     }
     // The last readings of the list. A month that has a reading keeps it.
-    const R = new Map(), ok = can(user, 'check'), I = []; for (const c of await t("SELECT meter_id::int id,to_char(month,'YYYY-MM') AS m,value::float v,status s FROM readings WHERE status<>'replaced' AND meter_id=ANY($1)", [out.filter(x => x.m).map(x => x.id)])) { const V = R.get(c.id); V ? V.push(c) : R.set(c.id, [c]); }
+    const R = new Map(), ok = can(user, 'check', island), I = []; for (const c of await t("SELECT meter_id::int id,to_char(month,'YYYY-MM') AS m,value::float v,status s FROM readings WHERE status<>'replaced' AND meter_id=ANY($1)", [out.filter(x => x.m).map(x => x.id)])) { const V = R.get(c.id); V ? V.push(c) : R.set(c.id, [c]); }
     for (const x of out) {
       const { r } = x; if (r.last === null || !r.date) continue; const M = r.date.slice(0, 7); if (M > now) continue; const V = R.get(x.id) ?? [], e = V.find(c => c.m === M); if (e) { if (e.v !== +r.last) sum.kept++; continue; }
       const lo = V.filter(c => c.m < M).sort((a, b) => a.m < b.m ? 1 : -1)[0], hi = V.filter(c => c.m > M).sort((a, b) => a.m < b.m ? -1 : 1)[0], good = ok && !(lo?.v > +r.last) && !(hi?.v < +r.last); I.push([x.id, M + '-01', r.last, r.date + 'T12:00:00+05:00', good, !lo, x.l.title]); good ? sum.readings++ : sum.waiting++;
@@ -99,14 +101,14 @@ export function printedRoutes({ on, need, str, q, tx, log, changed }) {
   }).then(r => { changed(); return r; }));
 
   // Names that still wait for their house, with the houses it could be.
-  on('GET', 'printed/open', 'addmeters', async ({ user }) => { const W = await waiting(q), M = await matchers(q, W); return W.map(({ phone, i, ...w }) => ({ ...w, ...(can(user, 'details') && phone && { phone }), maybe: M.get(i).maybe(w.name) })); });
-  on('PUT', 'printed/(p\\d+)', 'addmeters', ({ user, m, body }) => tx(async t => {
+  on('GET', 'printed/open', for9('addmeters'), async ({ user }) => { const W = (await waiting(q)).filter(w => can(user, 'addmeters', w.i)), M = await matchers(q, W); return W.map(({ phone, i, ...w }) => ({ ...w, ...(can(user, 'contacts', i) && phone && { phone }), maybe: M.get(i).maybe(w.name) })); });
+  on('PUT', 'printed/(p\\d+)', for9('addmeters', c => islands(q).houses([c.m[1], c.body.to])), ({ user, m, body }) => tx(async t => {
     await lock(t); const w = (await waiting(t)).find(x => x.id === m[1]); need(w, 'This one is done already.', 409);
     if (Array.isArray(body.not)) { for (const id of body.not.slice(0, 20)) await t('INSERT INTO meter_reading_other_house(name,address_id,by_id) SELECT $1,id,$3 FROM addresses WHERE id=$2 ON CONFLICT DO NOTHING', [norm(w.name), String(id), user.id]); return {}; }
     return { id: await place(t, user, w.id, body.to, w.name) };
   }).then(r => { if (r.id) changed(); return r; }));
   // One meter with something to look at: a person said it is right.
-  on('PUT', 'meters/(\\d+)/right', EDIT, ({ user, m }) => tx(async t => { const [x] = await t('UPDATE meters SET looked=look,look=NULL WHERE id=$1 AND active AND look IS NOT NULL RETURNING meter_number no,looked', [m[1]]); if (x) await log(t, user, 'Meter checked', x.no, null, { note: x.looked }); return {}; }));
+  on('PUT', 'meters/(\\d+)/right', for9(EDIT, c => islands(q).meters([c.m[1]])), ({ user, m }) => tx(async t => { const [x] = await t('UPDATE meters SET looked=look,look=NULL WHERE id=$1 AND active AND look IS NOT NULL RETURNING meter_number no,looked', [m[1]]); if (x) await log(t, user, 'Meter checked', x.no, null, { note: x.looked }); return {}; }));
   async function place(t, user, id, to, name) {
     const [p] = await t(`SELECT a.id,a.name_en,a.name_dv,a.plot_number n,${PLACED} placed FROM addresses a WHERE a.id=(SELECT coalesce(place_id,id) FROM addresses WHERE id=$1)`, [String(to ?? '')]); need(p?.placed, 'Choose a plot on the map.'); await t('SELECT 1 FROM addresses WHERE id=ANY($1) FOR UPDATE', [[id, p.id]]);
     await t('DELETE FROM meter_reading_other_house WHERE name=$1 AND address_id=$2', [norm(name), p.id]); const n = await bind(t, user, id, p.id, name); await log(t, user, 'House found for a list name', `${name}, on ${p.name_en || p.name_dv || (p.n ? `plot ${p.n}` : 'a plot without a name')}, ${n} ${n === 1 ? 'meter' : 'meters'}`); return p.id;

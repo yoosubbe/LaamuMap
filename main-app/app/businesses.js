@@ -1,5 +1,5 @@
 // Shops, cafés and restaurants in the houses. A house can have several, and each keeps its number for ever.
-import { can } from './rights.js';
+import { can, at, homeSql } from './rights.js';
 import { within, onEdge } from './public/cut.js';
 import { PLACED } from './houses.js';
 import { SHOWN, isleOf } from './islands.js';
@@ -21,12 +21,14 @@ export const businessTools = () => ({
   get: async (t, id) => (await t(`SELECT ${SEE} FROM businesses WHERE id=$1`, [Number(id) || 0]))[0] ?? null,
 });
 // For the map: only what is drawn or searched. People who are not signed in never hear of one that is not public.
-export const onMap = (q, user) => q(`SELECT b.id,b.address_id a,b.name_en en,b.name_dv dv,b.type t,b.whole w,b.x,b.y,CASE WHEN b.also<>'{}' THEN b.also END o${user ? ',CASE WHEN NOT b.public THEN true END p' : ''},b.location_id i,b.drawing_id d FROM businesses b LEFT JOIN addresses a ON a.id=b.address_id WHERE ${user ? '' : 'b.public AND '}(a.id IS NOT NULL AND ${user ? '' : `${SHOWN} AND `}${PLACED} OR b.address_id IS NULL${user ? '' : ` AND ${ALONE}`}) ORDER BY b.id`).then(L => L.map(b => Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null && v !== false))));
+export const onMap = (q, user) => q(`SELECT b.id,b.address_id a,b.name_en en,b.name_dv dv,b.type t,b.whole w,b.x,b.y,CASE WHEN b.also<>'{}' THEN b.also END o${user ? ',CASE WHEN NOT b.public THEN true END p' : ''},b.location_id i,b.drawing_id d FROM businesses b LEFT JOIN addresses a ON a.id=b.address_id WHERE (a.id IS NOT NULL AND ${PLACED} OR b.address_id IS NULL) AND (${homeSql(user, 'coalesce(a.location_id,b.location_id)')} OR b.public AND (a.id IS NOT NULL AND ${SHOWN} OR b.address_id IS NULL AND ${ALONE})) ORDER BY b.id`).then(L => L.map(b => Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null && v !== false))));
 export const ofHouse = (q, user, id) => q(`SELECT id,name_en en,name_dv dv,also,type,whole,x,y,phone,week,friday,note,public FROM businesses WHERE address_id=$1 ${user ? '' : 'AND public'} ORDER BY id`, [id]);
 
-export const oneAlone = async (q, user, id) => (await q(`SELECT id,name_en en,name_dv dv,also,type,whole,x,y,phone,week,friday,note,public,location_id i FROM businesses b WHERE id=$1 AND address_id IS NULL ${user ? '' : `AND public AND ${ALONE}`}`, [id]))[0] ?? null;
+export const oneAlone = async (q, user, id) => (await q(`SELECT id,name_en en,name_dv dv,also,type,whole,x,y,phone,week,friday,note,public,location_id i FROM businesses b WHERE id=$1 AND address_id IS NULL AND (${homeSql(user, 'b.location_id')} OR public AND ${ALONE})`, [id]))[0] ?? null;
 
-export function businessRoutes({ on, need, str, tx, log, changed, host, hours }) {
+export function businessRoutes({ on, need, str, tx, log, changed, host, hours, islesOf, q }) {
+  // The islands that a change touches: where it stands now, and where the pin or the house is.
+  const pinned = async b => Number.isFinite(Number(b.x)) && Number.isFinite(Number(b.y)) && b.x != null ? [(await isleOf(q, Number(b.x), Number(b.y))).location] : [], ofBiz = async id => (await q('SELECT coalesce(a.location_id,b.location_id) i FROM businesses b LEFT JOIN addresses a ON a.id=b.address_id WHERE b.id=$1', [id])).map(b => b.i);
   const num = v => v == null || v === '' ? null : Number(v), names = v => { const L = (Array.isArray(v) ? v : String(v ?? '').split(/[,،\n]/)).map(x => str(x, 80)).filter(Boolean); need(L.length <= 12, 'Twelve common names are enough.'); return [...new Map(L.map(x => [x.toLowerCase(), x])).values()]; };
   // Checks what the form sends. The pin has to be on the house, or close beside it.
   const read = async (t, b, house) => {
@@ -37,11 +39,11 @@ export function businessRoutes({ on, need, str, tx, log, changed, host, hours })
     const [a] = await t(`SELECT a.*,${PLACED} placed FROM addresses a WHERE id=$1`, [house]); need(a && !a.place_id && a.placed, 'This address was not found.', 404); if (v.x !== null) need((await landOf(t, [house])).near(v.x, v.y) < 45, 'The pin is too far from this house.'); return [{ ...v, address_id: a.id, location_id: null, drawing_id: null }, a];
   };
   const cols = v => Object.entries(v), house = a => a.name_en || a.name_dv || (a.plot_number ? `Plot ${a.plot_number}` : a.id), done = p => p.then(r => { changed(); return r; });
-  on('POST', 'businesses', 'edit', ({ user, body }) => done(tx(async t => {
+  on('POST', 'businesses', at('edit', c => c.body.alone === true ? pinned(c.body) : islesOf([c.body.house])), ({ user, body }) => done(tx(async t => {
     const [v, a] = await read(t, body, body.alone === true ? null : str(body.house, 20)), C = cols(v), [r] = await t(`INSERT INTO businesses(added_by,${C.map(c => c[0])}) VALUES($1,${C.map((_, i) => '$' + (i + 2))}) RETURNING id`, [user.id, ...C.map(c => c[1])]);
     await log(t, user, a ? 'Business added' : 'Place added', named(v), null, { ...(a && { house: house(a) }), type: v.type, public: v.public }); return r;
   })));
-  on('PUT', 'businesses/(\\d+)', 'edit', ({ user, m, body }) => done(tx(async t => {
+  on('PUT', 'businesses/(\\d+)', at('edit', async c => [...await ofBiz(c.m[1]), ...c.body.remove ? [] : c.body.alone === true ? await pinned(c.body) : await islesOf([c.body.house])]), ({ user, m, body }) => done(tx(async t => {
     const [o] = await t('SELECT * FROM businesses WHERE id=$1 FOR UPDATE', [m[1]]); need(o, 'This business was not found.', 404);
     if (body.remove) { if (o.address_id) { host.whole(); await host.tell(t, 'business.removed', { id: o.id, house: o.address_id, user }); } await t('DELETE FROM businesses WHERE id=$1', [o.id]); await log(t, user, o.address_id ? 'Business removed' : 'Place removed', named(o)); return {}; }
     const to = body.alone === true ? null : str(body.house, 20) || o.address_id, [v, a] = await read(t, body, to), C = cols(v), before = {}, after = {};

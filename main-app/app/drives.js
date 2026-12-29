@@ -3,22 +3,22 @@
 import { fromLl, okPlace, distance } from './public/geo.js';
 import { within } from './public/cut.js';
 import { betterRoad, thin, closest, even, SURE } from './public/measure.js';
-import { placeNow } from './islands.js';
+import { placeNow, isleSql } from './islands.js';
 import { OPEN } from './public/openmap.js';
 const r6 = v => Math.round(v * 1e6) / 1e6, r1 = v => Math.round(v * 10) / 10, good = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 85 && Math.abs(p[1]) <= 180;
 const long = P => P.reduce((s, p, i) => i ? s + distance(P[i - 1][0], P[i - 1][1], p[0], p[1]) : 0, 0);
 
 // Does a spot lie on an island with houses that is not public yet? null when there is no such island.
-const hiddenOn = async q => { const H = (await q('SELECT coast FROM locations l WHERE NOT shown AND coast IS NOT NULL AND EXISTS(SELECT 1 FROM drawings WHERE location_id=l.id)')).map(l => l.coast); return p => H.some(c => within(c, p[0], p[1])); };
+const hiddenOn = async (q, all) => { const H = (await q(`SELECT coast FROM locations l WHERE NOT ${isleSql(all, 'l.id')} AND coast IS NOT NULL AND EXISTS(SELECT 1 FROM drawings WHERE location_id=l.id)`)).map(l => l.coast); return p => H.some(c => within(c, p[0], p[1])); };
 // The roads in the numbers of the map. all: for people with an account. Others do not get the parts on an island with houses that is not public yet.
 // map: for people who may change the map. Only they learn which pieces are checked.
 export async function drivenOn(q, all, map) {
   const P = await placeNow(q); if (!okPlace(P)) return []; const D = await q('SELECT id,points p,width w,seen,drives n,spots k,hand FROM driven_roads ORDER BY id'); if (!D.length) return [];
-  const hid = all ? () => false : await hiddenOn(q), O = [];
+  const hid = all === true ? () => false : await hiddenOn(q, all), O = [];
   for (const d of D) { let part = []; const K = (d.k ?? []).filter(k => (k[2] || map && k[3] >= SURE && k[4] >= SURE) && !hid(k)).map(k => [...fromLl(P, k[0], k[1]).map(r1), k[2], ...map && k[3] >= SURE && k[4] >= SURE ? [1] : []]), end = () => { if (part.length > 1) O.push({ id: d.id, p: part, w: d.w, ...d.n > 1 && { n: d.n }, ...!d.seen && { h: 1 }, ...d.hand && { hand: 1 }, ...K.length && { k: K } }); part = []; }; for (const p of d.p) if (hid(p)) end(); else part.push(fromLl(P, ...p).map(r1)); end(); } return O;
 }
 // Widths that a person set for pieces of the open map.
-export async function widthsOn(q, all) { const P = await placeNow(q); if (!okPlace(P)) return []; const hid = all ? () => false : await hiddenOn(q); return (await q('SELECT id,points p,width w FROM road_widths ORDER BY id DESC')).filter(r => !r.p.some(hid)).map(r => ({ id: r.id, w: r.w, p: r.p.map(p => fromLl(P, ...p).map(v => Math.round(v * 100) / 100)) })); }
+export async function widthsOn(q, all) { const P = await placeNow(q); if (!okPlace(P)) return []; const hid = all === true ? () => false : await hiddenOn(q, all); return (await q('SELECT id,points p,width w FROM road_widths ORDER BY id DESC')).filter(r => !r.p.some(hid)).map(r => ({ id: r.id, w: r.w, p: r.p.map(p => fromLl(P, ...p).map(v => Math.round(v * 100) / 100)) })); }
 
 // The roads near this drive get their shape again, from their first shape and all drives over them. So it does not matter in which order drives come or go.
 const boxLl = (P, by = 0) => P.reduce((b, p) => [Math.min(b[0], p[0] - by), Math.min(b[1], p[1] - by), Math.max(b[2], p[0] + by), Math.max(b[3], p[1] + by)], [99, 199, -99, -199]), meet = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];

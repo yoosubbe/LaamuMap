@@ -1,6 +1,7 @@
 // The meters of a house, and what happens to them when a house moves.
 import { monthOf, hidden } from './readings.js';
-import { can, houses, businesses } from './kit.js';
+import { can, at, houses, businesses } from './kit.js';
+import { here, islands } from './island.js';
 import { CODE, CODE_COLS } from './codes.js';
 // A contact number is personal: only people who may see the details of houses get it, and only they can change it.
 export const phoneOf = v => { const t = String(v ?? '').trim(); return /^\+?[\d\s-]{3,20}$/.test(t) ? t.replace(/[\s-]/g, '') : t ? null : ''; };
@@ -37,16 +38,18 @@ export async function moveTo(t, ids, to) {
   return moved;
 }
 export function meterRoutes({ on, need, str, q, tx, log, hear, saveSetting }) {
+  const I = islands(q), byHouse = c => I.houses([c.m[1]]), byMeter = c => I.meters([c.m[1]]), byIds = async c => [...await I.meters(Array.isArray(c.body.ids) ? c.body.ids : []), ...await I.houses([c.body.to])];
   // The meters of one house. The list replaces the old one, or only adds to it.
   // Without a house (id is null) it only knows the meter `only`. Each kind of change needs its own right.
-  const may = (user, right) => need(can(user, right), 'Your account does not have the right to do this.', 403);
+  const may = (user, right, isle) => need(can(user, right, isle), 'Your account does not have the right to do this.', 403);
   const saveMeters = async (t, user, id, L, add, only = null) => {
+    const isle = id ? (await t('SELECT location_id::int i FROM addresses WHERE id=$1', [id]))[0].i : 0;
     const before = {}, after = {}, made = [], body = { meters: L }; need(L.length <= 60, 'That is too many meters.');
     const have = new Map((await t('SELECT id::int,kind,label,meter_number,fee,sub,phone,net,business::int FROM meters WHERE active AND (address_id=$1 OR $1::text IS NULL AND address_id IS NULL AND id=$2)', [id, only])).map(x => [x.id, x]));
-    const show = x => `${x.kind}, ${x.label}, ${x.meter_number}${x.net ? ', net meter' : ''}${x.fee ? ', monthly fee' : ''}${x.sub ? `, Sub ${x.sub}` : ''}${S.has(x.business) ? `, for ${S.get(x.business)}` : ''}`, S = new Map((id ? await businesses.list(t, id) : []).map(b => [Number(b.id), b.en || b.dv])), tel = can(user, 'details');
+    const show = x => `${x.kind}, ${x.label}, ${x.meter_number}${x.net ? ', net meter' : ''}${x.fee ? ', monthly fee' : ''}${x.sub ? `, Sub ${x.sub}` : ''}${S.has(x.business) ? `, for ${S.get(x.business)}` : ''}`, S = new Map((id ? await businesses.list(t, id) : []).map(b => [Number(b.id), b.en || b.dv])), tel = can(user, 'contacts', isle);
     if (!add) for (const o of have.values()) {
       if (body.meters.some(x => Number(x.id) === o.id)) continue;
-      may(user, DELETE); const used = (await t('SELECT 1 FROM readings WHERE meter_id=$1 UNION ALL SELECT 1 FROM meter_reading_visits WHERE meter_id=$1 LIMIT 1', [o.id])).length;
+      may(user, DELETE, isle); const used = (await t('SELECT 1 FROM readings WHERE meter_id=$1 UNION ALL SELECT 1 FROM meter_reading_visits WHERE meter_id=$1 LIMIT 1', [o.id])).length;
       await t(used ? 'UPDATE meters SET active=false WHERE id=$1' : 'DELETE FROM meters WHERE id=$1', [o.id]);
       before['meter ' + o.id] = show(o);
     }
@@ -62,9 +65,9 @@ export function meterRoutes({ on, need, str, q, tx, log, hear, saveSetting }) {
       n.net = n.kind === 'electricity' && (x.net === undefined ? o?.net ?? false : !!x.net);
       if (o) {
         const called = (o.phone ?? null) !== n.phone;
-        if (show(o) !== show(n) || called) { may(user, EDIT); await t('UPDATE meters SET kind=$2,label=$3,meter_number=$4,fee=$5,sub=$6,phone=$7,business=$8,net=$9,look=CASE WHEN meter_number=$4 AND sub IS NOT DISTINCT FROM $6 THEN look END WHERE id=$1', [o.id, n.kind, n.label, n.meter_number, n.fee, n.sub, n.phone, n.business, n.net]); before['meter ' + o.id] = show(o); after['meter ' + o.id] = show(n) + (called ? ', contact number changed' : ''); }
+        if (show(o) !== show(n) || called) { may(user, EDIT, isle); await t('UPDATE meters SET kind=$2,label=$3,meter_number=$4,fee=$5,sub=$6,phone=$7,business=$8,net=$9,look=CASE WHEN meter_number=$4 AND sub IS NOT DISTINCT FROM $6 THEN look END WHERE id=$1', [o.id, n.kind, n.label, n.meter_number, n.fee, n.sub, n.phone, n.business, n.net]); before['meter ' + o.id] = show(o); after['meter ' + o.id] = show(n) + (called ? ', contact number changed' : ''); }
       } else {
-        may(user, 'addmeters');
+        may(user, 'addmeters', isle);
         // The number that the house had before meters had their own goes to its first meter. Who sees the number has it in the form already.
         if (id && !tel && !have.size && !made.length) n.phone = phoneOf(await houses.contactOf(t, id)) || null;
         // A second one without a name gets the next number, as on the printed list.
@@ -84,22 +87,22 @@ export function meterRoutes({ on, need, str, q, tx, log, hear, saveSetting }) {
   });
   copy().catch(e => console.error('  Contact numbers for meters: ' + e.message));
   const houseOf = async (t, id) => { const [a] = await t('SELECT id,name_en,name_dv,place_id FROM addresses WHERE id=$1 FOR UPDATE', [id]); need(a && !a.place_id, 'This address was not found.', 404); return a; };
-  on('PUT', 'address/(p\\d+)/meters', ['addmeters', EDIT, DELETE], ({ user, m, body }) => tx(async t => { const a = await houseOf(t, m[1]); need(Array.isArray(body.meters), 'Bad request.'); const r = await saveMeters(t, user, a.id, body.meters); if (Object.keys(r.after).length || Object.keys(r.before).length) await log(t, user, 'Meters changed', a.name_en || a.name_dv || a.id, r.before, r.after); return {}; }));
+  on('PUT', 'address/(p\\d+)/meters', at(['addmeters', EDIT, DELETE], byHouse), ({ user, m, body }) => tx(async t => { const a = await houseOf(t, m[1]); need(Array.isArray(body.meters), 'Bad request.'); const r = await saveMeters(t, user, a.id, body.meters); if (Object.keys(r.after).length || Object.keys(r.before).length) await log(t, user, 'Meters changed', a.name_en || a.name_dv || a.id, r.before, r.after); return {}; }));
   // One meter, from its own form. The other meters of the house stay as they are.
-  on('PUT', 'meters/(\\d+)', [EDIT, DELETE], ({ user, m, body }) => tx(async t => {
+  on('PUT', 'meters/(\\d+)', at([EDIT, DELETE], byMeter), ({ user, m, body }) => tx(async t => {
     const [x] = await t('SELECT address_id a FROM meters WHERE id=$1 AND active', [m[1]]); need(x, 'This meter is no longer in the list.', 404); const a = x.a ? await houseOf(t, x.a) : { id: null, name_en: 'No house' }, id = Number(m[1]);
     const L = (await t('SELECT id::int,kind,label,meter_number number,fee FROM meters WHERE active AND (address_id=$1 OR $1::text IS NULL AND id=$2) ORDER BY id', [a.id, id])).filter(y => !body.remove || y.id !== id).map(y => y.id === id ? { kind: body.kind, label: body.label, number: body.number, fee: body.fee, sub: body.sub, phone: body.phone, business: body.business, net: body.net, id } : y);
     const r = await saveMeters(t, user, a.id, L, false, id); if (Object.keys(r.after).length || Object.keys(r.before).length) await log(t, user, body.remove ? 'Meter removed' : 'Meters changed', a.name_en || a.name_dv || a.id, r.before, r.after); return {};
   }));
   // Which meters of the house are for a business. The others of the house stay as they are.
-  on('PUT', 'meters/business/(\\d+)', EDIT, ({ user, m, body }) => tx(async t => {
+  on('PUT', 'meters/business/(\\d+)', at(EDIT, async c => { const b = await businesses.get(q, Number(c.m[1])); return b ? I.houses([b.house]) : []; }), ({ user, m, body }) => tx(async t => {
     const b = await businesses.get(t, Number(m[1])); need(b, 'This business is no longer there.', 404); const a = await houseOf(t, b.house); need(Array.isArray(body.ids), 'Bad request.');
     const L = await t('SELECT id::int,kind,label,meter_number no,fee,business::int FROM meters WHERE address_id=$1 AND active ORDER BY kind,id', [a.id]), ids = new Set(body.ids.map(Number)), was = L.filter(x => x.business === Number(b.id)), now = L.filter(x => ids.has(x.id)), out = was.filter(x => !ids.has(x.id)); need(now.length === ids.size, 'One of these meters is no longer in this house. Open it again.', 409);
     if (out.length || now.some(x => !was.includes(x))) { await fit(t, out, a.id, true); await t('UPDATE meters SET business=CASE WHEN id=ANY($2) THEN $3::bigint END WHERE id=ANY($1)', [[...out, ...now].map(x => x.id), [...ids], b.id]); await log(t, user, 'Meters of a business changed', b.en || b.dv, { meters: was.map(x => x.no).join(', ') }, { meters: now.map(x => x.no).join(', ') }); }
     return {};
   }));
   // Added while reading: the new meter joins the lists its house is already on this month.
-  on('POST', 'address/(p\\d+)/meters', 'addmeters', ({ user, m, body }) => tx(async t => {
+  on('POST', 'address/(p\\d+)/meters', at('addmeters', byHouse), ({ user, m, body }) => tx(async t => {
     const a = await houseOf(t, m[1]); need(Array.isArray(body.meters) && body.meters.length, 'Fill in the meter first.'); const r = await saveMeters(t, user, a.id, body.meters.map(x => ({ ...x, id: undefined })), true); await joinLists(t, a.id, r.made);
     await log(t, user, 'Meters added', a.name_en || a.name_dv || a.id, null, r.after); return { ids: r.made };
   }));
@@ -107,20 +110,20 @@ export function meterRoutes({ on, need, str, q, tx, log, hear, saveSetting }) {
   on('POST', 'meters', 'addmeters', ({ user, body }) => tx(async t => { const r = await saveMeters(t, user, null, [{ ...body, id: undefined, business: null }], true); await log(t, user, 'Meters added', 'No house', null, r.after); return { ids: r.made }; }));
   // Several meters at once: to another house, off their house, or away.
   const several = async (t, body) => { const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(Number))]; need(ids.length && ids.length <= 500 && ids.every(Number.isSafeInteger), 'Choose the meters first.'); const L = await t('SELECT m.id::int,m.address_id a,m.kind,m.label,m.meter_number no,coalesce(a.name_en,a.name_dv,a.id) house FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=ANY($1) AND m.active ORDER BY m.kind,m.id FOR UPDATE OF m', [ids]); need(L.length === ids.length, 'One of these meters is no longer in the list. Open the list again.', 409); return L; };
-  on('PUT', 'meters/move', MOVE, ({ user, body }) => tx(async t => {
+  on('PUT', 'meters/move', at(MOVE, async c => [...await byIds(c), ...(c.body.to == null ? [0] : [])]), ({ user, body }) => tx(async t => {
     let a = null; if (body.to != null) { need(/^p\d+$/.test(body.to), 'Choose the house first.'); const [x] = await t('SELECT coalesce(place_id,id) id FROM addresses WHERE id=$1', [body.to]); need(x, 'This address was not found.', 404); a = await houseOf(t, x.id); }
     const L = await several(t, body), done = await moveTo(t, L.map(x => x.id), a?.id ?? null), to = a ? a.name_en || a.name_dv || a.id : 'No house', K = L.filter(x => done.some(y => y.id === x.id)), was = Object.fromEntries(K.map(x => [`meter ${x.no}`, x.house ?? 'No house']));
     if (K.length) await log(t, user, a ? 'Meters moved' : 'Meters taken off a house', K.length === 1 ? `${K[0].no}, to ${to}` : `${K.length} meters, to ${to}`, was, Object.fromEntries(Object.keys(was).map(k => [k, to]))); return { moved: K.length };
   }));
-  on('PUT', 'meters/delete', DELETE, ({ user, body }) => tx(async t => {
+  on('PUT', 'meters/delete', at(DELETE, byIds), ({ user, body }) => tx(async t => {
     const L = await several(t, body), ids = L.map(x => x.id), used = (await t('SELECT DISTINCT meter_id::int id FROM (SELECT meter_id FROM readings WHERE meter_id=ANY($1) UNION ALL SELECT meter_id FROM meter_reading_visits WHERE meter_id=ANY($1)) x', [ids])).map(x => x.id);
     await t('UPDATE meters SET active=false WHERE id=ANY($1)', [used]); await t('DELETE FROM meters WHERE id=ANY($1) AND NOT id=ANY($2)', [ids, used]);
     await log(t, user, L.length === 1 ? 'Meter removed' : 'Meters removed', L.length === 1 ? L[0].house ?? 'No house' : `${L.length} meters`, Object.fromEntries(L.map(x => ['meter ' + x.id, `${x.kind}, ${x.label}, ${x.no}, ${x.house ?? 'No house'}`])), {}); return { removed: L.length };
   }));
   // Every meter with its last reading that counts, for the lists of meters. The screen knows the names of the houses.
-  on('GET', 'meters', 'meters', ({ user }) => q(`SELECT m.id::int,m.address_id a,m.kind,m.label,m.meter_number number,m.sub,m.fee,m.ctype,${CODE_COLS},(m.code_name IS NOT NULL OR m.code_category IS NOT NULL) AS own,m.net,m.look,m.list_name ln,m.business::int,${can(user, 'details') ? 'm.phone,' : ''}${hidden(user)} hid,CASE WHEN ${hidden(user)} THEN NULL ELSE r.value::float END v,CASE WHEN ${hidden(user)} THEN NULL ELSE r.back::float END back,CASE WHEN ${hidden(user)} THEN NULL ELSE to_char(r.month,'YYYY-MM') END AS month FROM meters m ${CODE}
-    LEFT JOIN LATERAL (SELECT value,month,back FROM counted WHERE meter_id=m.id ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) r ON true WHERE m.active ORDER BY m.address_id,m.kind,m.id`));
-  on('GET', 'metered', ['addmeters', 'assign', 'read'], () => q('SELECT address_id a,array_agg(id::int ORDER BY id) m FROM meters WHERE active AND address_id IS NOT NULL GROUP BY 1').then(r => Object.fromEntries(r.map(x => [x.a, x.m]))));
+  on('GET', 'meters', at('meters'), ({ user }) => q(`SELECT m.id::int,m.address_id a,m.kind,m.label,m.meter_number number,m.sub,m.fee,m.ctype,${CODE_COLS},(m.code_name IS NOT NULL OR m.code_category IS NOT NULL) AS own,m.net,m.look,m.list_name ln,m.business::int,CASE WHEN ${here(user, 'contacts')} THEN m.phone END phone,${hidden(user)} hid,CASE WHEN ${hidden(user)} THEN NULL ELSE r.value::float END v,CASE WHEN ${hidden(user)} THEN NULL ELSE r.back::float END back,CASE WHEN ${hidden(user)} THEN NULL ELSE to_char(r.month,'YYYY-MM') END AS month FROM meters m ${CODE}
+    LEFT JOIN LATERAL (SELECT value,month,back FROM counted WHERE meter_id=m.id ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) r ON true WHERE m.active AND ${here(user, 'meters')} ORDER BY m.address_id,m.kind,m.id`));
+  on('GET', 'metered', at(['addmeters', 'assign', 'read']), ({ user }) => q(`SELECT address_id a,array_agg(id::int ORDER BY id) m FROM meters m WHERE active AND address_id IS NOT NULL AND ${here(user, 'meters')} GROUP BY 1`).then(r => Object.fromEntries(r.map(x => [x.a, x.m]))));
 
   // Another part of the app moves, joins or removes houses. Everything here runs inside the same change.
   hear('house.moved', async (t, { from, to, why, merge }) => {

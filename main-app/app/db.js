@@ -112,6 +112,8 @@ export async function open(opts) {
   if (!had.has('021')) await tx(async t => { await t(fs.readFileSync(here('021.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('021')"); if (before) nothingLost(before, await countAll(t)); });
   // 2.12.0: the islands are open to everyone, places with a pin.
   if (!had.has('022')) await tx(async t => { await t(fs.readFileSync(here('022.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('022')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.13.0: groups of people with islands.
+  if (!had.has('023')) await tx(async t => { await t(fs.readFileSync(here('023.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('023')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

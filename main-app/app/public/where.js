@@ -58,7 +58,7 @@ const centre = () => flyTo({ x: M.me.x, y: M.me.y, k: view.k < .6 ? NEAR : view.
 
 /* ---------- the button on the map ---------- */
 let off = 0, back = null; // off: until when a signed-in person switched it off. 1 means until the map is opened again.
-const offNow = () => off === 1 || off > Date.now(), mine = () => G.app.can('map') && !G.app.offline();
+const offNow = () => off === 1 || off > Date.now(), mine = () => G.app.can('map', 'all') && !G.app.offline();
 const look = () => { if (busy && !leading() && !document.body.classList.contains('guide')) awake(false); const b = $('locb'); if (!b) return; const T = isTurning(), L = leading(), k = `${want}${L}${T}`; if (b.dataset.k === k) return; b.dataset.k = k; b.classList.toggle('on', want); put(b, icon(T ? 'nav' : L ? 'target' : want ? 'pin' : 'pinoff', 20)); b.setAttribute('aria-label', T ? 'Stop following me' : L ? 'Turn the map with me' : want ? 'Follow me' : 'Location is off. Turn it on.'); };
 const turns = () => byMoving() ? 'The map turns the way you move' : 'The map turns with you';
 const withMe = async () => { const t = await come(); if (t === null) return; if (t) awake(true); toast(t ? turns() : 'The map follows you'); };

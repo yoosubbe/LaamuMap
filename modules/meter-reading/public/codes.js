@@ -11,7 +11,7 @@ const having = k => C.meters.filter(m => k === 'DM' ? isDM(m) : m.ctype === k);
 export const codesPage = safe(async back => { C = { back }; await load(); list(); });
 function list() {
   const K = [...new Set([...C.codes.keys(), ...C.meters.map(m => m.ctype), C.meters.some(isDM) && 'DM'].filter(Boolean))].map(k => [k, having(k).length]).filter(x => x[1]).sort((a, b) => (ORDER.indexOf(a[0]) + 1 || 99) - (ORDER.indexOf(b[0]) + 1 || 99) || a[0].localeCompare(b[0]));
-  scene('Codes on the lists', { back: C.back, sub: 'Kept as they are printed' }, K.map(([k, n]) => { const c = C.codes.get(k); return h('button.lin', { type: 'button', onclick: () => codePage(k) }, h('span.cd7', {}, k), h('div', {}, h('b', { dir: 'auto' }, c?.name || 'No name yet'), h('small', {}, c?.category ? `Category ${c.category}` : k === 'DM' ? 'Number starts with DM' : app.can(EDIT) ? 'Tap to name it' : 'Not named yet')), h('span.cn7', {}, num(n)), icon('next', 17)); }), !K.length && h('p.none', {}, 'No codes yet. They come with the printed lists.'));
+  scene('Codes on the lists', { back: C.back, sub: 'Kept as they are printed' }, K.map(([k, n]) => { const c = C.codes.get(k); return h('button.lin', { type: 'button', onclick: () => codePage(k) }, h('span.cd7', {}, k), h('div', {}, h('b', { dir: 'auto' }, c?.name || 'No name yet'), h('small', {}, c?.category ? `Category ${c.category}` : k === 'DM' ? 'Number starts with DM' : app.can(EDIT, 'all') ? 'Tap to name it' : 'Not named yet')), h('span.cn7', {}, num(n)), icon('next', 17)); }), !K.length && h('p.none', {}, 'No codes yet. They come with the printed lists.'));
 }
 // The name and the category, with one more category behind "New".
 function fields(now) {
@@ -20,9 +20,9 @@ function fields(now) {
   return { parts: [name, h('.lab9', {}, 'Category'), box, more], value: () => ({ name: name.querySelector('input').value.trim(), category: fresh ? more.querySelector('input').value.trim() : at }) };
 }
 function codePage(k) {
-  const L = having(k), own = L.filter(m => m.own).length, may = app.can(EDIT), c = C.codes.get(k), F = may && fields(c), n = L.length - own;
+  const L = having(k), own = L.filter(m => m.own).length, may = app.can(EDIT, 'all'), some = app.can(EDIT), c = C.codes.get(k), F = may && fields(c), n = L.length - own;
   scene(k, { back: list, sub: many(L.length) }, may ? F.parts : h('.lin.nml7', {}, h('div', {}, h('small', {}, 'Name'), h('b', { dir: 'auto' }, c?.name || 'No name yet'), c?.category && h('small', {}, `Category ${c.category}`))),
-    h('button.lin', { type: 'button', onclick: () => somePage(k) }, h('i.gi', {}, icon('list', 21)), h('div', {}, h('b', {}, may ? 'Choose only some meters' : 'Show the meters'), may && h('small', {}, 'When they are not all the same')), icon('next', 17)),
+    h('button.lin', { type: 'button', onclick: () => somePage(k) }, h('i.gi', {}, icon('list', 21)), h('div', {}, h('b', {}, some ? 'Choose only some meters' : 'Show the meters'), some && h('small', {}, 'When they are not all the same')), icon('next', 17)),
     h('p.hn', {}, `The code ${k} stays on every meter. The next lists get the same name by themselves.`, own > 0 && ` ${many(own)} ${own === 1 ? 'has its' : 'have their'} own name and ${own === 1 ? 'keeps' : 'keep'} it.`),
     may && dock(go(n ? `Save for ${many(n)}` : 'Save', safe(async e => { const b = e.currentTarget; b.disabled = true; try { await api('PUT', 'meters/codes/' + k, F.value()); await load(); toast('Saved'); list(); } finally { b.disabled = false; } }))));
 }

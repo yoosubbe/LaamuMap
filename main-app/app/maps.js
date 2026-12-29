@@ -1,4 +1,5 @@
 // Upload, check and publish a new island map.
+import { at as for9, whereSql } from './rights.js';
 import { fork } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +29,7 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
   const dir = path.join(dataDir, 'maps'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const old = async () => q(`SELECT a.id,a.name_en,a.name_dv,a.block,a.plot_number,s.points FROM plot_shapes s JOIN addresses a ON a.id=s.address_id JOIN map_versions v ON v.id=s.map_version_id WHERE v.is_current AND a.drawing_id IS NULL`);
 
-  on('POST', 'mapfile', 'map', async ({ req, body }) => {
+  on('POST', 'mapfile', for9('map', () => [1]), async ({ req, body }) => {
     need(!job || job.state !== 'working', 'Another map is still being read. Wait until it is done.', 409);
     const svg = body.toString('utf8'), box = readSize(svg); need(box && /<\/svg>\s*$/.test(svg.slice(-200)), 'This is not a complete SVG file.');
     const [cur] = await q('SELECT width::float w,height::float h FROM map_versions WHERE is_current');
@@ -48,12 +49,12 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
     }).catch(e => { me.state = 'error'; me.error = e.message; });
     return { id };
   }, 95e6);
-  on('GET', 'mapfile', 'map', async () => job ? { id: job.id, state: job.state, progress: job.progress, name: job.name, error: job.error, summary: job.summary } : { state: 'none' });
-  on('GET', 'mapfile/shapes', 'map', async () => { need(job?.state === 'ready', 'There is no new map to look at.', 404); const net = job.netView ? { net: job.netView } : {};
+  on('GET', 'mapfile', for9('map', () => [1]), async () => job ? { id: job.id, state: job.state, progress: job.progress, name: job.name, error: job.error, summary: job.summary } : { state: 'none' });
+  on('GET', 'mapfile/shapes', for9('map', () => [1]), async () => { need(job?.state === 'ready', 'There is no new map to look at.', 404); const net = job.netView ? { net: job.netView } : {};
     if (job.only) return { only: true, ...net };
     return { ...net, background: { ...job.r.background, texts: job.r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: 'n' + p }) })) }, shapes: job.r.plots.map((o, i) => ({ id: 'n' + i, p: o.points, f: o.fill, en: o.en, dv: o.dv, h: true, mark: !job.m.byNew.has(i) ? 'new' : job.m.unsure.has(i) ? 'unsure' : '' })) }; });
-  on('POST', 'mapfile/discard', 'map', async () => { need(job?.state !== 'working', 'Wait until the map is read.', 409); job = null; return {}; });
-  on('POST', 'mapfile/publish', 'map', async ({ user, body }) => {
+  on('POST', 'mapfile/discard', for9('map', () => [1]), async () => { need(job?.state !== 'working', 'Wait until the map is read.', 409); job = null; return {}; });
+  on('POST', 'mapfile/publish', for9('map', () => [1]), async ({ user, body }) => {
     need(job?.state === 'ready' && job.id === body.id, 'Upload the map again.', 409); const { r, m, name, kept } = job; job.state = 'saving';
     try {
       await tx(async t => {
@@ -76,11 +77,11 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
       job = null; changed(); return {};
     } catch (e) { job.state = 'ready'; throw e; }
   });
-  on('GET', 'mapversions', 'map', async () => ({
+  on('GET', 'mapversions', for9('map', () => [1]), async ({ user }) => ({
     versions: await q('SELECT v.id,v.file_name name,v.created_at at,v.is_current current,u.username by FROM map_versions v LEFT JOIN users u ON u.id=v.uploaded_by ORDER BY v.id DESC'),
     orphans: (await q(`SELECT a.* FROM addresses a WHERE (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL OR EXISTS(SELECT 1 FROM address_details WHERE address_id=a.id) OR ${host.holds('a')})
-      AND NOT EXISTS(SELECT 1 FROM plot_shapes s JOIN map_versions v ON v.id=s.map_version_id JOIN addresses b ON b.id=s.address_id WHERE v.is_current AND (b.id=a.id OR b.place_id=a.id)) ORDER BY a.name_en`)).map(title) }));
-  on('POST', 'mapversions/(\\d+)/use', 'map', ({ user, m }) => tx(async t => {
+      AND NOT EXISTS(SELECT 1 FROM plot_shapes s JOIN map_versions v ON v.id=s.map_version_id JOIN addresses b ON b.id=s.address_id WHERE v.is_current AND (b.id=a.id OR b.place_id=a.id)) AND ${whereSql(user, 'map', 'a.location_id')} ORDER BY a.name_en`)).map(title) }));
+  on('POST', 'mapversions/(\\d+)/use', for9('map', () => [1]), ({ user, m }) => tx(async t => {
     await t('LOCK TABLE map_versions IN EXCLUSIVE MODE');
     const [v] = await t('SELECT file_name FROM map_versions WHERE id=$1', [m[1]]); need(v, 'Not found.', 404); const [now] = await t('SELECT id FROM map_versions WHERE is_current');
     await lines('keep', { t }); await t('UPDATE map_versions SET is_current=false WHERE is_current'); await lines('restore', { t, version: Number(m[1]) }); await t('UPDATE map_versions SET is_current=true WHERE id=$1', [m[1]]); await carry(t, now.id, Number(m[1]));

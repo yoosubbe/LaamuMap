@@ -1,4 +1,5 @@
 import { okPlace } from './public/geo.js';
+import { at } from './rights.js';
 import { lastNo, idOf } from './houses.js';
 import { landOf, tellMoved } from './businesses.js';
 import { worldMoved } from './islands.js';
@@ -6,7 +7,7 @@ import { seedGan } from './gan.js';
 import { seedIsles } from './isles.js';
 import { fixNames } from './names.js';
 // Categories, joined places and changes to many plots at once.
-export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
+export function placeRoutes({ on, need, str, q, tx, log, changed, host, islesOf }) {
   const hex = v => { v = str(v, 9).toLowerCase(); if (/^[0-9a-f]{6}$/.test(v)) v = '#' + v; if (/^#[0-9a-f]{3}$/.test(v)) v = '#' + [...v.slice(1)].map(c => c + c).join(''); need(/^#[0-9a-f]{6}$/.test(v), 'Write the colour as a code, such as #CFE0FF.'); return v; };
   const done = p => p.then(r => { changed(); return r; });
   const ICONS = ['home', 'gov', 'mosque', 'school', 'health', 'shop', 'ball', 'star', 'bolt', 'leaf', 'empty', 'pin', 'boat', 'food'];
@@ -25,12 +26,12 @@ export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
 
   const ids = b => { const L = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String))]; need(L.length && L.length <= 3000 && L.every(x => /^p\d+$/.test(x)), 'Choose at least one area.'); return L; };
   // Many plots, one category.
-  on('POST', 'many', 'edit', ({ user, body }) => done(tx(async t => {
+  on('POST', 'many', at('edit', c => islesOf(Array.isArray(c.body.ids) ? c.body.ids.map(String) : [])), ({ user, body }) => done(tx(async t => {
     const L = ids(body), c = body.category ? (await t('SELECT id,name FROM categories WHERE id=$1', [Number(body.category) || 0]))[0] : null; need(c || !body.category, 'Not found.', 404);
     const r = await t('UPDATE addresses SET category_id=$2,updated_at=now() WHERE id=ANY($1) RETURNING id', [L, c?.id ?? null]); await log(t, user, 'Category set', `${c?.name ?? 'No category'}, ${r.length} places`); return { changed: r.length };
   })));
   // Join areas into one place, or change which areas belong to it.
-  on('POST', 'places', 'edit', ({ user, body }) => done(tx(async t => {
+  on('POST', 'places', at('edit', c => islesOf(Array.isArray(c.body.ids) ? c.body.ids.map(String) : [])), ({ user, body }) => done(tx(async t => {
     host.whole(); const L = ids(body), en = str(body.en) || null, dv = str(body.dv) || null; need(en || dv, 'Give the place a name.'); need(L.length > 1, 'Choose at least two areas.');
     const A = await t('SELECT * FROM addresses WHERE id=ANY($1) FOR UPDATE', [L]); need(A.length === L.length && A.every(a => !a.is_place), 'One of these areas was not found. Try again.', 409);
     need(A.every(a => a.location_id === A[0].location_id), 'These areas are on different islands.'); need(A.every(a => !a.place_id), 'One of these areas already belongs to another place. Split that place first.', 409);
@@ -45,7 +46,7 @@ export function placeRoutes({ on, need, str, q, tx, log, changed, host }) {
     await t('UPDATE businesses SET address_id=$2 WHERE address_id=ANY($1)', [L, id]);
     await log(t, user, 'Areas joined', `${en || dv}, ${L.length} areas`); return { id };
   })));
-  on('POST', 'places/(p\\d+)/split', 'edit', ({ user, m }) => done(tx(async t => {
+  on('POST', 'places/(p\\d+)/split', at('edit', c => islesOf([c.m[1]])), ({ user, m }) => done(tx(async t => {
     host.whole(); const [p] = await t('SELECT * FROM addresses WHERE id=$1 AND is_place FOR UPDATE', [m[1]]); need(p, 'Not found.', 404);
     const M = await t(`SELECT a.id FROM addresses a LEFT JOIN plot_shapes s ON s.address_id=a.id AND s.map_version_id=(SELECT id FROM map_versions WHERE is_current) WHERE a.place_id=$1 ORDER BY jsonb_array_length(s.points) DESC NULLS LAST,a.id`, [p.id]);
     // Nothing is lost: the first area takes over the name, the details and what the modules hold.

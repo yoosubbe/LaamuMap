@@ -1,5 +1,6 @@
 // Underground lines: drawn in the app or taken from the drawing. Their details live here, never in the drawing.
 import fs from 'node:fs';
+import { can, at } from './kit.js';
 export const KINDS = ['electricity', 'fiber', 'water', 'sewerage'];
 const NAMES = { electricity: 'Electricity', fiber: 'Fiber', water: 'Water', sewerage: 'Sewerage' };
 const SAMPLES = JSON.parse(fs.readFileSync(new URL('samples.json', import.meta.url), 'utf8'));
@@ -27,10 +28,20 @@ const COLS = `id,kind k,name n,points p,depth::float d,size s,material m,year y,
 const DASH = { fiber: [9, 6], sewerage: [20, 7] }, COLORS = { electricity: '#d92d20', fiber: '#e07b00', water: '#0b6fd6', sewerage: '#7a4a21' };
 // Which island a spot is on. Spots close together are asked once. A line belongs to the island of its middle point.
 const isles = (app, t) => { const got = new Map(); return (x, y) => { const k = `${Math.round(x / 20)} ${Math.round(y / 20)}`; if (!got.has(k)) got.set(k, app.islandAt(t, x, y)); return got.get(k); }; }, middle = p => p[p.length >> 1];
-const HOME = 1; // The older drawings are only of this island. The others have drawings of their own.
-async function onlyOn(app, t, L, island) { const at = isles(app, t), out = []; for (const l of L) if ((await at(...middle(l.p))).id === island) out.push(l); return out; }
+export const HOME = 1; // The older drawings are only of this island. The others have drawings of their own.
+async function onlyOn(app, t, L, island) { const of = await app.isleFinder(t); return L.filter(l => of(...middle(l.p)).id === island); }
+/* ---------- rights by island ---------- */
+// The islands of what a request touches, for at(). lines and points are numbers, drawn are the points of lines, spots are places on the map.
+const okAt = p => Array.isArray(p) && p.length === 2 && p.every(v => Number.isFinite(v) && Math.abs(v) < 1e5), int = L => L.map(Number).filter(Number.isSafeInteger);
+export const touched = async (app, { lines = [], points = [], drawn = [], spots = [] }) => {
+  const S = spots.filter(okAt); for (const P of drawn) if (Array.isArray(P) && P.length && P.every(okAt)) S.push(middle(P));
+  if (int(lines).length) S.push(...(await app.q('SELECT points p FROM net_lines WHERE id=ANY($1)', [int(lines)])).map(l => middle(l.p))); if (int(points).length) S.push(...(await app.q('SELECT x::float x,y::float y FROM cables_points WHERE id=ANY($1)', [int(points)])).map(o => [o.x, o.y]));
+  if (!S.length) return []; const of = await app.isleFinder(app.q); return [...new Set(S.map(p => of(...p).id))];
+};
+// Only the lines (with p) or points (with x and y) on the islands where this person has the right.
+export async function onMine(app, t, user, rights, L) { if (rights.some(r => can(user, r)) || !L.length) return L; const of = await app.isleFinder(t); return L.filter(o => { const i = of(...(o.p ? middle(o.p) : [o.x, o.y])).id; return rights.some(r => can(user, r, i)); }); }
 // For the map file. island: empty is the first island, a number is that island, 'all' is every line.
-export const svgLayers = async (app, q, island) => { const A = await q('SELECT kind,name,points p FROM net_lines WHERE NOT removed ORDER BY id'), L = island === 'all' ? A : await onlyOn(app, q, A, island ?? HOME); return KINDS.map(k => ({ name: NAMES[k], ...(typeof island === 'number' && { island }), lines: L.filter(l => l.kind === k).map(l => ({ name: l.name, p: l.p, color: COLORS[k], dash: DASH[k] })) })); };
+export const svgLayers = async (app, q, island, user) => { const A = await onMine(app, q, user, ['seelines'], await q('SELECT kind,name,points p FROM net_lines WHERE NOT removed ORDER BY id')), L = island === 'all' ? A : await onlyOn(app, q, A, island ?? HOME); return KINDS.map(k => ({ name: NAMES[k], ...(typeof island === 'number' && { island }), lines: L.filter(l => l.kind === k).map(l => ({ name: l.name, p: l.p, color: COLORS[k], dash: DASH[k] })) })); };
 export const allLines = q => q(`SELECT ${COLS},removed FROM net_lines ORDER BY id`);
 export async function previewLines(q, net) {
   const kinds = net.kinds, old = (await allLines(q)).filter(o => kinds.includes(o.k)), m = pair(old, net.lines), by = new Map(old.map(o => [o.id, o])), has = o => o && ['d', 's', 'm', 'y', 'c', 't'].some(k => o[k] != null && o[k] !== '');
@@ -72,12 +83,22 @@ export async function restoreLines(t, net) {
 // What a person may get. The public only gets the layers that are switched on, and never a sample.
 // Someone who signed in without the right to see lines gets the same as the public.
 // Lines to houses, cabinets and DP never go to the public.
-export async function linesFor(q, setting, user) {
+export async function linesFor(app, q, setting, user) {
   const L = await q(`SELECT ${COLS} FROM net_lines WHERE NOT removed ORDER BY id`);
-  if (!user?.rights.includes('seelines')) { const S = await setting('public_lines') ?? {}; return { lines: L.filter(l => S[l.k] === true && l.part === 'main').map(l => S.details === true ? { id: l.id, k: l.k, n: l.n, p: l.p, d: l.d, s: l.s, m: l.m, y: l.y, c: l.c } : { id: l.id, k: l.k, p: l.p }) }; }
-  const real = new Set(L.map(l => l.k)); return { lines: L.map(({ source, ...l }) => l), samples: (await setting('samples')) === true ? SAMPLES.filter(s => !real.has(s.k)).map((s, i) => ({ ...s, id: 's' + i, sample: 1 })) : [] };
+  const open = async L => { const S = await setting('public_lines') ?? {}; return L.filter(l => S[l.k] === true && l.part === 'main').map(l => S.details === true ? { id: l.id, k: l.k, n: l.n, p: l.p, d: l.d, s: l.s, m: l.m, y: l.y, c: l.c } : { id: l.id, k: l.k, p: l.p }); };
+  if (!can(user, 'seelines', 'any')) return { lines: await open(L) };
+  // On some islands: there all lines, on the others only what everyone gets, and nothing of an island that is not open yet.
+  if (!can(user, 'seelines')) {
+    const of = await app.isleFinder(q), M = [], O = []; for (const l of L) (can(user, 'seelines', of(...middle(l.p)).id) ? M : O).push(l); const { lines, samples } = full(M); if (!can(user, 'seelines', HOME)) samples.length = 0;
+    return { lines: [...lines, ...await open(O.filter(l => l.p.every(p => of(...p).open)))], samples: samples.length && (await setting('samples')) === true ? samples : [] };
+  }
+  const { lines, samples } = full(L); return { lines, samples: (await setting('samples')) === true ? samples : [] };
 }
-export function lineRoutes({ on, need, str, q, tx, log, changed }) {
+function full(L) {
+  const real = new Set(L.map(l => l.k)); return { lines: L.map(({ source, ...l }) => l), samples: SAMPLES.filter(s => !real.has(s.k)).map((s, i) => ({ ...s, id: 's' + i, sample: 1 })) };
+}
+export function lineRoutes(app) {
+  const { on, need, str, q, tx, log, changed } = app;
   const done = p => p.then(r => { changed(); return r; });
   const read = b => {
     const P = b.p; need(Array.isArray(P) && P.length > 1 && P.length <= 4000 && P.every(p => Array.isArray(p) && p.length === 2 && p.every(v => Number.isFinite(v) && Math.abs(v) < 1e5)), 'Draw at least two points.'); need(len(P) > 1, 'This line is too short.');
@@ -88,18 +109,18 @@ export function lineRoutes({ on, need, str, q, tx, log, changed }) {
     return { points: JSON.stringify(P.map(p => p.map(v => Math.round(v * 10) / 10))), name: str(b.n, 80) || null, depth: num(b.d, 0, 50, 'Write the depth in feet, such as 2.5.'), size: str(b.s, 60) || null, material: str(b.m, 60) || null, year: num(b.y, 1900, 2100, 'Write the year with four numbers.'), condition: str(b.c, 40) || null, note: str(b.t, 500) || null, ...more };
   };
   const show = o => `${NAMES[o.kind]}, ${o.name || 'line ' + (o.id ?? '')}`.trim();
-  on('POST', 'lines', 'lines', ({ user, body }) => done(tx(async t => {
+  on('POST', 'lines', at('lines', c => touched(app, { drawn: [c.body.p] })), ({ user, body }) => done(tx(async t => {
     need(KINDS.includes(body.k), 'Choose what kind of line this is.'); const v = read(body);
     const [r] = await t('INSERT INTO net_lines(kind,points,name,depth,size,material,year,condition,note,part,side,gap,level_a,level_b,slope,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id', [body.k, v.points, v.name, v.depth, v.size, v.material, v.year, v.condition, v.note, v.part ?? 'main', v.side ?? null, v.gap ?? null, v.la ?? null, v.lb ?? null, v.sl ?? null, user.id]); await log(t, user, 'Underground line added', show({ kind: body.k, name: v.name, id: r.id })); return r;
   })));
-  on('PUT', 'lines/(\\d+)', ['lines', 'map'], ({ user, m, body }) => done(tx(async t => {
+  on('PUT', 'lines/(\\d+)', at(['lines', 'map'], c => touched(app, { lines: [c.m[1]], drawn: [c.body.p] })), ({ user, m, body, isles }) => done(tx(async t => {
     const [o] = await t('SELECT * FROM net_lines WHERE id=$1 FOR UPDATE', [m[1]]); need(o, 'This line was not found.', 404);
     if (body.remove || body.back) { await t('UPDATE net_lines SET removed=$2,updated_at=now(),updated_by=$3 WHERE id=$1', [o.id, !!body.remove, user.id]); await log(t, user, body.remove ? 'Underground line removed' : 'Underground line put back', show(o)); return {}; }
-    need(user.rights.includes('lines'), 'Your account does not have the right to do this.', 403);
+    need(can(user, 'lines', isles), 'Your account does not have the right to do this.', 403);
     const own = x => x == null ? null : Number(x); Object.assign(o, { la: o.level_a, lb: o.level_b, sl: o.slope }); const v = { part: o.part, side: o.side, gap: own(o.gap), la: own(o.la), lb: own(o.lb), sl: own(o.sl), ...read(body) }, before = {}, after = {}; for (const k of ['name', 'depth', 'size', 'material', 'year', 'condition', 'note', 'part', 'side', 'gap', 'la', 'lb', 'sl']) { const w = o[k] != null && ['depth', 'gap', 'la', 'lb', 'sl'].includes(k) ? Number(o[k]) : o[k]; if (w !== v[k]) { const f = { la: 'start level', lb: 'end level', sl: 'slope' }[k] ?? k; before[f] = w; after[f] = v[k]; } } if (JSON.stringify(o.points) !== v.points) after.drawing = 'Changed';
     await t('UPDATE net_lines SET points=$2,name=$3,depth=$4,size=$5,material=$6,year=$7,condition=$8,note=$9,part=$10,side=$11,gap=$12,level_a=$13,level_b=$14,slope=$15,updated_at=now(),updated_by=$16 WHERE id=$1', [o.id, v.points, v.name, v.depth, v.size, v.material, v.year, v.condition, v.note, v.part, v.side, v.gap, v.la, v.lb, v.sl, user.id]); if (Object.keys(after).length) await log(t, user, 'Underground line changed', show({ ...o, name: v.name }), before, after); return {};
   })));
-  on('GET', 'lines/removed', ['lines', 'map'], () => q(`SELECT ${COLS},updated_at at FROM net_lines l WHERE removed AND NOT EXISTS(SELECT 1 FROM cables_files f WHERE f.id=l.file_id AND f.removed_at=l.updated_at) ORDER BY updated_at DESC LIMIT 200`));
+  on('GET', 'lines/removed', at(['lines', 'map']), async ({ user }) => onMine(app, q, user, ['lines', 'map'], await q(`SELECT ${COLS},updated_at at FROM net_lines l WHERE removed AND NOT EXISTS(SELECT 1 FROM cables_files f WHERE f.id=l.file_id AND f.removed_at=l.updated_at) ORDER BY updated_at DESC LIMIT 200`)));
   on('PUT', 'samples', ['map', 'lines'], ({ user, body }) => done(tx(async t => { await t("UPDATE settings SET value=$1 WHERE key='samples'", [JSON.stringify(!!body.on)]); await log(t, user, body.on ? 'Sample lines shown' : 'Sample lines removed', null); return {}; })));
   return read;
 }

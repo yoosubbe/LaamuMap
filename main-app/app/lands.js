@@ -1,5 +1,6 @@
 // Names of the roads, and blocks that their owner divided into parts.
 import { divide, snap, size, within } from './public/cut.js';
+import { at } from './rights.js';
 import { lastNo, idOf } from './houses.js';
 import { tellMoved } from './businesses.js';
 import { spotOf } from './islands.js';
@@ -23,19 +24,19 @@ export function partsAgain(S, kept) {
   } return { add, async save(t, version) { for (const l of lines) { await t('UPDATE block_splits SET whole=$2,parts=$3,lines=$4 WHERE id=$1', [l.id, JSON.stringify(l.whole), JSON.stringify(l.parts), JSON.stringify(l.lines)]); if (version) await draw(t, l.id, l.lines, version); } } };
 }
 
-export function landRoutes({ on, need, str, q, tx, log, changed, host }) {
+export function landRoutes({ on, need, str, q, tx, log, changed, host, islesOf }) {
   const done = p => p.then(r => { changed(); return r; }), named = a => a.name_en || a.name_dv || (a.plot_number ? `Plot ${a.plot_number}` : a.id);
 
   /* ---------- roads ---------- */
   const road = b => { const en = str(b.en, 120) || null, dv = str(b.dv, 120) || null; need(en || dv, 'Write the name of the road.'); const S = Array.isArray(b.spots) ? b.spots : []; need(S.length && S.length <= 60 && S.every(p => Array.isArray(p) && p.length === 3 && p.every(v => Number.isFinite(v) && Math.abs(v) < 1e5)), 'Put the name on the map first.'); return [en, dv, JSON.stringify(S.map(p => p.map(v => Math.round(v * 10) / 10)))]; };
-  on('POST', 'roadnames', 'edit', ({ user, body }) => done(tx(async t => { const v = road(body), at = await spotOf(t, body.spots[0][0], body.spots[0][1]), [r] = await t('INSERT INTO roads(name_en,name_dv,spots,location_id,drawing_id) VALUES($1,$2,$3,$4,$5) RETURNING id', [...v, at.location, at.drawing]); await log(t, user, 'Road name added', v[0] ?? v[1]); return r; })));
-  on('PUT', 'roadnames/(\\d+)', 'edit', ({ user, m, body }) => done(tx(async t => {
+  on('POST', 'roadnames', at('edit', async c => { const p = c.body.spots?.[0]; return Array.isArray(p) && p.every(Number.isFinite) ? [(await spotOf(q, p[0], p[1])).location] : []; }), ({ user, body }) => done(tx(async t => { const v = road(body), at = await spotOf(t, body.spots[0][0], body.spots[0][1]), [r] = await t('INSERT INTO roads(name_en,name_dv,spots,location_id,drawing_id) VALUES($1,$2,$3,$4,$5) RETURNING id', [...v, at.location, at.drawing]); await log(t, user, 'Road name added', v[0] ?? v[1]); return r; })));
+  on('PUT', 'roadnames/(\\d+)', at('edit', async c => (await q('SELECT location_id i FROM roads WHERE id=$1', [c.m[1]])).map(r => r.i)), ({ user, m, body }) => done(tx(async t => {
     const [o] = await t('SELECT * FROM roads WHERE id=$1 FOR UPDATE', [m[1]]); need(o, 'This road was not found.', 404); if (body.remove) { await t('DELETE FROM roads WHERE id=$1', [o.id]); await log(t, user, 'Road name removed', o.name_en ?? o.name_dv, { name_en: o.name_en, name_dv: o.name_dv }); return {}; }
     const v = road({ spots: o.spots, ...body }); await t('UPDATE roads SET name_en=$2,name_dv=$3,spots=$4,updated_at=now() WHERE id=$1', [o.id, ...v]); await log(t, user, 'Road name changed', v[0] ?? v[1], { name_en: o.name_en, name_dv: o.name_dv }, { name_en: v[0], name_dv: v[1] }); return {};
   })));
 
   /* ---------- dividing a block ---------- */
-  on('POST', 'address/(p\\d+)/divide', 'edit', ({ user, m, body }) => done(tx(async t => {
+  on('POST', 'address/(p\\d+)/divide', at('edit', c => islesOf([c.m[1]])), ({ user, m, body }) => done(tx(async t => {
     host.whole(); const [a] = await t('SELECT * FROM addresses WHERE id=$1 FOR UPDATE', [m[1]]), [s] = a ? await t(`SELECT points,fill FROM plot_shapes WHERE address_id=$1 AND map_version_id=${CURRENT}`, [a.id]) : []; need(a && s && !a.is_place, 'This address was not found.', 404); need(!a.place_id, 'This belongs to a joined place. Split that place first.', 409);
     const L = Array.isArray(body.lines) ? body.lines : []; need(L.length && L.length <= 20 && L.every(l => Array.isArray(l) && l.length === 4 && l.every(v => Number.isFinite(v) && Math.abs(v) < 1e5)), 'Draw at least one line.');
     const lines = []; for (const l of L) { const x = snap(s.points, lines, l); need(x, 'One of the lines does not go through the block.'); lines.push(x); } const P = divide(s.points, lines); need(P, 'One of the lines does not go through the block.');
@@ -52,7 +53,7 @@ export function landRoutes({ on, need, str, q, tx, log, changed, host }) {
     await log(t, user, 'Block split', named(a), null, { parts: v.map((p, i) => p.en || p.dv || (i ? 'no name' : named(a))).join(', ') }); return { ids };
   })));
   // The parts become one block again. Everything goes to the first part.
-  on('POST', 'address/(p\\d+)/undivide', 'edit', ({ user, m }) => done(tx(async t => {
+  on('POST', 'address/(p\\d+)/undivide', at('edit', c => islesOf([c.m[1]])), ({ user, m }) => done(tx(async t => {
     host.whole(); const [s] = await t("SELECT * FROM block_splits WHERE joined_at IS NULL AND parts @> $1::jsonb ORDER BY id DESC LIMIT 1 FOR UPDATE", [JSON.stringify([{ id: m[1] }])]); need(s, 'This block was not split.', 404); const ids = s.parts.map(p => p.id), A = await t('SELECT * FROM addresses WHERE id=ANY($1) FOR UPDATE', [ids]), S = await t(`SELECT address_id id FROM plot_shapes WHERE address_id=ANY($1) AND map_version_id=${CURRENT}`, [ids]);
     need(A.length === ids.length && S.length === ids.length && A.every(a => !a.place_id), 'These parts were changed since then. Undo that first.', 409); need(!(await t('SELECT 1 FROM block_splits WHERE joined_at IS NULL AND id>$1 AND address_id=ANY($2)', [s.id, ids])).length, 'One of the parts was split again. Join those first.', 409);
     const first = ids[0], a = A.find(x => x.id === first), rest = ids.slice(1), D = await t('SELECT d.address_id a,d.field_id f,d.value v FROM address_details d WHERE address_id=ANY($1)', [ids]);

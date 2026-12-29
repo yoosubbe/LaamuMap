@@ -2,18 +2,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { can } from './kit.js';
+import { here, islands } from './island.js';
 import { whole } from './dial.js';
 const KEY = 'meter-reading.test', BLANK = { r: null, v: null, b: null, lb: null, s: null, ph: false, rb: null, vis: null, ra: null, me: false, ck: false, was: null, ea: null, lv: null, lm: null, la: null, avg: null, lt: 0 };
 
 // h: the checks for what a phone sends, the same as for real readings.
 export function trialRoutes({ on, need, q, tx, log, dataDir, setting, saveSetting, changed }, h) {
-  const dir = path.join(dataDir, 'photos'), mine = (user, x) => need(String(x.added_by) === String(user.id) || can(user, 'check'), 'You can only change your own readings.', 403), name = "coalesce(a.name_en,a.name_dv,'Plot')";
+  const dir = path.join(dataDir, 'photos'), mine = async (user, x) => need(String(x.added_by) === String(user.id) || can(user, 'check', (await islands(q).meters([x.meter_id]))[0] ?? 0), 'You can only change your own readings.', 403), name = "coalesce(a.name_en,a.name_dv,'Plot')";
   const state = async () => { const s = await setting(KEY); return s?.on ? { since: s.since, by: s.by } : null; };
   const get = async id => /^[0-9a-f-]{36}$/.test(id ?? '') ? (await q("SELECT *,to_char(month,'YYYY-MM-DD') AS month FROM meter_reading_tests WHERE id=$1", [id]))[0] : null;
   // What a phone sends with the mark "test", or what belongs to a photo from the test.
   async function save(user, body, kind) {
     const { UUID, okTime, parse, second, place9, picture, monthOf, REASONS } = h; need(UUID.test(body.id), 'Bad request.');
-    const V = body.visit ? await get(String(body.visit)) : null; if (V) { mine(user, V); if (V.done_at) { need(await get(body.id), 'This photo was already confirmed.', 409); return { again: true, test: true }; } }
+    const V = body.visit ? await get(String(body.visit)) : null; if (V) { await mine(user, V); if (V.done_at) { need(await get(body.id), 'This photo was already confirmed.', 409); return { again: true, test: true }; } }
     const at = V ? V.taken_at : new Date(body.at); need(V || okTime(at), 'The date on this phone is not right. Correct it and try again.'); const typed = String(body.value ?? '').trim(), value = kind === 'access' || !typed ? null : parse(typed), photo = V ? null : picture(body.photo);
     need(kind === 'access' || value !== null || kind === 'photo' && !typed && photo, 'Write the number on the meter, such as 4512.7.'); const back = kind === 'access' ? null : second(need, body.back), reason = kind === 'access' ? String(body.reason ?? '') : null, note = kind === 'access' ? String(body.note ?? '').trim().slice(0, 200) || null : null; need(kind !== 'access' || Object.hasOwn(REASONS, reason), 'Choose why you could not get to the meter.'); need(reason !== 'other' || note, 'Write a few words about why.');
     const L = V ? { lat: V.lat, lng: V.lng, acc: V.accuracy_m, why: V.no_location_reason } : place9(body), M = monthOf(at) + '-01', file = V ? V.photo_file : photo ? `test/${body.id}.jpg` : null; let made = false;
@@ -35,7 +36,7 @@ export function trialRoutes({ on, need, q, tx, log, dataDir, setting, saveSettin
     const file = photo ? `test/${x.id}-${Date.now()}.jpg` : null; if (photo) { fs.mkdirSync(path.join(dir, 'test'), { recursive: true }); fs.writeFileSync(path.join(dir, file), photo); }
     await q('UPDATE meter_reading_tests SET value=$2,was=CASE WHEN $2::numeric<>value THEN coalesce(was,value) ELSE was END,edited_at=now(),back=coalesce($3,back),photo_file=coalesce($4,photo_file) WHERE id=$1', [x.id, v, sent, file]); if (file && x.photo_file) fs.rmSync(path.join(dir, x.photo_file), { force: true }); return { status: 'accepted', flags: [], test: true };
   }
-  const remove = async (user, x) => { mine(user, x); need(!x.done_at, 'This was already done.', 409); await q('UPDATE meter_reading_tests SET done_at=now() WHERE id=$1', [x.id]); return {}; };
+  const remove = async (user, x) => { await mine(user, x); need(!x.done_at, 'This was already done.', 409); await q('UPDATE meter_reading_tests SET done_at=now() WHERE id=$1', [x.id]); return {}; };
   // The month as it looks in test mode: every meter starts new, and only test readings stand in it.
   async function month(j, user, M) {
     const T = new Map((await q("SELECT x.*,x.value::float v,x.back::float b,x.was::float w,u.username by FROM meter_reading_tests x JOIN users u ON u.id=x.added_by WHERE x.month=$1 AND x.done_at IS NULL", [M])).map(x => [Number(x.meter_id), x]));
@@ -48,8 +49,8 @@ export function trialRoutes({ on, need, q, tx, log, dataDir, setting, saveSettin
   }
 
   on('GET', 'trial', 'settings', async ({ user }) => {
-    const see = can(user, 'meters'), L = await q(`SELECT x.id,x.kind,x.value::float AS value,x.back::float AS back,x.reason,x.note,x.taken_at at,x.photo_file IS NOT NULL photo,x.no_location_reason why,u.username by,m.kind k,m.meter_number no,${name} AS name FROM meter_reading_tests x JOIN meters m ON m.id=x.meter_id LEFT JOIN addresses a ON a.id=m.address_id JOIN users u ON u.id=x.added_by WHERE x.done_at IS NULL ORDER BY x.taken_at DESC LIMIT 500`), [n] = await q('SELECT count(*) FILTER (WHERE done_at IS NULL)::int n,count(*)::int all FROM meter_reading_tests');
-    return { on: await state(), n: n.n, any: n.all, list: see ? L : [] };
+    const L = await q(`SELECT x.id,x.kind,x.value::float AS value,x.back::float AS back,x.reason,x.note,x.taken_at at,x.photo_file IS NOT NULL photo,x.no_location_reason why,u.username by,m.kind k,m.meter_number no,${name} AS name FROM meter_reading_tests x JOIN meters m ON m.id=x.meter_id LEFT JOIN addresses a ON a.id=m.address_id JOIN users u ON u.id=x.added_by WHERE x.done_at IS NULL AND ${here(user, 'meters')} ORDER BY x.taken_at DESC LIMIT 500`), [n] = await q('SELECT count(*) FILTER (WHERE done_at IS NULL)::int n,count(*)::int all FROM meter_reading_tests');
+    return { on: await state(), n: n.n, any: n.all, list: L };
   });
   on('PUT', 'trial', 'settings', async ({ user, body }) => {
     if (body.remove) {

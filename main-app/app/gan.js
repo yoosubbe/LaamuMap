@@ -1,6 +1,7 @@
 // The drawing of Gan comes with the app, in a file that is not in the public repository. It is put on the map once.
 // Until 2.9.0 Gan had three drawings, one for each ward. Since 2.10.0 it is one. On an installed map the new one takes their place:
 // every house keeps its id, and with it its meters, photos, businesses, details and lists. What the app cannot be sure of goes on a list for a person to look at.
+import { at as for9 } from './rights.js';
 import { toCheck } from './names.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -140,9 +141,9 @@ export async function cleanGan({ q, tx, log }) {
 
 // The list of what a person should look at after the change. "Fine" takes a line away, nothing on the map changes by it.
 export function ganRoutes({ on, need, q, tx, log, setting }) {
-  on('GET', 'gan/check', 'map', async () => {
+  on('GET', 'gan/check', for9('map', () => [4]), async () => {
     const L = await setting('gan_check') ?? [], N = new Map((await q(`SELECT a.id,coalesce(b.name_en,b.name_dv,a.name_en,a.name_dv,a.plot_number) n,EXISTS(SELECT 1 FROM plot_shapes s WHERE s.map_version_id=${CURRENT} AND s.address_id=a.id) here FROM addresses a LEFT JOIN addresses b ON b.id=a.place_id WHERE a.id=ANY($1)`, [L.flatMap(c => [c.id, c.at].filter(Boolean))])).map(a => [a.id, a]));
     return L.filter(c => N.has(c.id)).map(c => ({ ...c, name: N.get(c.id).n, here: N.get(c.id).here, ...(c.at && { by: N.get(c.at)?.n ?? null }) }));
   });
-  on('POST', 'gan/check', 'map', ({ user, body }) => tx(async t => { const [s] = await t("SELECT value FROM settings WHERE key='gan_check' FOR UPDATE"), L = s?.value ?? [], c = L.find(x => x.id === body.id); need(c, 'This was already done.', 404); await t("UPDATE settings SET value=$1 WHERE key='gan_check'", [json(L.filter(x => x !== c))]); await log(t, user, 'Plot of Gan looked at', c.was); return {}; }));
+  on('POST', 'gan/check', for9('map', () => [4]), ({ user, body }) => tx(async t => { const [s] = await t("SELECT value FROM settings WHERE key='gan_check' FOR UPDATE"), L = s?.value ?? [], c = L.find(x => x.id === body.id); need(c, 'This was already done.', 404); await t("UPDATE settings SET value=$1 WHERE key='gan_check'", [json(L.filter(x => x !== c))]); await log(t, user, 'Plot of Gan looked at', c.was); return {}; }));
 }

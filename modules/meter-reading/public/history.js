@@ -24,10 +24,10 @@ export function together(M2) {
   return T.length > 1 && h('.card.mrs', {}, h('.rw.sum', {}, h('span', {}, `Together, ${monthName(m)}`), h('b', {}, money(T.reduce((s, l) => s + l.sum, 0)))));
 }
 
-const FL = { lower: 'Lower than before', high: 'Unusually high', nolocation: 'No location', gallery: 'Photo from the gallery', second: 'Second reading', far: 'Far from the house' };
+const FL = { lower: 'Lower than before', high: 'Unusually high', nolocation: 'No location', gallery: 'Photo from the gallery', second: 'Second reading', far: 'Far from the house', ended: 'The right ended before it arrived' };
 const colour = n => ['#435d70', '#7a5200', '#0b6b57', '#8c3a2b', '#0a4fa8', '#5c5145', '#4d6b1f'][[...n].reduce((s, c) => s + c.charCodeAt(0), 0) % 7];
 export function historyCard(u, meters, id, ctx) {
-  const m = meters.find(x => x.id === id) ?? meters[0]; if (!m) return ctx.back(); const mayAdd = !m.hid && (ctx.can('read') || ctx.can('check')) && !ctx.offline, { rows, one, C } = rowsOf(m), water = m.kind === 'water', body = h('tbody'), first = rows.slice(0, 7), redo = () => ctx.again(m.id);
+  const m = meters.find(x => x.id === id) ?? meters[0]; if (!m) return ctx.back(); const mayAdd = !m.hid && (ctx.can('read', u) || ctx.can('check', u)) && !ctx.offline, { rows, one, C } = rowsOf(m), water = m.kind === 'water', body = h('tbody'), first = rows.slice(0, 7), redo = () => ctx.again(m.id);
   const several = meters.length > 1, tabs = several && h('.seg.mt2', { role: 'tablist' }, meters.map(x => h('button' + (x === m ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(x === m), onclick: () => historyCard(u, meters, x.id, ctx) }, icon(x.kind === 'water' ? 'drop' : 'bolt', 14), [shopOf(x, u), (!x.business || meters.some(y => y !== x && y.business === x.business && y.kind === x.kind)) && nm(x)].filter(Boolean).join(', ') || nm(x))));
   const line = r => {
     if (r.gap) return h('tr.ms1', {}, h('th', { scope: 'row' }, short(r.m)), h('td', { colSpan: water ? 3 : 4 }, h('div', {}, h('span.mi', {}, icon('warn', 14), 'Missing'), mayAdd && h('button.ad', { type: 'button', onclick: e => addForm(e.currentTarget.closest('tr'), r.m) }, icon('plus', 13), 'Add'))));

@@ -51,7 +51,7 @@ export const flush = () => sending ??= (async () => {
   if (sent || R.queue.length) await loadQueue(); if (sent) { if (late) toast(sent === 1 ? 'Sent' : `${sent} sent`); loadMonth().catch(() => {}); } return sent;
 })();
 // Sends what waits, as soon as there is internet again.
-const mayRead = () => R.open && app.can('read');
+const mayRead = () => R.open && (app.can('read') || waiting().length > 0);
 addEventListener('online', () => mayRead() && flush()); document.addEventListener('visibilitychange', () => { if (!document.hidden && mayRead() && waiting().length) flush(); }); setInterval(() => { if (mayRead() && !document.hidden && waiting().some(q => !q.error)) flush(); }, 45000);
 
 // What this month's reading of a meter says, also while it still waits on the phone.

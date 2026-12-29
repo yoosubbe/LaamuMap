@@ -1,5 +1,6 @@
 // The map as one SVG file with layers, for Illustrator. Only for people with the right "mapsvg".
 // The names of these layers are known to the upload (mapscan.js): it leaves them out, so a changed file can go back into the app.
+import { at as for9 } from './rights.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -17,7 +18,7 @@ const layer = (name, body) => `<g id="${esc(name).replace(/ /g, '_')}" data-name
 const text = (t, x, y, size, o = {}) => t ? `<text transform="translate(${n1(x)} ${n1(y)})${o.a ? ` rotate(${n1(o.a)})` : ''}" font-family="${dhivehi(t) ? 'Faruma' : 'Figtree, Arial, sans-serif'}" font-size="${n1(size)}"${o.bold && !dhivehi(t) ? ' font-weight="600"' : ''} ${o.dy ? ` y="${n1(o.dy)}"` : ''} fill="${o.fill ?? '#231f20'}" text-anchor="${o.at ?? 'middle'}">${esc(t)}</text>` : '';
 
 export function svgRoutes({ dataDir, on, need, q, tx, log, host, location, coastNow, colors }) {
-  on('GET', 'map.svg', 'mapsvg', async ({ user, res, url }) => {
+  on('GET', 'map.svg', for9('mapsvg', async c => { const i = c.url.searchParams.get('island'); return i === 'all' ? (await q('SELECT id FROM locations')).map(l => l.id) : [Number(i) || 1]; }), async ({ user, res, url }) => {
     if (url.searchParams.has('island')) return isle({ user, res, all: url.searchParams.get('island') === 'all', id: Number(url.searchParams.get('island')) || 0 });
     const [m] = await q('SELECT id,background b,width::float w,height::float h FROM map_versions WHERE is_current'); need(m && Array.isArray(m.b.lines), 'This map has no drawing.', 404);
     const S = await q('SELECT a.id,a.name_en en,a.name_dv dv,a.place_id g,a.mark st,s.points p FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=$1 AND a.drawing_id IS NULL ORDER BY a.id', [m.id]), places = await q('SELECT id,name_en en,name_dv dv,mark st FROM addresses WHERE is_place');
