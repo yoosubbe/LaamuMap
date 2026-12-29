@@ -512,7 +512,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 
 ## Built in 2.10.1: English names of Gan from the map of 2023
 "this is also a gan map, compare the names and uodate it as necessary, but i think the earlier map looks better. so keep it only use this to update english names". The PDF is from the Maldives Bureau of Statistics (ArcMap, December 2023) and has about 880 labels. Each label was laid on the plot of our drawing (458 equal names as fixed points, about 6 m exact). A name was only changed when the Dhivehi of the drawing says the same name: 107 names, and 66 that the app wrote were confirmed. The list is `gan-map/ready-2/fixes-2023.json` in the project files, `tools/gan.mjs` puts it into `gan.json`, `fixNames` in `names.js` uses it once. What a person corrected or checked stays. Every change stands under Names to check, Checked until now, with Back.
-- Not changed: other spacing or apostrophes, English words that the PDF writes by sound (Crown, Vegas), and about 50 plots where the PDF has a quite different name (the drawing is newer). About 45 plots have a name only in the PDF. Both lists went to him as an Excel file.
+- Not changed: other spacing or apostrophes, English words that the PDF writes by sound (Crown, Vegas), and 67 plots where the PDF has a quite different name. 101 labels have a name only in the PDF (some are names of people: do not add those). Both lists went to him as an Excel file.
 - `020.sql`. Test: `names2023.py`.
 
 ## Built in 2.10.0: new Gan map, new layout, names to check
