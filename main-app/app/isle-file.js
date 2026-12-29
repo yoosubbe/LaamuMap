@@ -5,6 +5,7 @@ import { wholeAgain, partsAgain } from './lands.js';
 import { onEdge, within } from './public/cut.js';
 import { mul, inv, sizeOf, turnOf, toWorld, metresPerUnit } from './public/geo.js';
 import { lastNo, idOf } from './houses.js';
+import { namesAgain } from './edits.js';
 const CURRENT = '(SELECT id FROM map_versions WHERE is_current)', r3 = v => Math.round(v * 1000) / 1000, at = (Q, p) => toWorld(Q, ...p).map(r3), json = JSON.stringify, title = a => a.name_en || a.name_dv || (a.plot_number ? `Plot ${a.plot_number}` : 'Unnamed plot');
 const off = (P, Q) => Math.max(...P.map(p => onEdge(Q, ...p).d)), boxOf = P => P.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e12, 1e12, -1e12, -1e12]);
 const shapesOf = (q, id) => q(`SELECT a.id,a.name_en,a.name_dv,a.plot_number,s.points,s.fill FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE a.drawing_id=$1 AND s.map_version_id=${CURRENT}`, [id]);
@@ -63,6 +64,6 @@ export async function change(t, f, r, P, { name, names, user, groundOf, first })
 
 // An older drawing comes back. The one of now is kept too.
 export async function older(t, need, d, v, user) {
-  need(json(await splits(t, d.id)) === json(v.splits), 'A block was split or joined since then. Undo that first.', 409); await keepOld(t, d, user); await t(`DELETE FROM plot_shapes s USING addresses a WHERE a.id=s.address_id AND a.drawing_id=$1 AND s.map_version_id=${CURRENT}`, [d.id]);
-  await t(`INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT ${CURRENT},x.a,x.p::jsonb,x.f FROM unnest($1::text[],$2::text[],$3::text[]) AS x(a,p,f) JOIN addresses a ON a.id=x.a`, [v.shapes.map(s => s.id), v.shapes.map(s => json(s.p.map(p => at(d.q, p)))), v.shapes.map(s => s.f)]); await t('UPDATE drawings SET data=$2,file_name=$3 WHERE id=$1', [d.id, json(v.data), v.file_name]); await t('DELETE FROM drawing_versions WHERE id=$1', [v.id]);
+  const now = await splits(t, d.id), back = v.splits.filter(id => !now.includes(id)), off = now.filter(id => !v.splits.includes(id)), hand = (await t('SELECT 1 FROM map_edits WHERE drawing_id=$1 AND at>=$2 LIMIT 1', [d.id, v.added_at])).length > 0; if (back.length + off.length) need(hand && (await t('SELECT s.id FROM block_splits s WHERE id=ANY($1) AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(s.parts) p WHERE NOT EXISTS(SELECT 1 FROM addresses WHERE id=p->>\'id\' AND place_id IS NULL))', [back])).length === back.length, 'A block was split or joined since then. Undo that first.', 409); await keepOld(t, d, user); await t(`DELETE FROM plot_shapes s USING addresses a WHERE a.id=s.address_id AND a.drawing_id=$1 AND s.map_version_id=${CURRENT}`, [d.id]);
+  await t(`INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT ${CURRENT},x.a,x.p::jsonb,x.f FROM unnest($1::text[],$2::text[],$3::text[]) AS x(a,p,f) JOIN addresses a ON a.id=x.a`, [v.shapes.map(s => s.id), v.shapes.map(s => json(s.p.map(p => at(d.q, p)))), v.shapes.map(s => s.f)]); await t('UPDATE drawings SET data=$2,file_name=$3 WHERE id=$1', [d.id, json(v.data), v.file_name]); await t('UPDATE block_splits SET joined_at=NULL WHERE id=ANY($1)', [back]); await t('UPDATE block_splits SET joined_at=now() WHERE id=ANY($1)', [off]); await namesAgain(t); await t('DELETE FROM drawing_versions WHERE id=$1', [v.id]);
 }

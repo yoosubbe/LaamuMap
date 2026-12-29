@@ -7,8 +7,9 @@ import crypto from 'node:crypto';
 import { readSize, match, fileOf } from './mapscan.js';
 import { saveMap } from './db.js';
 import { lastNo, idOf } from './houses.js';
-import { wholeAgain, partsAgain } from './lands.js';
+import { wholeAgain, partsAgain, splitsAgain } from './lands.js';
 import { carry } from './islands.js';
+import { namesAgain, lastEdit } from './edits.js';
 // Reads a drawing in its own process. tell gets how far it is, from 0 to 1.
 export function readFile(dir, svg, tell) {
   const id = crypto.randomUUID(), file = path.join(dir, id + '.svg'), out = path.join(dir, id + '.json'); fs.writeFileSync(file, svg);
@@ -49,7 +50,7 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
     }).catch(e => { me.state = 'error'; me.error = e.message; });
     return { id };
   }, 95e6);
-  on('GET', 'mapfile', for9('map', () => [1]), async () => job ? { id: job.id, state: job.state, progress: job.progress, name: job.name, error: job.error, summary: job.summary } : { state: 'none' });
+  on('GET', 'mapfile', for9('map', () => [1]), async () => job ? { id: job.id, state: job.state, progress: job.progress, name: job.name, error: job.error, summary: job.summary, hand: await lastEdit(q, 1) } : { state: 'none' });
   on('GET', 'mapfile/shapes', for9('map', () => [1]), async () => { need(job?.state === 'ready', 'There is no new map to look at.', 404); const net = job.netView ? { net: job.netView } : {};
     if (job.only) return { only: true, ...net };
     return { ...net, background: { ...job.r.background, texts: job.r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: 'n' + p }) })) }, shapes: job.r.plots.map((o, i) => ({ id: 'n' + i, p: o.points, f: o.fill, en: o.en, dv: o.dv, h: true, mark: !job.m.byNew.has(i) ? 'new' : job.m.unsure.has(i) ? 'unsure' : '' })) }; });
@@ -84,7 +85,7 @@ export function mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host })
   on('POST', 'mapversions/(\\d+)/use', for9('map', () => [1]), ({ user, m }) => tx(async t => {
     await t('LOCK TABLE map_versions IN EXCLUSIVE MODE');
     const [v] = await t('SELECT file_name FROM map_versions WHERE id=$1', [m[1]]); need(v, 'Not found.', 404); const [now] = await t('SELECT id FROM map_versions WHERE is_current');
-    await lines('keep', { t }); await t('UPDATE map_versions SET is_current=false WHERE is_current'); await lines('restore', { t, version: Number(m[1]) }); await t('UPDATE map_versions SET is_current=true WHERE id=$1', [m[1]]); await carry(t, now.id, Number(m[1]));
+    await lines('keep', { t }); await t('UPDATE map_versions SET is_current=false WHERE is_current'); await lines('restore', { t, version: Number(m[1]) }); await t('UPDATE map_versions SET is_current=true WHERE id=$1', [m[1]]); await carry(t, now.id, Number(m[1])); await splitsAgain(t); await namesAgain(t);
     await log(t, user, 'Map version changed', v.file_name); job = null; return {};
   }).then(r => { changed(); return r; }));
 }

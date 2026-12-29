@@ -15,6 +15,7 @@ import { mapRoutes } from './maps.js';
 import { houseTools, PLACED, CONTACT, norm, far } from './houses.js';
 import { businessRoutes, businessTools, onMap, ofHouse, oneAlone } from './businesses.js';
 import { landRoutes } from './lands.js';
+import { editRoutes } from './edits.js';
 import { createHost, filesOf, hashOf, readState } from './modules.js';
 import { updateRoutes } from './updates.js';
 import { photoRoutes, photosOf } from './photos.js';
@@ -388,7 +389,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host, islesOf });
   islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host }); ganRoutes({ on, need, q, tx, log, setting }); nameRoutes({ on, need, str, q, tx, log, changed });
   businessRoutes({ on, need, str, q, tx, log, changed, host, islesOf, hours: hoursOf(need, str) });
-  landRoutes({ on, need, str, q, tx, log, changed, host, islesOf });
+  landRoutes({ on, need, str, q, tx, log, changed, host, islesOf }); editRoutes({ on, need, q, tx, log, changed, host });
   // Modules: which are here, and switching one off. Its data stays, and it is back when it is switched on.
   const moduleList = () => [...host.mods.map(m => ({ id: m.id, name: m.man.name, icon: m.man.icon, about: m.man.about, version: m.man.version, kit: m.man.kit, on: host.isOn(m) })), ...host.broken.map(b => ({ id: b.id, name: b.name, version: b.version, icon: 'warn', on: false, problem: b.why }))];
   on('PUT', 'modules/([a-z0-9-]{2,31})', 'settings', ({ user, m, body }) => tx(async t => {
@@ -470,7 +471,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
           }
           // The islands that this request touches. The right has to count on each of them.
           let isles = null; if (r.right?.rights && r.right.find) { isles = [...new Set([await r.right.find({ req, url, user, m, body })].flat().filter(i => i != null).map(Number))]; need(isles.every(i => r.right.rights.some(x => can(user, x, i))), 'Your account does not have the right to do this on this island.', 403); }
-          const out2 = await now9.run(isles, () => r.fn({ req, res, url, user, token, m, body, send, isles })); if (user && req.method !== 'GET' && url.pathname !== '/api/beat') wrote++; return out2 === res ? undefined : await send(200, out2);
+          const out2 = await now9.run(isles, () => r.fn({ req, res, url, user, token, m, body, send, isles })); if (user && req.method !== 'GET' && url.pathname !== '/api/beat' && !/^\/api\/edit\/\d+\/draft$/.test(url.pathname)) wrote++; return out2 === res ? undefined : await send(200, out2);
         }
         need(false, 'Not found.', 404);
       }

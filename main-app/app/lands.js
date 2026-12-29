@@ -24,6 +24,21 @@ export function partsAgain(S, kept) {
   } return { add, async save(t, version) { for (const l of lines) { await t('UPDATE block_splits SET whole=$2,parts=$3,lines=$4 WHERE id=$1', [l.id, JSON.stringify(l.whole), JSON.stringify(l.parts), JSON.stringify(l.lines)]); if (version) await draw(t, l.id, l.lines, version); } } };
 }
 
+// Everything of one plot goes to another one that becomes one with it, or that takes its place. x and a: the rows of both. The plot itself is not touched here.
+export async function into(t, host, x, a, user, why = 'joined') {
+  const id = x.id, first = a.id; await host.tell(t, 'house.moved', { from: id, to: first, why, user }); await t('INSERT INTO address_details SELECT $2,field_id,value FROM address_details WHERE address_id=$1 ON CONFLICT DO NOTHING', [id, first]); await t('DELETE FROM address_details WHERE address_id=$1', [id]);
+  await t('UPDATE businesses SET address_id=$2 WHERE address_id=$1', [id, first]); await t("UPDATE house_photos SET status='old' WHERE address_id=$1 AND status='live' AND slot IN (SELECT slot FROM house_photos WHERE address_id=$2 AND status='live')", [id, first]); await t('UPDATE house_photos SET address_id=$2 WHERE address_id=$1', [id, first]); await t('UPDATE shops SET address_id=$2 WHERE address_id=$1 AND NOT EXISTS(SELECT 1 FROM shops WHERE address_id=$2)', [id, first]); await t('DELETE FROM shops WHERE address_id=$1', [id]); await t('UPDATE house_names SET address_id=$2 WHERE address_id=$1', [id, first]); await t('UPDATE corrections SET address_id=$2 WHERE address_id=$1', [id, first]); await t('UPDATE corrections SET target_id=$2 WHERE target_id=$1', [id, first]);
+  // The name of the part still finds the block.
+  const also = [x.name_en, x.name_dv, ...x.also].filter(w => w && w !== a.name_en && w !== a.name_dv); if (also.length) await t('UPDATE addresses SET also=ARRAY(SELECT DISTINCT unnest(also||$2::text[])) WHERE id=$1', [first, also]);
+  if (x.mark) await t('UPDATE addresses SET mark=coalesce(mark,$2) WHERE id=$1', [first, x.mark]);
+}
+
+// Another version of the drawing of Fonadhoo: only the splits whose lines and parts are on it count.
+export async function splitsAgain(t) {
+  await t(`WITH b AS (SELECT background b FROM map_versions WHERE is_current AND jsonb_typeof(background)='object'), c AS (SELECT DISTINCT (l->>'cut')::int id FROM b,jsonb_array_elements(b.b->'lines') l WHERE l ? 'cut'), s AS (SELECT s.id,s.id IN (SELECT id FROM c) AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(s.parts) p WHERE NOT EXISTS(SELECT 1 FROM plot_shapes x WHERE x.address_id=p->>'id' AND x.map_version_id=${CURRENT})) o FROM block_splits s JOIN addresses a ON a.id=s.address_id WHERE a.drawing_id IS NULL)
+    UPDATE block_splits x SET joined_at=CASE WHEN s.o THEN NULL ELSE now() END FROM s WHERE s.id=x.id AND s.o<>(x.joined_at IS NULL) AND EXISTS(SELECT 1 FROM b)`);
+}
+
 export function landRoutes({ on, need, str, q, tx, log, changed, host, islesOf }) {
   const done = p => p.then(r => { changed(); return r; }), named = a => a.name_en || a.name_dv || (a.plot_number ? `Plot ${a.plot_number}` : a.id);
 
@@ -59,11 +74,7 @@ export function landRoutes({ on, need, str, q, tx, log, changed, host, islesOf }
     const first = ids[0], a = A.find(x => x.id === first), rest = ids.slice(1), D = await t('SELECT d.address_id a,d.field_id f,d.value v FROM address_details d WHERE address_id=ANY($1)', [ids]);
     need(!D.some(d => D.some(e => e.a !== d.a && e.f === d.f && e.v.toLowerCase() !== d.v.toLowerCase())), 'Two parts have different details. Empty the details of one part first.', 409);
     for (const id of rest) {
-      const x = A.find(y => y.id === id); await host.tell(t, 'house.moved', { from: id, to: first, why: 'joined', user }); await t('INSERT INTO address_details SELECT $2,field_id,value FROM address_details WHERE address_id=$1 ON CONFLICT DO NOTHING', [id, first]); await t('DELETE FROM address_details WHERE address_id=$1', [id]);
-      await t('UPDATE businesses SET address_id=$2 WHERE address_id=$1', [id, first]); await t("UPDATE house_photos SET status='old' WHERE address_id=$1 AND status='live' AND slot IN (SELECT slot FROM house_photos WHERE address_id=$2 AND status='live')", [id, first]); await t('UPDATE house_photos SET address_id=$2 WHERE address_id=$1', [id, first]); await t('UPDATE shops SET address_id=$2 WHERE address_id=$1 AND NOT EXISTS(SELECT 1 FROM shops WHERE address_id=$2)', [id, first]); await t('DELETE FROM shops WHERE address_id=$1', [id]); await t('UPDATE house_names SET address_id=$2 WHERE address_id=$1', [id, first]); await t('UPDATE corrections SET address_id=$2 WHERE address_id=$1', [id, first]); await t('UPDATE corrections SET target_id=$2 WHERE target_id=$1', [id, first]);
-      // The name of the part still finds the block.
-      const also = [x.name_en, x.name_dv, ...x.also].filter(w => w && w !== a.name_en && w !== a.name_dv); if (also.length) await t('UPDATE addresses SET also=ARRAY(SELECT DISTINCT unnest(also||$2::text[])) WHERE id=$1', [first, also]);
-      if (x.mark) await t('UPDATE addresses SET mark=coalesce(mark,$2) WHERE id=$1', [first, x.mark]);
+      await into(t, host, A.find(y => y.id === id), a, user);
       await t(`DELETE FROM plot_shapes WHERE address_id=$1 AND map_version_id=${CURRENT}`, [id]); if ((await t('SELECT 1 FROM plot_shapes WHERE address_id=$1 LIMIT 1', [id])).length) await t('UPDATE addresses SET name_en=NULL,name_dv=NULL WHERE id=$1', [id]); else await t('DELETE FROM addresses WHERE id=$1', [id]);
     }
     await t(`UPDATE plot_shapes SET points=$2 WHERE address_id=$1 AND map_version_id=${CURRENT}`, [first, JSON.stringify(s.whole)]); await t('UPDATE block_splits SET joined_at=now() WHERE id=$1', [s.id]);
