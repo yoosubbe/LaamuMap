@@ -126,3 +126,4 @@ Then he wrote: "close the gaps, and still keep gan as partaly draft. open for im
 - Gaps, as I read it: breaks in the green that are not a harbour, and sand-coloured pieces in the middle of white roads. Both are closed in `ready-2/green.json` (`green` and `white`). Samples: `gan-map/11 Gan with green shore.jpg` (new) and `13 Gaps before and now.jpg`.
 - At the sports field in Mukurimagu and at the narrow neck in the north the drawing leaves almost no room, so the green is thinner there and lies a few metres over the edge of the plot.
 - Gan stays partly a draft: drives, mapping points and a later drawing may still change it, also the green and the white pieces.
+- Built in 2.10.0: the green, the white pieces and the word "Draft" at Settings, Islands, Gan. The main app chat now corrects English names with another PDF from Yoosuf (ArcMap, December 2023). The drawing itself stays.
