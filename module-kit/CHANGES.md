@@ -6,6 +6,12 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.6.2
+Made together with LaamuMaps 2.12.0. Only the text became clearer, modules keep working.
+- **Businesses outside of a house:** a shop or a place can now stand anywhere on the map. Modules see only those in houses, as before. New type `place`. Section 10.
+- **All islands are open to everyone** from the start. So what a module shows without signing in is now asked for all 13 islands. Owners, contact numbers, details and meters stay for people with the right, also when an island is finished.
+- **The row of categories is one button now.** Your own buttons on top of the map stay a row.
+
 ## 1.6.1
 Made together with LaamuMaps 2.11.0. Only the text became clearer, modules keep working.
 - **There are 13 islands now**, about 8,800 plots. Do not count on four islands, and do not draw or load everything of all islands at once.

@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { norm, far } from './houses.js';
 import { partsAgain } from './lands.js';
-import { addDrawing, moveDrawing, placeNow, placeOf } from './islands.js';
+import { addDrawing, moveDrawing, nudge, placeNow, placeOf } from './islands.js';
+import { keepOld } from './isle-file.js';
 import { onEdge, within } from './public/cut.js';
-import { okPlace, mul, inv, sizeOf, turnOf, toWorld } from './public/geo.js';
+import { okPlace, mul, inv, sizeOf, turnOf, toWorld, metresPerUnit } from './public/geo.js';
 const CURRENT = '(SELECT id FROM map_versions WHERE is_current)', json = JSON.stringify, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000, r6 = v => +v.toPrecision(10), GAN = 4;
 const mid = P => [0, 1].map(k => P.reduce((s, p) => s + p[k], 0) / P.length), boxOf = P => P.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e12, 1e12, -1e12, -1e12]);
 
@@ -16,7 +17,7 @@ export async function seedGan({ q, tx, log, tell, holds }) {
   const f = path.join(import.meta.dirname, 'gan.json'); if (!fs.existsSync(f) || !okPlace(await placeNow(q)) || Number((await q("SELECT value FROM settings WHERE key='gan'"))[0]?.value) >= 3) return false;
   const G = JSON.parse(fs.readFileSync(f, 'utf8')); if (G.v !== 3) return false;
   return tx(async t => {
-    await t('SELECT pg_advisory_xact_lock(1902)'); const [was] = await t("SELECT value FROM settings WHERE key='gan'"); if (Number(was?.value) >= 3) return false; await t("INSERT INTO settings VALUES('gan','3') ON CONFLICT(key) DO UPDATE SET value='3'");
+    await t('SELECT pg_advisory_xact_lock(1902)'); const [was] = await t("SELECT value FROM settings WHERE key='gan'"); if (Number(was?.value) >= 3) return false; await t("INSERT INTO settings VALUES('gan','3') ON CONFLICT(key) DO UPDATE SET value='3'"); if (G.clean) await t("INSERT INTO settings VALUES('gan_clean','{\"v\":1}') ON CONFLICT(key) DO UPDATE SET value=excluded.value"); // it is the clean drawing already
     await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const D = await t('SELECT * FROM drawings WHERE location_id=$1 ORDER BY id FOR UPDATE', [GAN]), W = G.wards.map(w => D.find(d => d.file_name === w.file) ?? D.find(d => d.name === w.name) ?? null);
     // Someone took the drawings of the app away and put an own one there: that one stays.
     if (D.length && !W.some(Boolean)) return false;
@@ -104,6 +105,37 @@ async function swap(t, G, W, tell, holds) {
   // Points that were measured on the old drawings go on counting.
   const L = await t('SELECT x,y,lat,lng FROM place_points WHERE drawing_id=$1 ORDER BY id', [id]); if (L.length) { const [d] = await t('SELECT * FROM drawings WHERE id=$1', [id]); await moveDrawing(t, tell, d, placeOf(d, L), null); }
   return { kept: [...taken.values()].filter(x => !x.part).length, fresh: N.length - ids.filter(Boolean).length, check: check.length, loose };
+}
+
+// 2.12.0: the same drawing without its leftover lines, with round corners and white roads. Every plot is found by how it looked before, so every house stays.
+// What a person or a drive changed stays: a plot with another shape is left alone, a block that moved gets the clean shape where it is now, and the parts of a divided block are cut from the clean one.
+export async function cleanGan({ q, tx, log }) {
+  const has = async t => (await t("SELECT value FROM settings WHERE key='gan_clean'"))[0]?.value?.v >= 1, f = path.join(import.meta.dirname, 'gan.json'); if (await has(q) || !fs.existsSync(f) || !(Number((await q("SELECT value FROM settings WHERE key='gan'"))[0]?.value) >= 3)) return false;
+  const G = JSON.parse(fs.readFileSync(f, 'utf8')); if (!G.clean) return false;
+  return tx(async t => {
+    await t('SELECT pg_advisory_xact_lock(1902)'); if (await has(t)) return false; const end = async o => { await t("INSERT INTO settings VALUES('gan_clean',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [json({ v: 1, ...o })]); return !!o.at; };
+    await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const [d, ...more] = await t('SELECT * FROM drawings WHERE location_id=$1 ORDER BY id FOR UPDATE', [GAN]);
+    // Somebody has an own drawing there, or changed this one with a file: it stays as it is.
+    if (!d || more.length || d.file_name !== G.file) return end({ skipped: 'own drawing' });
+    const I = inv(d.q), S = (await t(`SELECT s.address_id id,s.points p FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE a.drawing_id=$1 AND s.map_version_id=${CURRENT}`, [d.id])).map(s => ({ id: s.id, p: s.p.map(p => toWorld(I, ...p)) }));
+    const splits = (await t('SELECT s.* FROM block_splits s JOIN addresses a ON a.id=s.address_id WHERE s.joined_at IS NULL AND a.drawing_id=$1 ORDER BY s.id', [d.id])), part = new Set(splits.flatMap(s => s.parts.map(p => p.id))), twice = new Set(splits.filter(s => splits.some(o => o !== s && o.parts.some(p => s.parts.some(r => r.id === p.id)))).map(s => s.id));
+    // Which plot of the drawing this shape is, and how far it moved since then: up to 6 m.
+    const u = metresPerUnit(d.place, d.width / 2, d.height / 2), taken = new Set(), find = P => { const b = boxOf(P), c = mid(P); let m = null; G.old.forEach(([n, ...o], i) => { if (n !== P.length || taken.has(i)) return; const k = [b[0] - o[0], b[1] - o[1]]; if (Math.abs(b[2] - o[2] - k[0]) > .1 || Math.abs(b[3] - o[3] - k[1]) > .1 || Math.abs(c[0] - o[4] - k[0]) > .03 || Math.abs(c[1] - o[5] - k[1]) > .03) return; const far = Math.hypot(...k); if (far * u < 6 && (!m || far < m.far)) m = { i, k, far }; }); if (m) taken.add(m.i); return m; };
+    const L = S.filter(s => !part.has(s.id)).map(s => ({ id: s.id, p: s.p })), W = splits.filter(s => !twice.has(s.id)).map(s => ({ id: s.address_id, p: s.whole.map(p => toWorld(I, ...p)), split: s })), alone = [], moved = new Map(); let n = 0;
+    const set = [], put = []; for (const s of [...L, ...W]) { const m = find(s.p); if (!m) { alone.push(...s.split ? s.split.parts.map(p => ({ p: p.points.map(q => toWorld(I, ...q)) })) : [s]); continue; } n++; const far = m.far * u > .05; (s.split ? put : set).push({ ...s, i: m.i }); if (far) { const k = m.k.map(r2).join(' '); moved.set(k, [...moved.get(k) ?? [], { ...s, k: m.k }]); } }
+    for (const s of S.filter(s => splits.some(x => twice.has(x.id) && x.parts.some(p => p.id === s.id)))) alone.push(s);
+    // A drawing that was stretched after a question does not fit any more.
+    if (n < S.length * .6) { await log(t, null, 'Clean map of Gan left out', 'This drawing was adjusted'); return end({ skipped: 'adjusted' }); }
+    await keepOld(t, d, null); const on = i => G.r.plots[i].points.map(p => toWorld(d.q, ...p).map(r3));
+    await t(`UPDATE plot_shapes s SET points=x.p::jsonb FROM unnest($1::text[],$2::text[]) AS x(id,p) WHERE s.address_id=x.id AND s.map_version_id=${CURRENT}`, [set.map(s => s.id), set.map(s => json(on(s.i)))]);
+    if (put.length) { const A = put.map(s => ({ id: s.id, points: on(s.i), fill: '#ffffff' })), again = partsAgain(A, put.map(s => s.split)); await again.save(t, null); for (const s of [...A, ...again.add]) await t(`UPDATE plot_shapes SET points=$2 WHERE address_id=$1 AND map_version_id=${CURRENT}`, [s.id, json(s.points)]); }
+    // The lines of the new drawing, and a line around every plot that has a shape of its own.
+    const ink = G.r.background.lines.at(-1), own = alone.map(s => ({ ...ink, d: s.p.map((p, i) => `${i ? 'L' : 'M'} ${r3(p[0])} ${r3(p[1])}`).join(' ') + ' Z' }));
+    const { shore, white, ground } = G.r; await t('UPDATE drawings SET data=$2 WHERE id=$1', [d.id, json({ ...d.data, lines: [...G.r.background.lines, ...own], shore, white, ground })]);
+    // Blocks that had moved: they go to the same spot again, now with their clean lines.
+    for (const M of moved.values()) await nudge(t, null, { w: d.id, ids: M.flatMap(s => s.split ? s.split.parts.map(p => p.id) : [s.id]), d: M[0].k, own: true, unit: metresPerUnit(await placeNow(t)), user: null, drawn: true });
+    await log(t, null, 'Clean map of Gan', `${n} plots, ${alone.length} left as they were`); return end({ at: new Date().toISOString(), left: alone.length });
+  });
 }
 
 // The list of what a person should look at after the change. "Fine" takes a line away, nothing on the map changes by it.

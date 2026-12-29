@@ -11,7 +11,7 @@ import { can, RIGHTS, complete, all } from './rights.js';
 import { placeRoutes } from './places.js';
 import { mapRoutes } from './maps.js';
 import { houseTools, PLACED, CONTACT, norm, far } from './houses.js';
-import { businessRoutes, businessTools, onMap, ofHouse } from './businesses.js';
+import { businessRoutes, businessTools, onMap, ofHouse, oneAlone } from './businesses.js';
 import { landRoutes } from './lands.js';
 import { createHost, filesOf, hashOf, readState } from './modules.js';
 import { updateRoutes } from './updates.js';
@@ -27,7 +27,7 @@ import { drivenOn, widthsOn, driveRoutes, spotsOnce } from './drives.js';
 import { learnRoutes } from './learn.js';
 import { rideRoutes, firstVisit } from './rides.js';
 import { islandRoutes, hiddenAt, islandsOf, others, detailsOf, spotOf, SHOWN } from './islands.js';
-import { seedGan, ganRoutes } from './gan.js';
+import { seedGan, cleanGan, ganRoutes } from './gan.js';
 import { seedIsles } from './isles.js';
 import { nameRoutes, fixNames } from './names.js';
 import { okPlace, metresPerUnit } from './public/geo.js';
@@ -94,7 +94,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   // The modules. "tell" is needed by the house functions before the modules are connected.
   let host = null; const location = { id: 1, name: 'Fonadhoo' }, houses = houseTools({ need, str, log, tell: (t, e, d) => host.tell(t, e, d), whole: () => host.whole() });
   host = createHost({ ...modules, trial: readState(dataDir).trial, base: { on, need, str, q, tx, log, changed, setting, saveSetting: save, dataDir, calm, ipOf, location, islands: (t = q) => t('SELECT id,name FROM locations ORDER BY position,id'), islandAt: async (t, x, y) => { const { location: id } = await spotOf(t, x, y); return { id, open: (await t('SELECT shown FROM locations WHERE id=$1', [id]))[0].shown }; }, houses, businesses: businessTools() } });
-  const readyModules = async () => { host.setOff(await setting('modules_off')); const [l] = await q('SELECT id,name FROM locations ORDER BY position LIMIT 1'); if (l) Object.assign(location, l); try { await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d), holds: host.holds }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await seedIsles({ q, tx, log }); } catch (e) { console.error('  Islands: ' + e.stack); } try { await fixNames({ q, tx, log }); } catch (e) { console.error('  Names: ' + e.stack); } try { await spotsOnce({ q, tx }); } catch (e) { console.error('  Roads: ' + e.stack); } };
+  const readyModules = async () => { host.setOff(await setting('modules_off')); const [l] = await q('SELECT id,name FROM locations ORDER BY position LIMIT 1'); if (l) Object.assign(location, l); try { await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d), holds: host.holds }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await cleanGan({ q, tx, log }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await seedIsles({ q, tx, log }); } catch (e) { console.error('  Islands: ' + e.stack); } try { await fixNames({ q, tx, log }); } catch (e) { console.error('  Names: ' + e.stack); } try { await spotsOnce({ q, tx }); } catch (e) { console.error('  Roads: ' + e.stack); } };
   // What the browser needs of each module. People who are not signed in only get the open part, and only when it has something to show.
   const mine = user => host.on().filter(m => m.man.rights.some(r => can(user, r.key)) || m.man.also?.some(r => can(user, r))).map(m => ({ id: m.id, name: m.man.name, icon: m.man.icon, tone: m.man.tone, version: m.man.version, main: `m/${m.id}/main.js`, css: filesOf(m).filter(f => f.endsWith('.css')).map(f => `m/${m.id}/${f}`), files: filesOf(m).map(f => `m/${m.id}/${f}`), offline: m.man.offline?.some(r => can(user, r)) || undefined }));
   const shown = async () => { const o = []; for (const m of host.on()) if (m.man.open?.length && await m.hooks.visitors?.()) o.push({ main: `m/${m.id}/${m.man.open[0]}`, files: m.man.open.map(f => `m/${m.id}/${f}`) }); return o; };
@@ -162,6 +162,8 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const seesLoose = async user => !!user && (await host.ask('loose', user)).some(Boolean);
   const loadDetails = id => q(`SELECT f.id,f.label,f.kind,f.choices,coalesce(d.value,'') value FROM detail_fields f
     LEFT JOIN address_details d ON d.field_id=f.id AND d.address_id=$1 WHERE NOT f.hidden ORDER BY f.position,f.id`, [id]);
+  // A place that stands by itself, for its window.
+  on('GET', 'address/b(\\d{1,9})', 'open', async ({ req, user, m }) => { if (!user) calm(req, 300); const b = await oneAlone(q, user, Number(m[1])); need(b, 'This place was not found.', 404); const { i, ...biz } = b; return { id: 'b' + b.id, alone: true, i, biz: [biz] }; });
   on('GET', 'address/(p\\d+)', 'open', async ({ req, user, m }) => {
     if (!user) calm(req, 300);
     const [a] = await q(`SELECT id,name_en en,name_dv dv,plot_number n,is_address h,category_id c,is_place pl,place_id g,mark st,location_id i FROM addresses a WHERE id=$1${user ? '' : ` AND ${SHOWN}`}`, [m[1]]);

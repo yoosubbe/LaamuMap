@@ -72,7 +72,7 @@ ok('the door of a house is told',a.get(B+f"way/{x4['id']}").json()!={})
 # Nothing of it reaches the public: not on the map, and not by its number.
 s=seen(pub);ok('public: nothing',not any(s.values()),{k:str(v)[:80] for k,v in s.items() if v});ok('public: no number',pub.get(B+f"address/{x1['id']}").status_code==404);ok('public: no way',pub.get(B+f"way/{x4['id']}").json()=={})
 a.put(B+'options',json=dict(fix=dict(on=True,public=True)));no('public: no correction',pub.post(B+'corrections',json=dict(kind='name',address=x1['id'],en='Other')),404);ok('public: no shared page','Testhouse' not in pub.get(H+f"/h/{x1['id']}").text and 'Isle shop' not in pub.get(H+f'/h/b{biz}').text);ok('public: no picture',pub.get(H+f"/og/{x1['id']}.png").status_code==404,pub.get(H+f"/og/{x1['id']}.png").status_code)
-ok('public: only islands that every map shows',all(set(x)<={'id','name','dv','c','hid'} for x in get(pub)['islands']) and 'Test isle' not in pub.get(B+'map').text)
+ok('public: only islands that every map shows',all(set(x)<={'id','name','dv','c','hid','dr'} for x in get(pub)['islands']) and 'Test isle' not in pub.get(B+'map').text)
 q=seen(a);ok('signed in: all of it',len(q['shapes'])>=192 and q['places'] and q['biz'] and q['roads'] and q['closed'] ,{k:len(v) for k,v in q.items()})
 
 # An underground line on it (module Cables): not for the public, although the kind is switched on.

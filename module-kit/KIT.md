@@ -1,4 +1,4 @@
-# LaamuMaps module kit 1.5.1
+# LaamuMaps module kit 1.6.2
 
 Read this before every change of a module. Then read `CHANGES.md` from the version in your `module.json` up to now, and bring the module up to date.
 
@@ -237,10 +237,12 @@ A house can have several businesses. Each has a number `id` that never changes a
 
 | | |
 |---|---|
-| `businesses.list(t, house)` | `[{ id, house, en, dv, type, public, whole }]`. Without `house` all of them. `type`: `'shop'`, `'cafe'`, `'restaurant'`, `'other'` |
+| `businesses.list(t, house)` | `[{ id, house, en, dv, type, public, whole }]`. Without `house` all of them. `type`: `'shop'`, `'cafe'`, `'restaurant'`, `'other'`, and since 1.6.2 `'place'`, something that is not a business, such as a jetty |
 | `businesses.get(t, id)` | One of them, or `null` |
 
 `t` may also be `app.q`. A thing of a business counts once: for the business, not for its house too. A business can be the whole place, and then the house often has no name of its own. Use the business name then.
+
+Since 1.6.2 a business can also stand by itself, outside of every house. `list` leaves those out, and `get` gives them with `house: null`. When a business leaves its house, you hear `business.removed`, and its things stay with the house. In the browser such a one has `find('b12').house.alone`, and that "house" is only the spot around it: do not ask the server for it.
 
 ## 11. A list beside the map (1.1.0)
 

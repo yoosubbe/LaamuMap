@@ -1,9 +1,11 @@
 // Businesses in a house: the list on the house, the window of one business, the form, and the pin that shows where it is.
 import { h, put, icon, api, toast, form, input, select, card, sw, btn, page, closePage, clean, safe, ask, seg, share, mayLeave } from './ui.js';
-import { M, find, title, KIND, partsOf, kick } from './map.js';
+import { M, find, title, KIND, partsOf, unitOf, hit, kick, toMap, toScreen } from './map.js';
+import { able } from './where.js';
+import { okPlace } from './geo.js';
 import { G } from './layers.js';
 import { call } from './mods.js';
-import { pinStart, pinEnd, pinBody, pinAt, shopBox, openNow } from './ask.js';
+import { pinStart, pinEnd, pinBody, pinAt, atMe, shopBox, openNow } from './ask.js';
 import { within } from './cut.js';
 // The own name of the house, when it has one.
 export const placeName = u => u.en || u.dv || (u.n ? `Plot ${u.n}` : '');
@@ -23,7 +25,7 @@ const state = b => { const o = openNow(b); return o ? o.on ? [', ', h('span.on9'
 // "plain" is the list as everyone sees it.
 export function bizList(u, a, plain) {
   const L0 = a?.biz ?? (u.b ?? []).map(b => ({ id: b.id, en: b.en, dv: b.dv, type: b.t, public: !b.p })), ed = !plain && A().can('edit') && !A().offline(), L = plain ? L0.filter(b => b.public !== false) : L0, add = ed && !u.loose && !u.biz; if (!L.length && !add) return null;
-  return h('.rws', {}, L.length > 0 && h('.gh', {}, u.place ? 'In this place' : 'In this house'), h('.card', {}, L.map(b => h('button.it', { type: 'button', onclick: () => { const e = find('b' + b.id); if (ed) A().leaving(() => bizForm(u, b, a)); else A().open(e, false); } }, badge(b.type, 36), h('div', {}, h('b', { dir: 'auto' }, b.en || b.dv), h('small', {}, KIND[b.type][0], state(b), b.public === false && [', ', 'not public'])), icon('next', 17))), add && h('button.it.add9', { type: 'button', onclick: () => A().leaving(() => placeBiz(u)) }, h('i.gi', {}, icon('plus', 19)), h('div', {}, h('b', {}, 'Add a business')))));
+  return h('.rws', {}, L.length > 0 && h('.gh', {}, u.place ? 'In this place' : 'In this house'), h('.card', {}, L.map(b => h('button.it', { type: 'button', onclick: () => { const e = find('b' + b.id); if (ed) A().leaving(() => bizForm(u, b, a)); else A().open(e, false); } }, badge(b.type, 36), h('div', {}, h('b', { dir: 'auto' }, b.en || b.dv), h('small', {}, KIND[b.type][0], state(b), b.public === false && ', not public')), icon('next', 17))), add && h('button.it.add9', { type: 'button', onclick: () => A().leaving(() => placeBiz(u)) }, h('i.gi', {}, icon('plus', 19)), h('div', {}, h('b', {}, 'Add a business')))));
 }
 
 /* ---------- the window of one business ---------- */
@@ -45,6 +47,14 @@ export async function placeBiz(u, b, back) {
       btn(whole ? 'Use the whole place' : 'It is here', 'check', async () => { if (!whole) { const [x, y] = pinAt(); return next({ whole: false, x, y }); } const L = [...more]; M.picks = null; pinEnd(); const p = await entrance(u, b ? b.en || b.dv : placeName(u), b?.whole && b.x != null ? [b.x, b.y] : null); (back ?? (w => bizForm(u, null, null, w)))({ whole: true, x: p?.[0] ?? null, y: p?.[1] ?? null, more: L }); })]; } };
   paint(); pinStart('spot', u, o);
 }
+// "Add a place": the pin goes anywhere on the map. In a house the place is added to that house, elsewhere it stands by itself. b: a place that is there already and moves.
+export async function addPlace(b, back) {
+  await closePage(true); await A().shut(true); let was; const under = () => { const s = hit(...toScreen(...pinAt())), u = s && unitOf(s); return u?.h && !u.loose ? u : null; };
+  const o = { title: b ? ['Where is ', bdi(b.en || b.dv), '?'] : 'Where is the place?', sub: 'Move the map until the pin is on it', at: b ? [b.x, b.y] : toMap(innerWidth / 2, innerHeight / 2), k: b ? 2.6 : 1.7, move: () => { const u = under(); if (u !== was) { was = u; pinBody(); } },
+    body: () => { was = under(); return [h('div', {}, h('b', {}, !was ? 'Not in a house' : placeName(was) ? ['In ', bdi(placeName(was))] : 'In a house without a name'), h('small', {}, was ? 'It is added to this house. Directions end at the pin.' : 'It gets its own place on the map. Directions end at the pin.')),
+      btn('It is here', 'check', () => { const [x, y] = pinAt(), u = under(), at = { whole: false, x, y }; pinEnd(); back ? back(u, at) : bizForm(u, null, null, at); }), able() && okPlace(G.place) && G.ok('me') && btn('Use where I am now', 'target', () => atMe(), '.soft')]; } };
+  pinStart('spot', null, o);
+}
 // "Where is the entrance?" Gives the place, or null when it is skipped.
 export const entrance = (u, name, at) => new Promise(done => { let r = null; pinStart('spot', u, { title: 'Where is the entrance?', sub: 'Move the map until the pin is on it', at: at ?? u.d ?? [u.cx, u.cy], k: 2.6, gone: () => setTimeout(() => done(r)), body: () => [h('div', {}, h('b', {}, 'For people who use directions'), h('small', {}, 'The way to ', bdi(name || 'this place'), ' ends here. You can also add it later.')), btn('The entrance is here', 'check', () => { r = pinAt(); pinEnd(); }), btn('Skip', null, () => pinEnd(), '.soft')] }); });
 // After areas were joined into one address.
@@ -55,14 +65,15 @@ const HOURS = v => v === 'closed' ? 'closed' : v ? 'times' : '';
 export const hoursBox = (t, n, v) => { const [x, y] = v && v !== 'closed' ? v.split('-') : ['', ''], T = h('.two', {}, input('Opens', n + '1', x, { type: 'time' }), input('Closes', n + '2', y, { type: 'time' })), k = select(t, n, [['', 'Not known'], ['times', 'Open'], ['closed', 'Closed']], HOURS(v), { onchange: e => { T.hidden = e.target.value !== 'times'; } }); T.hidden = HOURS(v) !== 'times'; return [k, T]; };
 export const hoursIn = (f, n, t) => f.get(n) === 'closed' ? 'closed' : f.get(n) !== 'times' ? '' : (f.get(n + '1') && f.get(n + '2') || bad(`Write both times for ${t}.`)) && `${f.get(n + '1')}-${f.get(n + '2')}`;
 export function bizForm(u, b, a, at) {
+  if (u?.alone || u?.house?.alone) u = null; // it stands by itself
   const v = { type: 'shop', public: true, also: [], ...b, ...at }; let type = v.type, move = null; const kinds = h('.c9'), draw = () => put(kinds, Object.entries(KIND).map(([k, [n, ic]]) => h('button' + (k === type ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === type), onclick: () => { type = k; draw(); } }, icon(ic, 17), n))); draw();
-  const show = id => { const e = find('b' + id); if (e) A().open(e.house ?? e, true); }, hint = t => h('p.hint', {}, t);
-  const f = form(b ? 'Save' : 'Add the business', async f => {
-    const o = { en: f.get('en'), dv: f.get('dv'), also: f.get('also'), type, phone: f.get('phone'), week: hoursIn(f, 'w', 'Saturday to Thursday'), friday: hoursIn(f, 'f', 'Friday'), note: f.get('note'), public: !!f.get('public'), whole: !!v.whole, x: v.x, y: v.y }; let house = u.id; if (!o.en.trim() && !o.dv.trim()) bad('Write the name of the business.');
+  const show = id => { const e = find('b' + id); if (e) e.house?.alone ? A().open(e, true, true) : A().open(e.house ?? e, true); }, hint = t => h('p.hint', {}, t);
+  const f = form(b ? 'Save' : u ? 'Add the business' : 'Add the place', async f => {
+    const o = { en: f.get('en'), dv: f.get('dv'), also: f.get('also'), type, phone: f.get('phone'), week: hoursIn(f, 'w', 'Saturday to Thursday'), friday: hoursIn(f, 'f', 'Friday'), note: f.get('note'), public: !!f.get('public'), whole: !!v.whole, x: v.x, y: v.y }; let house = u?.id; if (!o.en.trim() && !o.dv.trim()) bad(u ? 'Write the name of the business.' : 'Write the name of the place.');
     // More areas together become one place first. It gets the name of the house, or of the business when there is none.
     if (v.more?.length) { house = (await api('POST', 'places', { ids: [...partsOf(u).map(s => s.id), ...v.more], en: u.en || (u.dv ? '' : o.en), dv: u.dv || (u.en ? '' : o.dv), category: u.c })).id; v.more = []; u = { ...u, id: house, place: true }; }
-    const r = b ? await api('PUT', 'businesses/' + b.id, { ...o, house: u.id }) : await api('POST', 'businesses', { ...o, house }); clean(); await A().reload(); await closePage(true); toast(b ? 'Saved' : 'Added'); show(r.id);
-  }, h('.gh', {}, 'What is it?'), kinds, input('English name', 'en', v.en, { maxLength: 200 }), input('Dhivehi name', 'dv', v.dv, { dir: 'rtl', lang: 'dv', maxLength: 200 }), input('Common name, if people use another', 'also', v.also.join(', '), { maxLength: 400, dir: 'auto' }), hint('Not on the map. People find the business when they search for it. Several names: put a comma between them.'),
+    const where = u ? { house: u.id } : { alone: true }, r = b ? await api('PUT', 'businesses/' + b.id, { ...o, ...where }) : await api('POST', 'businesses', { ...o, ...where }); clean(); await A().reload(); await closePage(true); toast(b ? 'Saved' : 'Added'); show(r.id);
+  }, h('.gh', {}, 'What is it?'), kinds, hint('Place is for anything that is not a business, such as a jetty or a park.'), input('English name', 'en', v.en, { maxLength: 200 }), input('Dhivehi name', 'dv', v.dv, { dir: 'rtl', lang: 'dv', maxLength: 200 }), input('Common name, if people use another', 'also', v.also.join(', '), { maxLength: 400, dir: 'auto' }), hint('Not on the map. People find it when they search for it. Several names: put a comma between them.'),
     input('Phone number for customers', 'phone', v.phone, { type: 'tel', maxLength: 30 }), hint('Everyone who opens the map can see this number.'), h('details.fold', { open: !!(v.week || v.friday || v.note) }, h('summary', {}, icon('clock', 20), h('b', {}, 'Opening hours'), icon('chev', 18)), h('.pdb', {}, hoursBox('Saturday to Thursday', 'w', v.week), hoursBox('Friday', 'f', v.friday), input('Note, such as Closed at prayer times', 'note', v.note, { maxLength: 120, dir: 'auto' }))), card(sw('Show to the public', 'On from the start. Turn it off to hide it.', v.public, null, { name: 'public' }))); f.lastChild.prepend(icon('check'));
-  page(b ? b.en || b.dv : 'Add a business', { sub: placeName(u) ? `In ${placeName(u)}` : v.whole ? 'The whole place' : 'In a house without a name', back: async () => { clean(); await closePage(true); if (b) show(b.id); } }, f, b && [h('.gh', {}, 'More'), btn('Move it on the map', 'pin', async () => { if (await mayLeave()) { clean(); placeBiz(u, b, w => bizForm(u, b, a, w)); } }, '.soft'), rowsBox(u, a, { id: b.id, en: b.en, dv: b.dv }), btn('Remove this business', 'trash', safe(async () => { if (!await ask(`Remove ${b.en || b.dv}?`, 'It goes off the map. If it has meters, they go back to the house.', 'Remove', 'Cancel', true)) return; await api('PUT', 'businesses/' + b.id, { remove: true }); clean(); await A().reload(); await closePage(true); toast('Removed'); A().open(find(u.id), false); }), '.soft.redt')]);
+  page(b ? b.en || b.dv : u ? 'Add a business' : 'Add a place', { sub: !u ? 'Not in a house' : placeName(u) ? `In ${placeName(u)}` : v.whole ? 'The whole place' : 'In a house without a name', back: async () => { clean(); await closePage(true); if (b) show(b.id); } }, f, b && [h('.gh', {}, 'More'), btn('Move it on the map', 'pin', async () => { if (await mayLeave()) { clean(); if (u) placeBiz(u, b, w => bizForm(u, b, a, w)); else addPlace(b, (n, w) => bizForm(n, b, a, w)); } }, '.soft'), u && !b.whole && btn('Put it outside this house', 'pin', async () => { if (await mayLeave()) { clean(); addPlace(b, (n, w) => bizForm(n, b, a, w)); } }, '.soft'), u && rowsBox(u, a, { id: b.id, en: b.en, dv: b.dv }), btn(u ? 'Remove this business' : 'Remove this place', 'trash', safe(async () => { if (!await ask(`Remove ${b.en || b.dv}?`, u ? 'It goes off the map. If it has meters, they go back to the house.' : 'It goes off the map.', 'Remove', 'Cancel', true)) return; await api('PUT', 'businesses/' + b.id, { remove: true }); clean(); await A().reload(); await closePage(true); toast('Removed'); if (u) A().open(find(u.id), false); }), '.soft.redt')]);
 }

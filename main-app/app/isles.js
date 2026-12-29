@@ -20,8 +20,8 @@ export async function seedIsles({ q, tx, log }) {
       // Someone added this island and gave it a drawing or houses: theirs stays as it is.
       if (same && (await t('SELECT 1 FROM drawings WHERE location_id=$1 UNION ALL SELECT 1 FROM addresses WHERE location_id=$1 LIMIT 1', [same.id])).length) continue;
       const c = (G.r.shore.d.match(/-?[\d.]+/g) ?? []).map(Number), C = []; for (let i = 1; i < c.length; i += 2) { const p = toLl(G.place, c[i - 1], c[i]); C.push([+p.lat.toFixed(6), +p.lng.toFixed(6)]); } const step = Math.ceil(C.length / 160), coast = C.filter((_, i) => i % step === 0);
-      // Closed to people who are not signed in, until someone opens it.
-      const id = same ? (await t('UPDATE locations SET shown=false,name_dv=coalesce(name_dv,$2),coast=coalesce(coast,$3) WHERE id=$1 RETURNING id', [same.id, G.dv, json(coast)]))[0].id : (await t('INSERT INTO locations(id,name,name_dv,position,coast,shown) SELECT max(id)+1,$1,$2,max(position)+1,$3,false FROM locations RETURNING id', [G.name, G.dv, json(coast)]))[0].id;
+      // Open to everyone. A note says that the drawing is a draft (locations.exact).
+      const id = same ? (await t('UPDATE locations SET shown=true,name_dv=coalesce(name_dv,$2),coast=coalesce(coast,$3) WHERE id=$1 RETURNING id', [same.id, G.dv, json(coast)]))[0].id : (await t('INSERT INTO locations(id,name,name_dv,position,coast,shown) SELECT max(id)+1,$1,$2,max(position)+1,$3,true FROM locations RETURNING id', [G.name, G.dv, json(coast)]))[0].id;
       const w = await addDrawing(t, { island: id, name: G.name, file: G.file, r: G.r, rough: G.place }); await t('UPDATE drawings SET auto=true WHERE id=$1', [w]);
       // The categories of this map, by their names. A category that is not there is left out.
       const P = await t('SELECT id FROM addresses WHERE drawing_id=$1 ORDER BY length(id),id', [w]), K = P.map((a, i) => [a.id, cats.get(G.cats[i]?.toLowerCase())]).filter(k => k[1]); await t('UPDATE addresses a SET category_id=x.c FROM unnest($1::text[],$2::int[]) AS x(id,c) WHERE a.id=x.id', [K.map(k => k[0]), K.map(k => k[1])]);
