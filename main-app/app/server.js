@@ -30,11 +30,12 @@ import { learnRoutes } from './learn.js';
 import { rideRoutes, firstVisit } from './rides.js';
 import { statsRoutes, counting } from './stats.js';
 import { islandRoutes, hiddenAt, islandsOf, others, detailsOf, spotOf, finder, SHOWN, isleSql, sight } from './islands.js';
-import { seedGan, cleanGan, ganRoutes } from './gan.js';
+import { seedGan, cleanGan, vergeGan, ganRoutes } from './gan.js';
 import { seedIsles } from './isles.js';
 import { nameRoutes, fixNames } from './names.js';
 import { okPlace, metresPerUnit } from './public/geo.js';
 import { pack } from './public/pack.js';
+import { pieces } from './pieces.js';
 import { createMove } from './move.js';
 
 const scrypt = promisify(crypto.scrypt), gzip = promisify(zlib.gzip);
@@ -105,7 +106,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   // The modules. "tell" is needed by the house functions before the modules are connected.
   let host = null; const location = { id: 1, name: 'Fonadhoo' }, houses = houseTools({ need, str, log, tell: (t, e, d) => host.tell(t, e, d), whole: () => host.whole() });
   host = createHost({ ...modules, trial: readState(dataDir).trial, base: { on, need, str, q, tx, log, changed, setting, saveSetting: save, dataDir, calm, ipOf, location, islands: (t = q) => t('SELECT id,name FROM locations ORDER BY position,id'), islandAt: async (t, x, y) => { const { location: id } = await spotOf(t, x, y); return { id, open: (await t('SELECT shown FROM locations WHERE id=$1', [id]))[0].shown }; }, isleFinder: (t = q) => finder(t), houses, businesses: businessTools() } });
-  const readyModules = async () => { host.setOff(await setting('modules_off')); const [l] = await q('SELECT id,name FROM locations ORDER BY position LIMIT 1'); if (l) Object.assign(location, l); try { await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d), holds: host.holds }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await cleanGan({ q, tx, log }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await seedIsles({ q, tx, log }); } catch (e) { console.error('  Islands: ' + e.stack); } try { await fixNames({ q, tx, log }); } catch (e) { console.error('  Names: ' + e.stack); } try { await spotsOnce({ q, tx }); } catch (e) { console.error('  Roads: ' + e.stack); } };
+  const readyModules = async () => { host.setOff(await setting('modules_off')); const [l] = await q('SELECT id,name FROM locations ORDER BY position LIMIT 1'); if (l) Object.assign(location, l); try { await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d), holds: host.holds }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await cleanGan({ q, tx, log }); await vergeGan({ q, tx, log }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await seedIsles({ q, tx, log }); } catch (e) { console.error('  Islands: ' + e.stack); } try { await fixNames({ q, tx, log }); } catch (e) { console.error('  Names: ' + e.stack); } try { await spotsOnce({ q, tx }); } catch (e) { console.error('  Roads: ' + e.stack); } };
   // What the browser needs of each module. People who are not signed in only get the open part, and only when it has something to show.
   const mine = user => host.on().filter(m => m.man.rights.some(r => can(user, r.key, 'any')) || m.man.also?.some(r => can(user, r, 'any'))).map(m => ({ id: m.id, name: m.man.name, icon: m.man.icon, tone: m.man.tone, version: m.man.version, main: `m/${m.id}/main.js`, css: filesOf(m).filter(f => f.endsWith('.css')).map(f => `m/${m.id}/${f}`), files: filesOf(m).map(f => `m/${m.id}/${f}`), offline: m.man.offline?.some(r => can(user, r, 'any')) || undefined }));
   // Modules whose right to work without internet ended a short time ago. What still waits on a phone is sent with their files, and nothing of them is shown.
@@ -155,7 +156,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   });
 
   // 'open' = signed-in people, and everyone while the public map is on.
-  const ready = new Map(); let plain9 = null, wrote = 0; const now8 = () => `${rev} ${wrote} ${new Date().toDateString()}`;
+  const ready = new Map(); let plain9 = null, wrote = 0, bits9 = null; const now8 = () => `${rev} ${wrote} ${new Date().toDateString()}`;
   // The land of the map in use. It is found once for every drawing and then kept.
   const coastNow = async (id, shapes, background) => { const c = await setting('coast'); if (c?.v === id) return c.d; let d = null; try { d = coastOf(shapes.map(s => s.p), background.lines); } catch (e) { console.error('  Coast: ' + e.message); } await q("INSERT INTO settings VALUES('coast',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [JSON.stringify({ v: id, d })]); return d; };
   const mapFor = async user => {
@@ -177,15 +178,22 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const fresh = r => r?.at === now8();
   const mapOf = async user => {
     const k = mapKey(user), had = ready.get(k); if (fresh(had)) { ready.delete(k); ready.set(k, had); return had.p; }
-    const r = { at: now8() }; r.p = (async () => { const b = Buffer.from(pack(await mapFor(user))); return { tag: sha(b).toString('hex').slice(0, 24), gz: await gzip(b, { level: 6 }) }; })(); r.p.then(x => { r.tag = x.tag; }, () => { if (ready.get(k) === r) ready.delete(k); });
+    const r = { at: now8() }; r.p = (async () => { const m = await mapFor(user), cut = user ? null : pieces(m), b = Buffer.from(pack(cut?.first ?? m)); if (cut) bits9 = cut.parts; return { tag: sha(b).toString('hex').slice(0, 24), gz: await gzip(b, { level: 6 }) }; })(); r.p.then(x => { r.tag = x.tag; }, () => { if (ready.get(k) === r) ready.delete(k); });
     ready.delete(k); ready.set(k, r); while (ready.size > 16) ready.delete(ready.keys().next().value); return r.p;
   };
   // Known without any work, or nothing.
   const mapTag = user => { const r = ready.get(mapKey(user)); return fresh(r) ? r.tag : undefined; };
   on('GET', 'map', 'open', async ({ req, res, url, user, send }) => {
-    if (!user) calm(req, 300); if (!url.searchParams.has('p')) { if (user) return mapFor(user); if (!fresh(plain9)) plain9 = { at: now8(), gz: await gzip(JSON.stringify(await mapFor(null))) }; return send(200, null, plain9.gz); }
+    if (!user) calm(req, 300); if (!url.searchParams.has('p')) { if (user) return mapFor(user); if (!req.headers['x-app']) { stats.bits({ stop: 1 }); need(false, 'The map is not a file.', 404); } if (!fresh(plain9)) plain9 = { at: now8(), gz: await gzip(JSON.stringify(pieces(await mapFor(null)).first)) }; return send(200, null, plain9.gz); }
     const { tag, gz } = await mapOf(user), H = { 'Cache-Control': 'no-store', 'X-Map': tag }; if (url.searchParams.get('have') === tag) { res.writeHead(204, H); res.end(); return res; }
     const small = /\bgzip\b/.test(req.headers['accept-encoding'] ?? ''); res.writeHead(200, { ...H, 'Content-Type': 'application/octet-stream', Vary: 'Accept-Encoding', ...(small && { 'Content-Encoding': 'gzip' }) }); res.end(small ? gz : zlib.gunzipSync(gz)); return res;
+  });
+  // The exact lines of the part that someone looks at. One place on the internet gets half of the map as fast as it asks, then one new piece every ten seconds, and that adds up again while nobody asks. Enough for everybody who looks, also when many phones share one address, not for a program that takes everything.
+  const took = new Map(); let took9 = '';
+  on('GET', 'map/bits', 'open', async ({ req, res, url }) => {
+    calm(req, 300); const day = new Date().toDateString(); if (took9 !== day) { took.clear(); took9 = day; } if (!bits9) await mapOf(null); const all = bits9, ip = ipOf(req), now = Date.now(), most = Math.max(40, all.size / 2), t = took.get(ip) ?? took.set(ip, { had: new Set(), left: most, at: now }).get(ip), L = []; let later = 0, sent = 0; t.left = Math.min(most, t.left + (now - t.at) / 10e3); t.at = now;
+    for (const id of new Set((url.searchParams.get('n') ?? '').split(',').slice(0, 40))) { const b = all.get(id); if (!b) continue; if (!t.had.has(id)) { if (t.left < 1) { later++; continue; } t.left--; t.had.add(id); } sent++; const h = Buffer.alloc(14); h.write(id, 0, 'latin1'); h.writeUInt32LE(b.length, 10); L.push(h, b); }
+    const b = Buffer.concat(L), small = /\bgzip\b/.test(req.headers['accept-encoding'] ?? ''), o = small ? await gzip(b, { level: 2 }) : b; res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/octet-stream', 'X-Later': String(later), Vary: 'Accept-Encoding', ...(small && { 'Content-Encoding': 'gzip' }) }); res.end(o); stats.bits({ n: sent, b: o.length, slow: later && now - (t.told ?? 0) > 6e5 ? (t.told = now, 1) : 0 }); return res;
   });
   // Houses without a place on the map are only for people a module lets see them.
   // null: on every island, a list: on those islands, false: nowhere. A module answers with true, or with the list from where().
@@ -389,7 +397,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   // The files that a phone keeps for work without internet.
   on('GET', 'shell', null, async ({ user }) => ({ build: BUILD, files: user && !user.must_change_password ? mine(user).flatMap(m => m.files) : [], ...(user && !user.must_change_password && { modules: mine(user), location: location.name }) }));
   const updates = updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveConfig, onStop, host, version: VERSION, isLocal, check: (u, p) => verify(p, u.password_hash) });
-  const stats = statsRoutes({ dataDir, on, need, q, tx, log, save, setting, calm, ipOf, isHttps, version: VERSION });
+  const stats = statsRoutes({ dataDir, on, need, q, tx, log, save, setting, calm, ipOf, isHttps, version: VERSION, cuts: async () => { if (await setting('public') !== true || !(await q('SELECT 1 FROM map_versions WHERE is_current'))[0]) return null; if (!bits9) await mapOf(null); return { n: bits9.size, b: [...bits9.values()].reduce((s, b) => s + b.length, 0), first: (await mapOf(null)).gz.length }; } });
   colorRoutes({ on, need, tx, log, save, setting, changed, islesOf }); menuRoutes({ on, need, tx, log, save }); blockRoutes({ on, need, q, tx, log }); driveRoutes({ version: VERSION, on, need, q, tx, log, changed, learn: learnRoutes({ on, need, q, tx, log, changed, setting, host }) }); rideRoutes({ on, need, str, q, tx, log, save, setting, calm, ipOf, changed });
   svgRoutes({ dataDir, colors: async () => colorsOf(await setting('map_colors')), on, need, q, tx, log, host, location: async () => (await q('SELECT name FROM locations ORDER BY position LIMIT 1'))[0]?.name ?? 'Island', coastNow });
   const share = shareRoutes({ q, setting, revision: Object.assign(() => rev, { start: Date.now() }) });

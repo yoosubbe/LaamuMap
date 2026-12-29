@@ -41,7 +41,7 @@ with sync_playwright() as p:
   side=lambda m:sum(L:=off(J("return M.driven.at(-1).p.map(q=>{const o=geo.toLl(M.place,...q);return[o.lat,o.lng]})"),shift(fine(W[0],30),m)))/len(L)
   ok('first shape',D()['drives']==1 and side(24)<4,side(24));r=drive(16,True,False);load();ok('the way back: in the middle of both',r['shaped']==1 and D()['drives']==2 and side(20)<2.5,(r,D(),side(20)))
   drive(14,False,False);drive(6,True,False);drive(14,False,False);drive(6,True,False);load();ok('more drives, better shape',D()['drives']==6 and side(10)<2.5,(D(),side(10)))
-  ok('everyone sees it',len(requests.get(B+'map').json()['driven'])>0 and requests.get(B+'drives').status_code==401)
+  ok('everyone sees it',len(requests.get(B+'map',headers={'X-App':'1'}).json()['driven'])>0 and requests.get(B+'drives').status_code==401)
   far=a.post(B+'drives',json=dict(track=shift(fine(W[0]),90),roads=[],found={})).json();X.append(far['id']);ok('another road far beside it changes nothing',far['shaped']==0 and D()['drives']==6,far)
   for x in X[1:]:a.put(B+f'drives/{x}',json=dict(remove=True))
   load();ok('drives removed: the first shape again',D()['drives']==1 and side(24)<4,(D(),side(24)));a.put(B+f"driven/{D()['id']}",json=dict(remove=True));a.put(B+f'drives/{X[0]}',json=dict(remove=True));load();ok('road removed: the causeway of the open map',sum(white(fine(W[0],40)[4:9],1.8))>=4);ok('no errors',not err,err);b.close()

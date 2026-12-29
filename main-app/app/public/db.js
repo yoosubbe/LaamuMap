@@ -14,3 +14,11 @@ export async function saveMap(user, tag, b, must) {
 export async function savedMap() {
   try { const m = await keep.get('map'); if (!m) return null; if (m.m) return { user: m.user, old: m.m }; return { user: m.user, tag: m.tag, b: m.b ?? new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: m.iv }, await key9(), m.c)) }; } catch { return null; }
 }
+// The pieces of the map that a visitor looked at (bits.js), locked in the same way.
+export async function saveBits(M) {
+  try { if (!globalThis.crypto?.subtle) return; const L = [...M], n = L.reduce((s, [, b]) => s + 14 + b.length, 0), o = new Uint8Array(n), v = new DataView(o.buffer); let i = 0; for (const [id, b] of L) { for (let j = 0; j < 10; j++) o[i + j] = id.charCodeAt(j); v.setUint32(i + 10, b.length, true); o.set(b, i + 14); i += 14 + b.length; }
+    const iv = crypto.getRandomValues(new Uint8Array(12)); await keep.set('bits', { iv, c: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key9(), o) }); } catch {}
+}
+export async function savedBits() {
+  const M = new Map(); try { const k = await keep.get('bits'); if (!k) return M; const o = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: k.iv }, await key9(), k.c)), v = new DataView(o.buffer); for (let i = 0; i < o.length;) { const n = v.getUint32(i + 10, true); M.set(String.fromCharCode(...o.subarray(i, i + 10)), o.slice(i + 14, i + 14 + n)); i += 14 + n; } } catch {} return M;
+}

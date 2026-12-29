@@ -14,6 +14,7 @@ import { turnButtons, turnTick, along, isTurning } from './turn.js';
 import { wayTo, wayEnd, wayTap, wayPicked, waying } from './way.js';
 import { visitIs, welcome, termsPage, accepted } from './visit.js';
 import { countIf } from './count.js';
+import { bitsOf } from './bits.js';
 import { statistics } from './stats.js';
 import { locButton, locReady, locOff, locAsk, locLook, able } from './where.js';
 import { enter, leave, touched, placeTick } from './place.js';
@@ -91,7 +92,7 @@ async function loadMap(tag, early) {
   const who = me?.username ?? '', mine = copy9?.user === who && copy9.tag ? copy9 : null; let b = mine && tag && tag === mine.tag ? mine.b : null, done = null;
   if (!b) { const r = early ?? await apiMap(mine?.tag); if (r) { copy9 = { user: who, ...r }; saveMap(who, r.tag, r.b, needsCopy()); } b = (r ?? mine).b; }
   // It was unpacked already while the server was asked. That one is used once: the map writes into it.
-  if (copy9.m) { if (copy9.b === b) done = copy9.m; copy9.m = null; } const m = done ?? unpack(b), first = Number(store.get('isle')); if (first) M.first = first; M.drafts = can('map'); setMap(m); setPlace(m); locReady();
+  if (copy9.m) { if (copy9.b === b) done = copy9.m; copy9.m = null; } const m = done ?? unpack(b), first = Number(store.get('isle')); if (first) M.first = first; M.drafts = can('map'); setMap(m); bitsOf(m.bits); setPlace(m); locReady();
 }
 
 /* ---------- the top of the screen, and the search ---------- */

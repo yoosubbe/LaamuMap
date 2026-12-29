@@ -1,4 +1,4 @@
-# LaamuMaps module kit 1.7.1
+# LaamuMaps module kit 1.7.2
 
 Read this before every change of a module. Then read `CHANGES.md` from the version in your `module.json` up to now, and bring the module up to date.
 

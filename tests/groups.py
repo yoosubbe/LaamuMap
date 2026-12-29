@@ -124,7 +124,8 @@ for n in P:
 for n,k in(('fread','G'),('gread','F'),('none','F'),('none','G'),('gboss','F'),('fboss','G')):
   x=P[n][0].get(B+'address/'+D[k]['h']).json();y=v.get(B+'address/'+D[k]['h']).json();ok(f'{n}: a house on {k} is exactly the public answer',x==y,(set(x)^set(y),[z for z in y if x.get(z)!=y[z]]))
 IH={s['id']:s.get('i',1) for s in M(a)['shapes']+M(a)['places']}
-def part(j,i):return dict(shapes=[s for s in j['shapes'] if s.get('i',1)==i],places=[s for s in j['places'] if s.get('i',1)==i],biz=[b for b in j['biz'] if (IH[b['a']] if b.get('a') else b.get('i',1))==i],roads=[r for r in j['roads'] if (r.get('i') or 1)==i],loose=[l for l in j.get('loose',[]) if (l.get('i') or 1)==i])
+# Since 2.16.0 a visitor gets the corners of a plot in pieces (pieces.py), so they are not compared here.
+def part(j,i):return dict(shapes=[{q:w for q,w in s.items() if q!='p'} for s in j['shapes'] if s.get('i',1)==i],places=[s for s in j['places'] if s.get('i',1)==i],biz=[b for b in j['biz'] if (IH[b['a']] if b.get('a') else b.get('i',1))==i],roads=[r for r in j['roads'] if (r.get('i') or 1)==i],loose=[l for l in j.get('loose',[]) if (l.get('i') or 1)==i])
 pm=M(v)
 for n,k in(('fread','G'),('gread','F'),('none','F'),('gboss','F'),('fboss','G')):
   x=part(M(P[n][0]),I[k]);y=part(pm,I[k]);ok(f'{n}: the map of {k} is exactly the public map',x==y,[z for z in y if x[z]!=y[z]])

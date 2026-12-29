@@ -1,5 +1,6 @@
 // "Show direction": the way to a house along the roads, and the guide that walks along.
 import { $, h, put, icon, toast, btn, api, hook } from './ui.js';
+import { exact } from './bits.js';
 import { M, title, partsOf, show, boxOf, kick, select } from './map.js';
 import { okPlace, metresPerUnit } from './geo.js';
 import { G } from './layers.js';
@@ -43,8 +44,11 @@ export function wayPicked(u) { if (W?.stage !== 'pick') return false; if (u.id =
 const over = (me, s) => { const to = { w: me.u.w }; return across(s, to, q => goal(q, me), closed(), unit() || .45).then(p => { if (p) me.q = to.q; return p; }); };
 async function look(from) {
   const me = W, s = from ? { w: from.w, p: [from.cx, from.cy], u: from, parts: partsOf(from) } : here(); let p = null; if (!s) return pick(apart());
-  if (same(s)) { if (me.far) { me.q = await roads(closed(), me.u.w); if (W !== me || !goal(me.q, me)) return; me.far = false; } p = find9(me, () => from ? wayFromHouse(me.q, from, partsOf(from)) : wayFrom(me.q, roadNear(me.q, ...s.p))); if (!p) { stop(); return toast('No way was found on this map.'); } }
-  else { clearInterval(me.t); me.stage = 'load'; card('far', 'Looking for the way', h('span', {}, 'To ', name(me.u)), x()); await new Promise(r => setTimeout(r, 40)); if (W !== me) return; me.far = true; me.around = me.shut = false; p = await over(me, s).catch(() => null); if (W !== me) return; if (!p) return pick(from ? 'No road is drawn between these two places yet.' : apart()); }
+  const seek = async () => { // twice for people who are not signed in, see bits.js
+  if (same(s)) { if (me.far) { me.q = await roads(closed(), me.u.w); if (W !== me || !goal(me.q, me)) return false; me.far = false; } p = find9(me, () => from ? wayFromHouse(me.q, from, partsOf(from)) : wayFrom(me.q, roadNear(me.q, ...s.p))); if (!p) { stop(); toast('No way was found on this map.'); return false; } }
+  else { clearInterval(me.t); me.stage = 'load'; card('far', 'Looking for the way', h('span', {}, 'To ', name(me.u)), x()); await new Promise(r => setTimeout(r, 40)); if (W !== me) return false; me.far = true; me.around = me.shut = false; p = await over(me, s).catch(() => null); if (W !== me) return false; if (!p) { pick(from ? 'No road is drawn between these two places yet.' : apart()); return false; } }
+  return true; };
+  if (!await seek()) return; if (M.mark9) { const rough9 = p; if (await exact(p)) { if (W !== me) return; if (same(s)) { const q = await roads(closed(), me.u.w); if (W !== me) return; if (q.size && goal(q, me)) { me.q = q; if (!await seek()) return; } else p = rough9; } else if (!await seek()) return; } }
   me.stage = 'look'; me.from = from ?? null; me.p = p; M.way = { p, from: !!from }; select(me.u.id); const k = unit(), m = k && long(p) * k, to = h('span', {}, m ? `${near10(m)} to ` : 'The way to ', name(me.u), from && [' from ', name(from)]);
   card(`look${from?.id ?? ''}${Math.round(m)}`, m ? time(m) : 'This way', [to, m > 150 && m <= LONG && [h('br'), `About ${mins(m, M.speed ?? 330)} min by motorbike`], me.around && [h('br'), 'Goes around a closed road'], me.shut && [h('br'), h('b.shut9', {}, 'This way passes a closed road')]], !from && btn('Start', 'nav', go), x());
   const b = boxOf([...p, ...from ? [] : [[M.me.x, M.me.y]]]), g = 30; Object.assign(b, { x0: b.x0 - g, x1: b.x1 + g, y0: b.y0 - g, y1: b.y1 + g }); show(b, { min: 2.2, max: 2.2 });

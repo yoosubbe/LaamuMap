@@ -277,3 +277,7 @@ input.in:not(.big),.find1 input,.find input,textarea.in,select.in,#pop .in{font-
 .qsg9 .seg button{padding:0 2px}.qsts9 .seg button.on{background:var(--grad);color:#fff}.qcl9>.qdl9{padding:0 14px}
 @media(max-width:899px){.qstw9>.qsts9>.qsx9{position:absolute;right:0;top:-54px;margin:0;min-height:44px}}
 @media(min-width:900px){#page>div.qstw9{max-width:1360px}.qstw9>.qsts9>.qsx9{margin:-60px 0 14px 175px;min-height:44px}.qsx9 .seg{flex:none;width:340px;margin:0 0 0 auto}.qin9+.seg{margin-left:0}.qsx9 .qxl9{width:auto;margin:0;min-height:44px}.qcl9>*{margin-bottom:12px}#page>div.qdv9{max-width:760px}}
+
+/* The app is not made for paper, and the map is not to be printed. */
+@media print{html,body{background:#fff!important}body>*{display:none!important}body::after{content:'LaamuMaps cannot be printed.';display:block;padding:40px;font:600 18px sans-serif;color:#26343f}}
+.qpc9{display:grid;grid-template-columns:repeat(3,auto);gap:10px 14px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.qpc9.two{grid-template-columns:1fr 1fr;border:0;margin:4px 0 0;padding:0}.qpc9 small{display:block;color:var(--mt);font-size:13px}.qpc9 b{font-size:19px;font-variant-numeric:tabular-nums}

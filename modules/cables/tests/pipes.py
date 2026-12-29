@@ -16,7 +16,7 @@ a.put(B + f'lines/{j}', json=dict(k='sewerage', p=m[j]['p'], s='160 mm')); ok('a
 
 P = [s['id'] for s in a.get(B + 'map').json()['shapes'] if s.get('en')][30:32]
 k = a.post(B + 'x/cables/many', json=dict(k='sewerage', lines=[dict(p=[[3000, 5000], [3000, 5050]], part='house', house=P[0])])).json()['ids'][0]
-old = a.get(B + 'options').json()['lines'] or {}; a.put(B + 'options', json=dict(lines={**old, 'sewerage': True, 'details': True})); pub = requests.get(B + 'map').json()
+old = a.get(B + 'options').json()['lines'] or {}; a.put(B + 'options', json=dict(lines={**old, 'sewerage': True, 'details': True})); pub = requests.get(B + 'map', headers={'X-App': '1'}).json()
 ok('the public gets the pipe, no levels, houses or points', j in {x['id'] for x in pub['lines']} and k not in {x['id'] for x in pub['lines']} and 'spots' not in pub and not any(q in x for x in pub['lines'] for q in ('la', 'lb', 'sl', 'gap', 'house')))
 a.put(B + 'options', json=dict(lines=old))
 

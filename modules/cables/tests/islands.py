@@ -31,6 +31,6 @@ if old:
 else: print('-- there is no older map, that part was not tried')
 place(keep); back = check('moved back'); ok('at the same spot as first', math.dist(back, start) < .5)
 S = a.get(B + 'options').json()['lines'] or {}; a.put(B + 'options', json=dict(lines={**S, 'water': True}))
-pub = requests.get(B + 'map').json(); shown = any(i['id'] == 2 and not i.get('hid') for i in M['islands']); ids = {x['id'] for x in pub.get('lines', [])}; ok('the public gets a cable only on an open island', here in ids and (line in ids) == shown, (ids, shown))
+pub = requests.get(B + 'map', headers={'X-App': '1'}).json(); shown = any(i['id'] == 2 and not i.get('hid') for i in M['islands']); ids = {x['id'] for x in pub.get('lines', [])}; ok('the public gets a cable only on an open island', here in ids and (line in ids) == shown, (ids, shown))
 a.put(B + 'options', json=dict(lines=S)); [a.put(B + f'lines/{x}', json=dict(remove=True)) for x in (line, here)]; a.put(B + f'x/cables/points/{pit}', json=dict(remove=True))
 print('ALL OK' if not bad else f'{bad} BAD'); raise SystemExit(bad > 0)

@@ -35,7 +35,7 @@ name(d['en']);ok('back as it was: the old mark again',packed(p).headers['x-map']
 a.put(B+'public',json=dict(on=False));ok('public map off: no map, no mark',packed(p).status_code==401 and 'map' not in p.get(B+'state').json());a.put(B+'public',json=dict(on=True))
 with sync_playwright() as w:
   b=w.chromium.launch();c=b.new_context(viewport=dict(width=390,height=844),has_touch=True,is_mobile=True);c.add_init_script("try{localStorage.setItem('loc','no');localStorage.setItem('locAsked','1')}catch{}");g=c.new_page();got=[];err=[];g.on('pageerror',lambda x:err.append(str(x)))
-  g.on('response',lambda r:got.append(r.status) if '/api/map' in r.url else None)
+  g.on('response',lambda r:got.append(r.status) if '/api/map?' in r.url else None)
   def go():got.clear();g.goto(U);g.wait_for_function("()=>document.querySelector('#dock')?.firstChild&&!document.querySelector('#cover')?.firstChild?.matches?.('.cv')",timeout=30000);g.wait_for_timeout(2500);return list(got)
   units="async()=>{const B=/\\/v\\/(\\w+)\\//.exec([...document.querySelectorAll('script[src]')].map(s=>s.src).join())[1];return (await import(`/v/${B}/map.js`)).M.units.length}"
   rec="async()=>new Promise((ok,no)=>{const r=indexedDB.open('fonadhoo');r.onsuccess=()=>{const q=r.result.transaction('keep').objectStore('keep').get('map');q.onsuccess=()=>{const m=q.result;ok(m?{user:m.user,k:Object.keys(m).sort().join(),head:[...new Uint8Array(m.c??m.b??[]).slice(0,400)]}:null)}}})"

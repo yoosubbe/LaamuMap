@@ -99,5 +99,7 @@ with sync_playwright() as pw:
     else:o.locator('.qsx9').get_by_text('Today').click();o.wait_for_timeout(700);ok('the server is on the page',o.get_by_text('Processor',exact=True).count()==1 and o.locator('.qwo9').count()>=4);o.locator('.qdt9 tbody button').first.click()
     o.get_by_text('First time').wait_for();ok('one device on the screen, '+n,o.get_by_text('App version').count()==1);w8=o.evaluate("document.querySelector('#page').scrollWidth-document.querySelector('#page').clientWidth");ok('nothing sticks out, '+n,w8<=1,w8)
   ok('no errors in the browser',not err,err);b.close()
+# The pieces of the map (2.16.0): sent, still on the phone, slowed down, refused.
+x=st()['pieces'];z=S();z.headers['X-App']='1';beat(z,1,d={});beat(z,1,p=7);r=S().get(B+'map?p=1');requests.get(B+'map');y=st()['pieces'];D9=lambda q:next(iter(q['days'][-1:]),dict(sent=0,saved=0,stopped=0));ok('pieces: how many there are',y['cut'] and y['cut']['n']>20 and y['cut']['b']>1e5,y['cut']);ok('pieces: from the phone, and refused',D9(y)['saved']-D9(x)['saved']==7 and D9(y)['stopped']-D9(x)['stopped']==1,(x['days'],y['days']))
 ok('the limit for one place',any(S().post(B+'beat',json=dict(s=0,d={})).status_code==429 for _ in range(320)))
 print('Statistics:','good' if not bad else f'{bad} BAD');sys.exit(bad>0)

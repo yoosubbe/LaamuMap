@@ -58,8 +58,8 @@ with sync_playwright() as p:
   SEE="const q=geo.fromLl(M.place,%r,%r),o=map.openAt(...q,9/geo.metresPerUnit(M.place));return o&&{ok:o.ok,w:o.w,hand:!!o.hand}"%tuple(shift(part,8)[len(part)//2]);ok('a draft until now',J(SEE)=={'ok':False,'w':J(SEE)['w'],'hand':False},J(SEE))
   for i in range(4):
     D=[[q[0]+random.gauss(0,.4)/KY,q[1]+random.gauss(0,.4)/KX] for q in shift(part,10)+shift(part,6)[::-1]];r=a.post(B+'drives',json=dict(track=[[*q,j*2] for j,q in enumerate(D)],roads=[],found=dict(on=0,off=None,wide=None,bare=[],through=[])));assert r.ok,r.text;T.append(r.json()['id'])
-  load();z=J(SEE);ok('checked, 8 metres wide',z['ok'] and 7<=z['w']<=9,z);v9=requests.get(B+'map');pub=v9.ok
-  if not pub:a.put(B+'public',json=dict(on=True));v9=requests.get(B+'map')
+  load();z=J(SEE);ok('checked, 8 metres wide',z['ok'] and 7<=z['w']<=9,z);v9=requests.get(B+'map',headers={'X-App':'1'});pub=v9.ok
+  if not pub:a.put(B+'public',json=dict(on=True));v9=requests.get(B+'map',headers={'X-App':'1'})
   ok('others do not learn what is checked',all(len(k)<4 for d in v9.json()['driven'] for k in d.get('k',[])) and any(len(k)>3 for d in a.get(B+'map').json()['driven'] for k in d.get('k',[])));ok('not for people without the right',all(len(k)<4 for d in S('seesmap','own-pass-99').get(B+'map').json()['driven'] for k in d.get('k',[])));W9=[k for d in v9.json()['driven'] for k in d.get('k',[])];ok('they see the width, where the island is open',not W9 or any(k[2] for k in W9))
   # The width by hand, with the buttons.
   g.wait_for_timeout(1500)

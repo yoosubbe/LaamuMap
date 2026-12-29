@@ -116,6 +116,8 @@ export async function open(opts) {
   if (!had.has('023')) await tx(async t => { await t(fs.readFileSync(here('023.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('023')"); if (before) nothingLost(before, await countAll(t)); });
   // 2.15.0: statistics.
   if (!had.has('024')) await tx(async t => { await t(fs.readFileSync(here('024.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('024')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.16.0: the pieces of the map, counted.
+  if (!had.has('025')) await tx(async t => { await t(fs.readFileSync(here('025.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('025')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

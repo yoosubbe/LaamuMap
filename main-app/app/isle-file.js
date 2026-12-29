@@ -38,6 +38,10 @@ export async function keepOld(t, d, user) {
 }
 const splits = async (t, id) => (await t('SELECT s.id FROM block_splits s JOIN addresses a ON a.id=s.address_id WHERE s.joined_at IS NULL AND a.drawing_id=$1 ORDER BY s.id', [id])).map(s => s.id);
 
+// Green that people may cross (e: 2, the shore and beside a main road) comes back from a file as plain green. It is known by where it lies.
+const reach9 = l => { const N = (l.d.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number), m = l.m ?? [1, 0, 0, 1, 0, 0], b = [1e12, 1e12, -1e12, -1e12]; for (let i = 1; i < N.length; i += 2) { const x = m[0] * N[i - 1] + m[2] * N[i] + m[4], y = m[1] * N[i - 1] + m[3] * N[i] + m[5]; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } return b; };
+function crossed(was, L) { const O = (was ?? []).filter(l => l.e === 2).map(reach9); if (O.length) for (const l of L) if (l.f && l.e === 1) { const b = reach9(l); if (O.some(o => o.every((v, i) => Math.abs(v - b[i]) < 6))) l.e = 2; } }
+
 export async function change(t, f, r, P, { name, names, user, groundOf, first }) {
   await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); await t('SELECT id FROM drawings WHERE location_id=$1 FOR UPDATE', [f.location_id]); const { D, nearest } = await compare(t, f, r, P, first); let next = await lastNo(t);
   // Lines of the file, in the numbers of their own drawing.
@@ -53,7 +57,7 @@ export async function change(t, f, r, P, { name, names, user, groundOf, first })
     await t(`INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT ${CURRENT},a,p::jsonb,f FROM unnest($1::text[],$2::text[],$3::text[]) AS x(a,p,f)`, [S.map(s => s.id), S.map(s => json(s.points)), S.map(s => d.S.find(o => o.id === s.id)?.fill ?? s.fill ?? '#ffffff')]); await again.save(t, null);
     // Texts of the drawing stay, texts that were written in the file come along.
     const here = new Set(S.map(s => s.id)), byNo = new Map(S.filter(s => s.no !== undefined).map(s => [s.no, s])), old = d.data.texts.filter(x => !x.id || here.has(x.id)), fresh = r.background.texts.filter(x => x.p >= 0 ? byNo.has(x.p) && !old.some(o => o.id === byNo.get(x.p).id && o.t === x.t) : nearest([x.x, x.y]) === d).map(({ p, ...x }) => { const [X, Y] = at(d.sheet, [x.x, x.y]); return { ...x, x: X, y: Y, a: r3(x.a + turnOf(d.sheet)), s: r3(x.s * sizeOf(d.sheet)), ...(p >= 0 && { id: byNo.get(p).id }) }; });
-    const back = inv(d.q), L = lines.get(d.id); d.data = { ...d.data, lines: L, texts: [...old, ...fresh], ground: groundOf(S.map(s => s.points.map(p => at(back, p))), L, metresPerUnit(d.place, d.width / 2, d.height / 2)) }; await t('UPDATE drawings SET data=$2,file_name=$3 WHERE id=$1', [d.id, json(d.data), name]);
+    const back = inv(d.q), L = lines.get(d.id); crossed(d.data.lines, L); d.data = { ...d.data, lines: L, texts: [...old, ...fresh], ground: groundOf(S.map(s => s.points.map(p => at(back, p))), L, metresPerUnit(d.place, d.width / 2, d.height / 2)) }; await t('UPDATE drawings SET data=$2,file_name=$3 WHERE id=$1', [d.id, json(d.data), name]);
   } return D.map(d => d.id);
 }
 

@@ -18,7 +18,7 @@ export async function seedGan({ q, tx, log, tell, holds }) {
   const f = path.join(import.meta.dirname, 'gan.json'); if (!fs.existsSync(f) || !okPlace(await placeNow(q)) || Number((await q("SELECT value FROM settings WHERE key='gan'"))[0]?.value) >= 3) return false;
   const G = JSON.parse(fs.readFileSync(f, 'utf8')); if (G.v !== 3) return false;
   return tx(async t => {
-    await t('SELECT pg_advisory_xact_lock(1902)'); const [was] = await t("SELECT value FROM settings WHERE key='gan'"); if (Number(was?.value) >= 3) return false; await t("INSERT INTO settings VALUES('gan','3') ON CONFLICT(key) DO UPDATE SET value='3'"); if (G.clean) await t("INSERT INTO settings VALUES('gan_clean','{\"v\":1}') ON CONFLICT(key) DO UPDATE SET value=excluded.value"); // it is the clean drawing already
+    await t('SELECT pg_advisory_xact_lock(1902)'); const [was] = await t("SELECT value FROM settings WHERE key='gan'"); if (Number(was?.value) >= 3) return false; await t("INSERT INTO settings VALUES('gan','3') ON CONFLICT(key) DO UPDATE SET value='3'"); if (G.clean) await t("INSERT INTO settings VALUES('gan_clean','{\"v\":1}') ON CONFLICT(key) DO UPDATE SET value=excluded.value"); if (G.verge) await t("INSERT INTO settings VALUES('gan_verge',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [json({ v: 1, at: new Date().toISOString() })]); // it is the clean drawing already
     await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const D = await t('SELECT * FROM drawings WHERE location_id=$1 ORDER BY id FOR UPDATE', [GAN]), W = G.wards.map(w => D.find(d => d.file_name === w.file) ?? D.find(d => d.name === w.name) ?? null);
     // Someone took the drawings of the app away and put an own one there: that one stays.
     if (D.length && !W.some(Boolean)) return false;
@@ -136,6 +136,20 @@ export async function cleanGan({ q, tx, log }) {
     // Blocks that had moved: they go to the same spot again, now with their clean lines.
     for (const M of moved.values()) await nudge(t, null, { w: d.id, ids: M.flatMap(s => s.split ? s.split.parts.map(p => p.id) : [s.id]), d: M[0].k, own: true, unit: metresPerUnit(await placeNow(t)), user: null, drawn: true });
     await log(t, null, 'Clean map of Gan', `${n} plots, ${alone.length} left as they were`); return end({ at: new Date().toISOString(), left: alone.length });
+  });
+}
+
+// 2.16.0: the green strips on both sides of the main road, as in the owner's own drawing. Only lines come to the drawing, no plot changes.
+export async function vergeGan({ q, tx, log }) {
+  const has = async t => !!(await t("SELECT 1 FROM settings WHERE key='gan_verge'"))[0], f = path.join(import.meta.dirname, 'gan.json'); if (await has(q) || !fs.existsSync(f) || !(Number((await q("SELECT value FROM settings WHERE key='gan'"))[0]?.value) >= 3)) return false;
+  const G = JSON.parse(fs.readFileSync(f, 'utf8')); if (!G.verge) return false; const all = G.r.background.lines, [from, n] = G.verge, V = all.slice(from, from + n), edge = all.slice(0, from);
+  return tx(async t => {
+    await t('SELECT pg_advisory_xact_lock(1902)'); if (await has(t)) return false; const end = async o => { await t("INSERT INTO settings VALUES('gan_verge',$1)", [json({ v: 1, ...o })]); return !!o.at; };
+    const [d, ...more] = await t('SELECT * FROM drawings WHERE location_id=$1 ORDER BY id FOR UPDATE', [GAN]); if (!d || more.length || d.file_name !== G.file) return end({ skipped: 'own drawing' });
+    const L = d.data.lines, D = new Set(L.map(l => l.d)); if (V.some(l => D.has(l.d))) return end({ at: new Date().toISOString() });
+    // The green along the shore is the same as in the file: then the strips fit too. Otherwise somebody stretched or changed the drawing.
+    if (edge.filter(l => D.has(l.d)).length < edge.length / 2) { await log(t, null, 'Green strips of Gan left out', 'This drawing was adjusted'); return end({ skipped: 'adjusted' }); }
+    await keepOld(t, d, null); const at = L.findLastIndex(l => l.e === 2) + 1; await t('UPDATE drawings SET data=$2 WHERE id=$1', [d.id, json({ ...d.data, lines: [...L.slice(0, at), ...V, ...L.slice(at)] })]); await log(t, null, 'Green strips on the main road of Gan', null); return end({ at: new Date().toISOString() });
   });
 }
 

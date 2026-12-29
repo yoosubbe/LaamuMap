@@ -6,6 +6,11 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.7.2
+Made together with LaamuMaps 2.16.0. Nothing new to use, one thing to know:
+- **People who are not signed in get the shapes of the map in pieces.** First every plot is there roughly (up to about 2 metres off, `M.shapes[].p` has fewer corners), and the exact corners come when they look at that part. Do not measure or snap to corners in a file that visitors get. `x0`, `y0`, `cx`, `cy` and the names are there at once.
+- Printing gives an empty sheet with one line. A module that needs paper gives a file (PDF, Excel) instead, as Meter reading does.
+
 ## 1.7.1
 Made together with LaamuMaps 2.14.0. Nothing new to use, one thing became important:
 - **The answer of the map is kept on the server.** What your server hook `map` gives is asked again after every request of someone who is signed in. When your module changes something on the map in another way (a request of a visitor, a timer), call `app.changed()`, otherwise people see the old one.
