@@ -93,3 +93,20 @@ export function openShape(W, S, D, u, H = []) {
   S.forEach((o, no) => { const b = K.empty ? null : B(o.p); if (!b || !near.some(n => n[0] < b[2] + r && n[2] > b[0] - r && n[1] < b[3] + r && n[3] > b[1] - r)) return streets.push({ ...o, no, ok: false }); const F = steps(o.p, 12 / u), Q = F.map(q => go?.(q) ?? q); for (const x of pieces(Q, F, o.w, K, u)) streets.push({ ...x, p: thin(x.p, .3 / u), no }); });
   return { strips, streets, own: s.own.flatMap(o => pieces(steps(o.p, 12 / u), steps(o.p, 12 / u), o.d.w / u, { ...K, hand: () => null }, u).map(x => ({ ...x, d: o.d }))), go };
 }
+
+// The roads of the open map stop where a drawing is, because the drawing has its own. R: the land of the drawings, as rings with a box.
+// A road that runs beside that land is the same road a second time, so it goes away too, also a short one a little farther away. What is left reaches the land, so that both are one road.
+export function beside(S, R, u) {
+  const NEAR = 24 / u, STEP = 6 / u, LONG = 45 / u, SAME = 75 / u, out = [];
+  // How far it is to the land, below zero inside. Farther than SAME is just "far".
+  const land = (x, y) => { let d = 1e9, to = null, inside = false; for (const r of R) { if (x < r.x0 - SAME || x > r.x1 + SAME || y < r.y0 - SAME || y > r.y1 + SAME) continue; const P = r.p; let here = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [a, b] = P[j], [c, e] = P[i], v = c - a, w = e - b; if (b > y !== e > y && x < a + v * (y - b) / w) here = !here; const t = Math.max(0, Math.min(1, ((x - a) * v + (y - b) * w) / (v * v + w * w || 1))), q = Math.hypot(x - a - v * t, y - b - w * t); if (q < d) { d = q; to = [a + v * t, b + w * t]; } } if (here) inside = r.lane || !inside; } return { d: inside ? -d : d, to }; };
+  for (const s of S) {
+    const P = []; for (let i = 0; i < s.p.length; i++) { if (i) { const [a, b] = s.p[i - 1], [c, e] = s.p[i], n = Math.max(1, Math.round(Math.hypot(c - a, e - b) / STEP)); for (let k = 1; k < n; k++) P.push([a + (c - a) * k / n, b + (e - b) * k / n, 1]); } P.push(s.p[i]); }
+    const L = P.map(p => land(p[0], p[1])); if (L.every(l => l.d >= NEAR)) { out.push(s); continue; }
+    for (let i = 0; i < P.length; i++) { if (L[i].d < NEAR) continue; let j = i, a, b, long = 0, most = L[i].d; while (j + 1 < P.length && L[j + 1].d >= NEAR) { long += Math.hypot(P[j + 1][0] - P[j][0], P[j + 1][1] - P[j][1]); j++; most = Math.max(most, L[j].d); } a = i; b = j; i = j; if (long < LONG || most < SAME && long < LONG * 7) continue;
+      const reach = (k, d) => { const tail = []; for (let n = 0; n < LONG / STEP; n++) { k += d; if (!P[k]) return L[k - d].d < NEAR && L[k - d].d > 0 && n ? [...tail, L[k - d].to] : tail; tail.push(P[k]); if (L[k].d < -4 / u) return tail; } const m = tail.findIndex((_, n) => L[(d > 0 ? b : a) + d * (n + 1)].d < NEAR * .8); return m < 0 ? tail : [...tail.slice(0, m + 1), L[(d > 0 ? b : a) + d * (m + 1)].to]; };
+      const Q = [...a > 0 ? reach(a, -1).reverse() : [], ...P.slice(a, b + 1), ...b < P.length - 1 ? reach(b, 1) : []]; out.push({ ...s, p: Q.filter((p, n) => !p[2] || !n || n === Q.length - 1).map(p => [p[0], p[1]]) }); }
+  }
+  return out;
+}

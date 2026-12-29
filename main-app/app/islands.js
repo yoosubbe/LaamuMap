@@ -6,7 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { readFile } from './maps.js';
-import { coastOf } from './coast.js';
+import { coastOf, lanesOf } from './coast.js';
 import { compare, change, older, keepOld } from './isle-file.js';
 import { mover, SAME } from './warp.js';
 import { lastNo, idOf } from './houses.js';
@@ -40,7 +40,7 @@ export async function others(q, all) {
   const D = await q(`SELECT d.id,d.q,d.data FROM drawings d JOIN locations l ON l.id=d.location_id WHERE ${all ? 'true' : 'l.shown'} ORDER BY d.id`), o = { lines: [], texts: [], ground: [] }; if (!D.length) return o;
   for (const { q: Q, data } of D) {
     const k = sizeOf(Q), a = turnOf(Q), m = [r6(Q.a), r6(Q.b), r6(-Q.b), r6(Q.a), r3(Q.tx), r3(Q.ty)], after = n => n ? [Q.a * n[0] - Q.b * n[1], Q.b * n[0] + Q.a * n[1], Q.a * n[2] - Q.b * n[3], Q.b * n[2] + Q.a * n[3], ...toWorld(Q, n[4], n[5])].map(r6) : m;
-    for (const l of data.lines) o.lines.push({ ...l, m: after(l.m), ...(l.w && { w: r3(l.w * k) }) }); if (data.ground) o.ground.push({ d: data.ground, m });
+    for (const l of data.lines) o.lines.push({ ...l, m: after(l.m), ...(l.w && { w: r3(l.w * k) }) }); (data.ground ?? '').split('|').forEach((d, i) => { if (d) o.ground.push({ d, m, ...(i && { lane: 1 }) }); });
     for (const x of data.texts) { const [X, Y] = toWorld(Q, x.x, x.y); o.texts.push({ ...x, x: r2(X), y: r2(Y), a: r3(x.a + a), s: r2(x.s * k) }); }
   }
   // Blocks that were divided there: their lines are not in the file.
@@ -127,7 +127,8 @@ export async function bend(t, tell, { w, parts, back, user }) {
 export const placeOf = (d, L) => settle(d.rough, L, d.unsure ? 60 : Math.max(60, Math.hypot(d.width, d.height) * metresPerUnit(d.rough, d.width / 2, d.height / 2) * .25));
 
 /* ---------- a new drawing ---------- */
-export const groundOf = (plots, lines, unit) => { try { return coastOf(plots, lines, 17 / unit, []); } catch (e) { console.error('  Ground: ' + e.message); return null; } };
+// The land that a drawing shows, and after the | the narrow roads that it shows with two lines.
+export const groundOf = (plots, lines, unit) => { try { return (coastOf(plots, lines, 17 / unit, []) ?? '') + '|' + lanesOf(plots, lines, unit); } catch (e) { console.error('  Ground: ' + e.message); return null; } };
 // r: what mapscan.js read. rough: where it probably lies on the world. ids: a plot that has a house already keeps its id, only its shape is put here.
 export async function addDrawing(t, { island, name, file, r, rough, unsure = false, user, ids = [], details = null }) {
   const P = await placeNow(t), Q = mul(inv(P), rough), k = sizeOf(Q); let no = await lastNo(t);
