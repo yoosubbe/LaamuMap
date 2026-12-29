@@ -1,6 +1,6 @@
 // What lies behind and on the drawing: Google Maps behind it, lines of modules on it.
 import { $, h, put, icon, toast, store, form, input, btn, ask, clean, safe, closePage, mayLeave, num, api, page } from './ui.js';
-import { M, setLayer, view, pad, kick, redraw, toScreen, toMap, stop, zoomBy, endLead, straight, openShown } from './map.js';
+import { M, setLayer, view, pad, kick, redraw, toScreen, toMap, stop, zoomBy, endLead, straight, openShown, hasExtra } from './map.js';
 import { okPlace, toWorld, fromWorld, toLl, llToWorld, metresPerUnit, lengthOf, fit } from './geo.js';
 import { app, call } from './mods.js';
 // busy: someone draws, measures or matches on the map. { id, tap(point), cancel() }
@@ -9,7 +9,7 @@ const can = r => app.can(r);
 export const metres = u => { if (!u) return null; const m = u; return m >= 1000 ? `${num(Math.round(m / 10) / 100)} km` : `${num(Math.round(m))} m`; };
 
 export function setPlace(m) {
-  G.unit = m.unit ?? null; G.google = !!m.google; G.place = okPlace(m.place) ? m.place : null; G.closed = m.closed ?? []; G.strength = m.strength ?? 35; call('map', m); drawLines();
+  G.unit = m.unit ?? null; G.google = !!m.google; G.place = okPlace(m.place) ? m.place : null; G.closed = m.closed ?? []; G.strength = m.strength ?? 35; M.extraOn = store.get('extra') !== 'false'; call('map', m); drawLines();
   const want = store.get('layer') ?? 'my'; if (!G.busy) pickLayer(ready() && ['my', 'google', 'both'].includes(want) ? want : 'my', true); menuBtn();
 }
 const ready = () => G.google && !!G.place && !app.offline(), items = () => G.ok('layers') ? call('layers') : [];
@@ -17,7 +17,7 @@ const ready = () => G.google && !!G.place && !app.offline(), items = () => G.ok(
 export function drawLines() { M.nets = G.ok('layers') ? call('lines') : []; if (M.line && !M.nets.includes(M.line)) M.line = null; redraw(); menuBtn(); }
 
 /* ---------- the layer menu ---------- */
-export const hasMenu = () => G.ok('layers') && (ready() || items().length > 0 || app.marks?.has() || G.google && can('map'));
+export const hasMenu = () => G.ok('layers') && (ready() || items().length > 0 || app.marks?.has() || hasExtra() || G.google && can('map'));
 export const menuBtn = () => { const b = $('layb'); if (b) { b.hidden = !hasMenu(); b.classList.toggle('on', M.layer !== 'my' || M.nets.length > 0); } };
 export const closeMenu = () => { if ($('lay')) { $('lay').remove(); $('layb')?.setAttribute('aria-expanded', 'false'); } };
 export function menu() {
@@ -25,6 +25,7 @@ export function menu() {
   const draw = () => { const L = items(), sws = L.filter(x => x.set), names = call('layersName'); put(e, ready() && [['my', 'My map', 'map'], ['google', 'Google', 'globe'], ['both', 'Both', 'layers']].map(([k, t, ic]) => h('button.r' + (M.layer === k ? '.on' : ''), { type: 'button', 'aria-pressed': String(M.layer === k), onclick: () => { pickLayer(k); draw(); } }, icon(ic, 19), t)),
     G.google && !G.place && can('map') && !app.offline() && h('button.r', { type: 'button', onclick: () => { closeMenu(); matchPage(); } }, icon('globe', 19), 'Match with Google'),
     app.marks?.has() && h('button.r', { type: 'button', role: 'switch', 'aria-checked': String(app.marks.on()), onclick: () => { app.marks.set(!app.marks.on()); draw(); } }, icon('home', 19), 'House marks', h('span.tg' + (app.marks.on() ? '.on' : ''))),
+    hasExtra() && h('button.r', { type: 'button', role: 'switch', 'aria-checked': String(!!M.extraOn), onclick: () => { M.extraOn = !M.extraOn; store.set('extra', M.extraOn); redraw(); draw(); } }, icon('note', 19), 'Extra details', h('span.tg' + (M.extraOn ? '.on' : ''))),
     sws.length > 0 && ready() && h('small.hh', {}, names.join(', ') || 'Lines'),
     L.map(x => x.set ? h('button.r', { type: 'button', role: 'switch', 'aria-checked': String(!!x.on), onclick: () => { x.set(!x.on); drawLines(); draw(); app.base(); } }, h('span', { style: `color:${x.color ?? 'inherit'};display:flex` }, icon(x.icon, 19)), x.name, x.note && h('em.smpt', {}, x.note), h('span.tg' + (x.on ? '.on' : '')))
       : h('button.r', { type: 'button', onclick: () => { closeMenu(); x.go(); } }, icon(x.icon, 19), x.name))); }; draw(); e.querySelector('button')?.focus({ preventScroll: true });

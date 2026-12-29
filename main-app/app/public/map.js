@@ -108,7 +108,7 @@ export const KIND = { shop: ['Shop', 'shop', '#bfe0f0'], cafe: ['Café', 'cup', 
 // The point inside an area that is farthest from its edges.
 const heart = s => { let b = [s.cx, s.cy, -1]; for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const x = s.x0 + (s.x1 - s.x0) * i / 16, y = s.y0 + (s.y1 - s.y0) * j / 16; if (!within(s.p, x, y)) continue; const d = onEdge(s.p, x, y).d - Math.hypot(x - s.cx, y - s.cy) * .16; if (d > b[2]) b = [x, y, d]; } return b; };
 export function setMap(m, preview) {
-  const b = m.background; plain = Array.isArray(b); M.preview = !!preview; if (m.colors) { Object.assign(LAND, m.colors); LAND.wild = mix(LAND.green, LAND.plot, .38); } if (!preview && 'place' in m) M.place = m.place; if (!preview) M.speed = m.speed || null;
+  const b = m.background; plain = Array.isArray(b); M.preview = !!preview; if (!preview) M.extra = m.extra ?? []; if (m.colors) { Object.assign(LAND, m.colors); LAND.wild = mix(LAND.green, LAND.plot, .38); } if (!preview && 'place' in m) M.place = m.place; if (!preview) M.speed = m.speed || null;
   const line = P => new Path2D('M' + P.map(p => p.join(' ')).join('L') + 'Z'), laid = l => { const q = new Path2D(); q.addPath(new Path2D(l.d), new DOMMatrix(l.m)); return q; }; M.islands = preview ? [] : (m.islands ?? []).map(i => ({ ...i, path: i.c && line(i.c) })); reef = !preview && m.reef ? line(m.reef) : null; grounds = preview ? [] : (m.ground ?? []).map(laid); coast = !preview && m.coast ? new Path2D(m.coast) : null; M.driven = preview || !m.place ? [] : (m.driven ?? []).map(d => ({ ...d, u: d.w / metresPerUnit(m.place), path: bend(d.p) })); M.widths = preview || !m.place ? [] : m.widths ?? [];
   lines = plain ? b.map(l => ({ f: l.fill, path: new Path2D('M' + l.points.map(p => p.join(' ')).join('L') + 'Z') })) : b.lines.map(l => { return { ...l, path: l.m ? laid(l) : new Path2D(l.d) }; });
   texts = new Map(); loose = []; for (const t of plain ? [] : b.texts) if (t.id) texts.set(t.id, [...texts.get(t.id) ?? [], t]); else loose.push(t); M.words = loose;
@@ -159,6 +159,12 @@ function names(c, d, P, k, V, col, only) {
 const stepAside = u => { const t = !u.place && !u.cut && texts.get(u.id)?.[0], y = t?.y ?? u.cut?.[1] ?? u.cy, x = t?.x ?? u.cut?.[0] ?? u.cx, w = (u.x1 - u.x0) * .3, L = u.b.filter(b => b.x != null && Math.abs(b.x - x) < w + 14 && Math.abs(b.y - y) < 12); if (!L.length) return 0; const m = L.reduce((a, b) => a + b.y, 0) / L.length, up = Math.min(0, m - y - 8), down = Math.max(0, m + 14 - y), ok = v => y + v > u.y0 + 4 && y + v < u.y1 - 4; return m >= y - 2 ? ok(up) || !ok(down) ? up : down : ok(down) || !ok(up) ? down : up; };
 // Names of roads stand along the road.
 function roadNames(c, d, P, k, vis) { c.textAlign = 'center'; c.textBaseline = 'middle'; for (const r of M.roads) for (const [x, y, a] of r.s) if (vis({ x0: x - 40, x1: x + 40, y0: y - 40, y1: y + 40 })) say(c, d, r.en || r.dv, ...P(x, y), a * Math.PI / 180, Math.min(15, 6.2 * k), 0, '#4a6377', true); }
+// Extra details of a drawing: numbers of blocks and plots, dots with numbers, measures. The server sends them only to people with the right "Settings", and only when the switch is on.
+const EXTRA = { block: ['#2b4a63', 700], plot: ['#a8641a', 600], measure: ['#0f7c80', 500], dot: ['#fff', 700] }; export const hasExtra = () => (M.extra?.length ?? 0) > 0;
+function extras(c, d, P, k, vis) {
+  c.textAlign = 'center'; c.textBaseline = 'middle'; for (const [kind, t, x, y, a, s] of M.extra) { const f = Math.min(kind === 'block' ? 30 : 22, s * k) * M.z; if (f < (kind === 'block' ? 6 : 4.5) || !vis({ x0: x - 20, x1: x + 20, y0: y - 20, y1: y + 20 })) continue; const [X, Y] = P(x, y), [col, w] = EXTRA[kind] ?? EXTRA.plot; c.save(); c.setTransform(d, 0, 0, d, X * d, Y * d); let r = a + Math.atan2(S, C); if (Math.cos(r) < -.02) r += Math.PI; c.rotate(r);
+    c.font = `${w} ${kind === 'dot' ? f * .55 : f}px Figtree,sans-serif`; if (kind === 'dot') { c.beginPath(); c.arc(0, 0, Math.max(f * .5, c.measureText(t).width / 2 + 2), 0, 7); c.fillStyle = '#26343f'; c.fill(); } else { c.strokeStyle = '#ffffffd9'; c.lineWidth = Math.max(1.5, f * .2); c.lineJoin = 'round'; c.strokeText(t, 0, 0); } c.fillStyle = col; c.fillText(t, 0, 0); c.restore(); }
+}
 // The small signs of businesses. The name stands beside the sign, on the inner side of the house.
 const sized = k => Math.min(12, Math.max(7, 4.6 * k)) * Math.sqrt(M.z), signed = b => b.x != null || !b.w;
 function shopSigns(c, d, P, k, vis, dark) {
@@ -203,6 +209,7 @@ function render() {
   if (k > .3 && nm) names(o, d, P, k, V.filter(u => u.place && placeSize(u) * k > 8.5), '#231f20', true);
   if (k > .62 && nm) { o.globalAlpha = Math.min(1, (k - .62) / .25); roadNames(o, d, P, k, vis); o.globalAlpha = 1; }
   if (laidOM && tinted()) openNames(o, d, P, k, vis);
+  if (hasExtra() && M.extraOn && nm) extras(o, d, P, k, vis);
   if (M.fade && !on) { world(o, d, w, h, view.x, view.y, k); o.fillStyle = '#ffffff9c'; for (const s of M.shapes) if (vis(s) && M.fade(s, unitOf(s))) o.fill(s.path); }
   if (M.nets.length) { world(o, d, w, h, view.x, view.y, k); net(o, k, M.nets); if (k > .45) sampleMarks(o, d, P, k, M.nets); }
   if (M.dots && k > .5) { o.setTransform(d, 0, 0, d, 0, 0); o.fillStyle = '#d98a00'; for (const u of V) if (u.h && !u.en && !u.dv && !u.as) { o.beginPath(); o.arc(...P(u.cx, u.cy), Math.min(3.2, 1.5 * k + 1), 0, 7); o.fill(); } }

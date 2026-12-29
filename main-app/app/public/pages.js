@@ -34,6 +34,10 @@ export const photosPage = safe(async () => {
 
 /* ---------- settings: public map, sign-in page, Google ---------- */
 const flip = (get, body, ok) => safe(async (on, el) => { el.disabled = true; try { await api('PUT', ...body(on)); ok?.(on); } catch (e) { el.checked = !on; throw e; } finally { el.disabled = false; } });
+export const extraPage = safe(async back => {
+  const o = await api('GET', 'options'); page('Extra details', { back, sub: 'Numbers of blocks and plots, dots and measures, as on your drawing' }, card(sw('Show the extra details', 'Off: nobody sees them, also not you', o.details, flip(0, on => ['options', { details: on }], async on => { await app.reload(); toast(on ? 'They are on the map now' : 'They are hidden'); }))),
+    h('.note', {}, h('span', {}, 'Only people who have the right "Settings, modules and updates" ever get them. People without an account and all others never see them. The button for map layers hides them on your own device.')));
+});
 export const publicPage = safe(async (back, changed) => {
   const [s, o] = await Promise.all([api('GET', 'settings'), api('GET', 'options')]), extra = h('div'); put(extra, card(sw('Search only after sign-in', 'Tapping the search opens the sign-in page', o.search, flip(0, on => ['options', { search: on }], () => toast('Saved'))), sw('Show the house marks', 'Lived in, under construction and empty plot', o.marks, flip(0, on => ['options', { marks: on }], () => toast('Saved')))), call('publicItems', o)); extra.hidden = !s.public;
   const need = card(sw('Location is needed to use the map', okPlace(G.place) ? 'People who sign in can still work without it' : 'Starts after you set the map location', o.loc, flip(0, on => ['options', { loc: on }], () => toast('Saved'))));

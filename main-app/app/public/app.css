@@ -203,3 +203,4 @@ input.in:not(.big),.find1 input,.find input,textarea.in,select.in,#pop .in{font-
 .ques .two{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}
 #ovl .agr .link{display:inline;width:auto;min-height:0;margin:0;font-size:inherit}.card.trm>*+*{border-top:0}
 .card.ques>*+*{border-top:0}
+.gck{flex:1;min-width:0;text-align:left;text-decoration:none;display:block;padding:4px 0;margin:0}.gck b,.gck small{display:block;overflow:hidden;text-overflow:ellipsis}.gck b{color:var(--ink,#17212a)}.gck small{color:#5b6b78;font-weight:450}.btn.sm{width:auto;margin:0;min-height:44px;padding:6px 12px;flex:none}

@@ -26,7 +26,8 @@ import { blockRoutes } from './blocks.js';
 import { drivenOn, widthsOn, driveRoutes, spotsOnce } from './drives.js';
 import { learnRoutes } from './learn.js';
 import { rideRoutes, firstVisit } from './rides.js';
-import { islandRoutes, hiddenAt, islandsOf, others, seedGan, spotOf, SHOWN } from './islands.js';
+import { islandRoutes, hiddenAt, islandsOf, others, detailsOf, spotOf, SHOWN } from './islands.js';
+import { seedGan, ganRoutes } from './gan.js';
 import { okPlace, metresPerUnit } from './public/geo.js';
 import { createMove } from './move.js';
 
@@ -91,7 +92,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   // The modules. "tell" is needed by the house functions before the modules are connected.
   let host = null; const location = { id: 1, name: 'Fonadhoo' }, houses = houseTools({ need, str, log, tell: (t, e, d) => host.tell(t, e, d), whole: () => host.whole() });
   host = createHost({ ...modules, trial: readState(dataDir).trial, base: { on, need, str, q, tx, log, changed, setting, saveSetting: save, dataDir, calm, ipOf, location, islands: (t = q) => t('SELECT id,name FROM locations ORDER BY position,id'), islandAt: async (t, x, y) => { const { location: id } = await spotOf(t, x, y); return { id, open: (await t('SELECT shown FROM locations WHERE id=$1', [id]))[0].shown }; }, houses, businesses: businessTools() } });
-  const readyModules = async () => { host.setOff(await setting('modules_off')); const [l] = await q('SELECT id,name FROM locations ORDER BY position LIMIT 1'); if (l) Object.assign(location, l); try { await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d) }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await spotsOnce({ q, tx }); } catch (e) { console.error('  Roads: ' + e.stack); } };
+  const readyModules = async () => { host.setOff(await setting('modules_off')); const [l] = await q('SELECT id,name FROM locations ORDER BY position LIMIT 1'); if (l) Object.assign(location, l); try { await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d), holds: host.holds }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await spotsOnce({ q, tx }); } catch (e) { console.error('  Roads: ' + e.stack); } };
   // What the browser needs of each module. People who are not signed in only get the open part, and only when it has something to show.
   const mine = user => host.on().filter(m => m.man.rights.some(r => can(user, r.key)) || m.man.also?.some(r => can(user, r))).map(m => ({ id: m.id, name: m.man.name, icon: m.man.icon, version: m.man.version, main: `m/${m.id}/main.js`, css: filesOf(m).filter(f => f.endsWith('.css')).map(f => `m/${m.id}/${f}`), files: filesOf(m).map(f => `m/${m.id}/${f}`), offline: m.man.offline?.some(r => can(user, r)) || undefined }));
   const shown = async () => { const o = []; for (const m of host.on()) if (m.man.open?.length && await m.hooks.visitors?.()) o.push({ main: `m/${m.id}/${m.man.open[0]}`, files: m.man.open.map(f => `m/${m.id}/${f}`) }); return o; };
@@ -150,7 +151,8 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     const places = await q(`SELECT id,name_en en,name_dv dv,plot_number n,category_id c,CASE WHEN also<>'{}' THEN also END o${marks},nullif(location_id,1) i${ed ? ',CASE WHEN door_x IS NOT NULL THEN json_build_array(door_x,door_y) END d' : ''} FROM addresses a WHERE is_place AND EXISTS(SELECT 1 FROM addresses b JOIN plot_shapes s ON s.address_id=b.id AND s.map_version_id=$1 WHERE b.place_id=a.id)${pub ? ` AND ${SHOWN}` : ''}`, [m.id]);
     const more = await others(q, !pub), land = await islandsOf(q, !pub);
     const o = { background: Array.isArray(m.background) ? m.background : { lines: [...m.background.lines, ...more.lines], texts: [...m.background.texts, ...more.texts] }, ground: more.ground, ...land, coast: await coastNow(m.id, shapes.filter(s => !s.w), m.background), colors: colorsOf(await setting('map_colors')), shapes, places, categories: await q('SELECT id,name,color,icon FROM categories ORDER BY position,id'), biz: await onMap(q, user), roads: await q(`SELECT id,name_en en,name_dv dv,spots s,nullif(location_id,1) i FROM roads a${pub ? ` WHERE ${SHOWN}` : ''} ORDER BY id`), ...Object.assign({}, ...await host.ask('map', { user })) }; if (pub && o.lines?.length) { const hid = await hiddenAt(q); if (hid) o.lines = o.lines.filter(l => !l.p.some(hid)); } if (o.lines?.length || user) o.unit = await scale(); o.place = await setting('place') ?? null; o.closed = await closedNow(q, !pub); o.driven = await drivenOn(q, !pub, can(user, 'map')); const W9 = await widthsOn(q, !pub); if (W9.length) o.widths = W9; o.speed = await setting('drive_speed');
-    if (user) { const g = await setting('google'); Object.assign(o, { google: !!g?.key, strength: (await setting('layer'))?.strength ?? 35 }); if (await seesLoose(user)) { o.loose = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,a.category_id c,nullif(a.location_id,1) i FROM addresses a WHERE a.place_id IS NULL AND (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL OR ${host.holds('a')}) AND NOT ${PLACED}`); } }
+    if (user) { const g = await setting('google'); Object.assign(o, { google: !!g?.key, strength: (await setting('layer'))?.strength ?? 35 }); if (can(user, 'settings') && (await setting('details_on')) === true) o.extra = await detailsOf(q); if (await seesLoose(user)) { o.loose = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,a.category_id c,nullif(a.location_id,1) i FROM addresses a WHERE a.place_id IS NULL AND (a.name_en IS NOT NULL OR a.name_dv IS NOT NULL OR ${host.holds('a')}) AND NOT ${PLACED}`); } }
+    if (pub) o.roads = o.roads.filter(r => !/council/i.test(r.en ?? '')); // a word that people who are not signed in never see
     if (pub) { ready = { rev: at, gz: await gzip(JSON.stringify(o)) }; return send(200, null, ready.gz); }
     return o;
   });
@@ -321,7 +323,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     await log(t, user, 'Addresses imported', `${rows.length} rows`); return { saved: rows.length };
   }).then(r => { changed(); return r; }));
 
-  on('GET', 'settings', 'settings', async ({ req }) => ({ version: VERSION, public: (await setting('public')) === true, canUpdate: !!process.env.FM_CAN_UPDATE, modules: moduleList(), net: { mode: config.net?.mode ?? 'off', host: config.net?.host ?? '', hasToken: !!config.net?.token, ...tunnel.status() }, here: hostOf(req), failed: updates.failed(), port: config.port, lan: !!config.lan, addresses: lanAddresses(), database: (await q('SHOW server_version'))[0].server_version, counts: [['Addresses', (await q('SELECT count(*)::int n FROM addresses WHERE is_address'))[0].n], ...(await host.ask('counts')).flat()] }));
+  on('GET', 'settings', 'settings', async ({ req }) => ({ version: VERSION, public: (await setting('public')) === true, canUpdate: !!process.env.FM_CAN_UPDATE, details: (await q('SELECT 1 FROM drawings WHERE details IS NOT NULL LIMIT 1')).length ? (await setting('details_on')) === true : undefined, modules: moduleList(), net: { mode: config.net?.mode ?? 'off', host: config.net?.host ?? '', hasToken: !!config.net?.token, ...tunnel.status() }, here: hostOf(req), failed: updates.failed(), port: config.port, lan: !!config.lan, addresses: lanAddresses(), database: (await q('SHOW server_version'))[0].server_version, counts: [['Addresses', (await q('SELECT count(*)::int n FROM addresses WHERE is_address'))[0].n], ...(await host.ask('counts')).flat()] }));
   on('PUT', 'settings', 'settings', async ({ user, body }) => {
     const port = Number(body.port), lan = !!body.lan;
     need(Number.isInteger(port) && port >= 1024 && port <= 65535, 'Use a port from 1024 to 65535.');
@@ -360,7 +362,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   placeRoutes({ on, need, str, q, tx, log, changed, host });
   photoRoutes({ on, need, str, q, tx, log, dataDir });
   fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host });
-  islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host });
+  islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host }); ganRoutes({ on, need, q, tx, log, setting });
   businessRoutes({ on, need, str, tx, log, changed, host, hours: hoursOf(need, str) });
   landRoutes({ on, need, str, q, tx, log, changed, host });
   // Modules: which are here, and switching one off. Its data stays, and it is back when it is switched on.
@@ -384,10 +386,11 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   }));
   on('GET', 'logo', null, async ({ res }) => { need(fs.existsSync(logo) && (await setting('signin'))?.logo, 'Not found.', 404); res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' }); fs.createReadStream(logo).pipe(res); return res; });
   const BUTTONS = ['me', 'dir', 'follow', 'way', 'turn', 'layers', 'home'];
-  on('GET', 'options', ['settings', 'map', 'fields'], async ({ user }) => { const g = await setting('google'), all = can(user, 'settings'); return { marks: (await setting('public_marks')) === true, search: (await setting('public_search')) !== false, strength: (await setting('layer'))?.strength ?? 35, google: g?.key ? { set: true, ...(all && { key: g.key }) } : { set: false }, fix: await setting('corrections'), buttons: { ...Object.fromEntries(BUTTONS.map(k => [k, true])), ...await setting('buttons') }, loc: (await setting('need_location')) !== false, unit: await setting('unit'), scale: await scale(), ...Object.assign({}, ...await host.ask('options', { user })) }; });
+  on('GET', 'options', ['settings', 'map', 'fields'], async ({ user }) => { const g = await setting('google'), all = can(user, 'settings'); return { marks: (await setting('public_marks')) === true, details: all && (await q('SELECT 1 FROM drawings WHERE details IS NOT NULL LIMIT 1')).length ? (await setting('details_on')) === true : undefined, search: (await setting('public_search')) !== false, strength: (await setting('layer'))?.strength ?? 35, google: g?.key ? { set: true, ...(all && { key: g.key }) } : { set: false }, fix: await setting('corrections'), buttons: { ...Object.fromEntries(BUTTONS.map(k => [k, true])), ...await setting('buttons') }, loc: (await setting('need_location')) !== false, unit: await setting('unit'), scale: await scale(), ...Object.assign({}, ...await host.ask('options', { user })) }; });
   on('PUT', 'options', 'settings', ({ user, body }) => tx(async t => {
     if ('search' in body) { await save(t, 'public_search', !!body.search); await log(t, user, body.search ? 'Search needs sign-in' : 'Search opened to everyone', null); }
     if ('loc' in body) { await save(t, 'need_location', !!body.loc); await log(t, user, body.loc ? 'Location needed to use the map' : 'Location no longer needed', null); }
+    if ('details' in body) { await save(t, 'details_on', body.details === true); await log(t, user, body.details ? 'Extra details of the drawing switched on' : 'Extra details of the drawing switched off', null); }
     if ('marks' in body) { await save(t, 'public_marks', body.marks === true); await log(t, user, body.marks ? 'House marks opened to everyone' : 'House marks only after sign-in', null); }
     if (body.buttons) { const v = Object.fromEntries(BUTTONS.map(k => [k, body.buttons[k] !== false])); await save(t, 'buttons', v); await log(t, user, 'Buttons on the public map changed', null, null, v); }
     if (body.fix) { const v = { on: body.fix.on === true, public: body.fix.public === true }; await save(t, 'corrections', v); await log(t, user, v.on ? v.public ? 'Corrections opened to everyone' : 'Corrections turned on' : 'Corrections turned off', null); }

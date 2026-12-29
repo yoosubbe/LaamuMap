@@ -47,6 +47,10 @@ export async function others(q, all) {
   for (const s of await q('SELECT s.id,s.lines FROM block_splits s JOIN addresses a ON a.id=s.address_id WHERE s.joined_at IS NULL AND a.drawing_id=ANY($1)', [D.map(d => d.id)])) for (const [a, b, c, d] of s.lines) o.lines.push({ d: `M ${a} ${b} L ${c} ${d}`, ...INK, cut: s.id });
   return o;
 }
+// The extra details of the drawings, in the numbers of the map. Only for people with the right "settings", and only when the switch is on: the caller checks both.
+export async function detailsOf(q) {
+  const o = []; for (const { q: Q, details } of await q('SELECT q,details FROM drawings WHERE details IS NOT NULL ORDER BY id')) { const k = sizeOf(Q), a = turnOf(Q); for (const [kind, text, x, y, t, s] of details) o.push([kind, text, ...toWorld(Q, x, y).map(r2), r3(t + a), r2(s * k)]); } return o;
+}
 // Every island with its coast in the numbers of the map, and the reef around them. Without a place for Fonadhoo only the names. all: also an island that is not public and that nobody can see on a map.
 export async function islandsOf(q, all) {
   const P = await placeNow(q), put = L => okPlace(P) && L ? L.map(([lat, lng]) => fromLl(P, lat, lng).map(v => Math.round(v * 10) / 10)) : undefined;
@@ -54,7 +58,7 @@ export async function islandsOf(q, all) {
 }
 
 /* ---------- moving a drawing ---------- */
-async function moveDrawing(t, tell, d, place, user) {
+export async function moveDrawing(t, tell, d, place, user) {
   const P = await placeNow(t); if (!okPlace(P)) return 0; const Q = mul(inv(P), place), D = mul(Q, inv(d.q)), k = sizeOf(D), turn = turnOf(D), mv = p => at(D, p), xy = (x, y) => at(D, [x, y]);
   const far = Math.max(...[[0, 0], [d.width, 0], [0, d.height], [d.width, d.height]].map(p => { const a = toWorld(d.q, ...p), b = toWorld(Q, ...p); return Math.hypot(a[0] - b[0], a[1] - b[1]); }));
   await t('UPDATE drawings SET place=$2,q=$3 WHERE id=$1', [d.id, json(only(place)), json(Q)]); if (far < 1e-3) return 0;
@@ -113,19 +117,23 @@ export async function bend(t, tell, { w, parts, back, user }) {
   // The drawing itself, in its own numbers. Only with the letters M, L, C and Z, as mapscan.js writes them.
   const Q = d.q, I = inv(Q), g = (x, y) => toWorld(I, ...f(...toWorld(Q, x, y))), lines = d.data.lines.map(l => { if (typeof l.d !== 'string' || /[^MLCZ\d\s.,e+-]/.test(l.d)) return l; const m = l.m ?? [1, 0, 0, 1, 0, 0], { m: _, ...o } = l, z = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])); return { ...o, ...(l.w && l.m && { w: r3(l.w * z) }), d: l.d.replace(/(-?[\d.]+(?:e[-+]?\d+)?)([\s,]+)(-?[\d.]+(?:e[-+]?\d+)?)/g, (s, a, gap, b) => { const [x, y] = g(m[0] * a + m[2] * b + m[4], m[1] * a + m[3] * b + m[5]); return r3(x) + gap + r3(y); }) }; });
   const texts = d.data.texts.map(x => { const [X, Y] = toWorld(Q, x.x, x.y), [a, b] = g(x.x, x.y); return { ...x, x: r3(a), y: r3(b), a: r3(x.a + turnAt(X, Y)) }; }), now = new Map(S.map(s => [s.id, s.p.map(p => toWorld(I, ...own.get(s.id)(...p)))]));
+  if (d.details) await t('UPDATE drawings SET details=$2 WHERE id=$1', [w, json(d.details.map(([k, t9, x, y, a, z]) => [k, t9, ...g(x, y).map(r3), r3(a + turnAt(...toWorld(Q, x, y))), z]))]);
   await t('UPDATE drawings SET data=$2 WHERE id=$1', [w, json({ ...d.data, lines, texts, ground: groundOf([...now.values()], lines, metresPerUnit(d.place, d.width / 2, d.height / 2)) })]);
   for (const p of await t('SELECT id,x,y FROM place_points WHERE drawing_id=$1', [w])) await t('UPDATE place_points SET x=$2,y=$3 WHERE id=$1', [p.id, ...g(p.x, p.y)]);
   const [x0, y0, x1, y1] = boxOf(S.flatMap(s => s.p)), r = 25 / metresPerUnit(P); await tell(t, 'map.moved', { island: d.location_id, drawing: w, houses: S.map(s => s.id), on: (x, y) => x >= x0 - r && x <= x1 + r && y >= y0 - r && y <= y1 + r, move: (x, y) => f(x, y).map(r3), turn: 0, size: 1, user }); return true;
 }
 
+// The place of a drawing from its points. Points that are close together say little about the far end of a long drawing with a good first place: they only move it.
+export const placeOf = (d, L) => settle(d.rough, L, d.unsure ? 60 : Math.max(60, Math.hypot(d.width, d.height) * metresPerUnit(d.rough, d.width / 2, d.height / 2) * .25));
+
 /* ---------- a new drawing ---------- */
-const groundOf = (plots, lines, unit) => { try { return coastOf(plots, lines, 17 / unit, []); } catch (e) { console.error('  Ground: ' + e.message); return null; } };
-// r: what mapscan.js read. rough: where it probably lies on the world.
-async function addDrawing(t, { island, name, file, r, rough, unsure = false, user }) {
+export const groundOf = (plots, lines, unit) => { try { return coastOf(plots, lines, 17 / unit, []); } catch (e) { console.error('  Ground: ' + e.message); return null; } };
+// r: what mapscan.js read. rough: where it probably lies on the world. ids: a plot that has a house already keeps its id, only its shape is put here.
+export async function addDrawing(t, { island, name, file, r, rough, unsure = false, user, ids = [], details = null }) {
   const P = await placeNow(t), Q = mul(inv(P), rough), k = sizeOf(Q); let no = await lastNo(t);
-  const S = r.plots.map(o => ({ ...o, id: idOf(++no) })), data = { lines: r.background.lines, texts: r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: S[p].id }) })), ground: groundOf(S.map(s => s.points), r.background.lines, metresPerUnit(rough, r.size[0] / 2, r.size[1] / 2)) };
-  const [d] = await t('INSERT INTO drawings(location_id,name,file_name,width,height,data,rough,place,q,unsure,added_by) VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10) RETURNING id', [island, name, file, ...r.size, json(data), json(only(rough)), json(Q), unsure, user?.id ?? null]);
-  await t('INSERT INTO addresses(id,name_en,name_dv,is_address,location_id,drawing_id) SELECT x.*,$5,$6 FROM unnest($1::text[],$2::text[],$3::text[],$4::bool[]) x', [S.map(s => s.id), S.map(s => s.en), S.map(s => s.dv), S.map(s => !!(s.en || s.dv) || !s.ring && s.area * k * k < 4500), island, d.id]);
+  const S = r.plots.map((o, i) => ({ ...o, id: ids[i] ?? idOf(++no), fresh: !ids[i] })), N = S.filter(s => s.fresh), data = { lines: r.background.lines, texts: r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: S[p].id }) })), ground: r.ground ?? groundOf(S.map(s => s.points), r.background.lines, metresPerUnit(rough, r.size[0] / 2, r.size[1] / 2)) };
+  const [d] = await t('INSERT INTO drawings(location_id,name,file_name,width,height,data,rough,place,q,unsure,added_by,details) VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11) RETURNING id', [island, name, file, ...r.size, json(data), json(only(rough)), json(Q), unsure, user?.id ?? null, details && json(details)]);
+  await t('INSERT INTO addresses(id,name_en,name_dv,is_address,location_id,drawing_id) SELECT x.*,$5,$6 FROM unnest($1::text[],$2::text[],$3::text[],$4::bool[]) x', [N.map(s => s.id), N.map(s => s.en), N.map(s => s.dv), N.map(s => !!(s.en || s.dv) || !s.ring && s.area * k * k < 4500), island, d.id]);
   await t(`INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT ${CURRENT},a,p::jsonb,'#ffffff' FROM unnest($1::text[],$2::text[]) AS x(a,p)`, [S.map(s => s.id), S.map(s => json(s.points.map(p => at(Q, p))))]);
   return d.id;
 }
@@ -136,23 +144,6 @@ async function guess(t, island, r) {
   else { const [a, , , d] = boxOf([...(await t('SELECT coast FROM locations WHERE coast IS NOT NULL')).flatMap(l => l.coast.map(p => llToWorld(...p))), toWorld(P, 5000, 5000)]), m = sizeOf(P) / metresPerUnit(P); k = 1500 * m / Math.max(x1 - x0, y1 - y0); cx = a - 2500 * m; cy = d - 1500 * m; }
   return { a: k, b: 0, tx: cx - k * (x0 + x1) / 2, ty: cy - k * (y0 + y1) / 2 };
 }
-// The drawings of Gan come with the update, in a file that is not in the public repository. They are put on the map once.
-// 2.7.0 knows a better first place, from the open map of the roads. Only a drawing that still lies exactly where the app put it goes there: not one with points, and not one that was moved.
-const still = (a, b, w, h) => [[0, 0], [w, 0], [0, h]].every(([x, y]) => { const p = toWorld(a, x, y), q = toWorld(b, x, y); return Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-7; });
-async function betterGan(t, G, tell, log) {
-  let n = 0; for (const g of G) for (const d of g.was ? await t('SELECT * FROM drawings WHERE location_id=4 AND file_name=$1 AND NOT EXISTS(SELECT 1 FROM place_points p WHERE p.drawing_id=drawings.id) ORDER BY id FOR UPDATE', [g.file]) : []) {
-    if (!still(only(d.place), g.was, d.width, d.height)) continue; await moveDrawing(t, tell, d, only(g.place), null); await t('UPDATE drawings SET rough=$2,unsure=$3 WHERE id=$1', [d.id, json(only(g.place)), g.unsure === true]); await log(t, null, 'Drawing moved to a better first place', `Gan, ${d.name}`); n++;
-  } await t("UPDATE settings SET value='2' WHERE key='gan'"); return n > 0;
-}
-export async function seedGan({ q, tx, log, tell }) {
-  const f = path.join(import.meta.dirname, 'gan.json'); if (!fs.existsSync(f) || (await q("SELECT 1 FROM settings WHERE key='gan' AND value='2'")).length || !okPlace(await placeNow(q))) return false;
-  const G = JSON.parse(fs.readFileSync(f, 'utf8'));
-  return tx(async t => {
-    await t('SELECT pg_advisory_xact_lock(1902)'); const [was] = await t("SELECT value FROM settings WHERE key='gan'"); if (was) return was.value !== 2 && betterGan(t, G, tell, log); await t("INSERT INTO settings VALUES('gan','2')"); if ((await t('SELECT 1 FROM drawings WHERE location_id=4')).length) return false;
-    for (const d of G) { await addDrawing(t, { island: 4, name: d.name, file: d.file, r: d.r, rough: d.place, unsure: d.unsure === true }); await log(t, null, 'Drawing added', `Gan, ${d.name}`); } return true;
-  });
-}
-
 export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host }) {
   const tell = (t, e, d) => host.tell(t, e, d), done = p => p.then(r => { changed(); return r; }), one = async (t, id) => { const [d] = await t('SELECT d.*,l.name island FROM drawings d JOIN locations l ON l.id=d.location_id WHERE d.id=$1 FOR UPDATE OF d', [Number(id) || 0]); need(d, 'This drawing was not found.', 404); return d; };
   const pointsOf = (t, d) => t(`SELECT p.id,p.x,p.y,p.lat,p.lng,p.accuracy_m::float acc,p.near,p.added_at at,u.username by FROM place_points p LEFT JOIN users u ON u.id=p.added_by WHERE p.drawing_id ${d ? '=$1' : 'IS NULL'} ORDER BY p.id`, d ? [d] : []);
@@ -181,7 +172,7 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
     const { text, name } = need1(body, req); const me = job = { id: crypto.randomUUID(), state: 'working', progress: 0, island, name };
     readFile(dir, text, p => { me.progress = p; }).then(async r => {
       // A file that was downloaded here: it goes back to its own place.
-      if (r.file !== null && r.file !== undefined) { const [f] = await q('SELECT f.*,l.name FROM map_files f LEFT JOIN locations l ON l.id=f.location_id WHERE f.id=$1', [r.file]); if (!f) throw Error('This file is too old, or from another map. Download the island again and change that file.'); if (!f.location_id) throw Error('This file has all the islands. It is only to look at and to print. To change an island, download it by itself.'); if (f.location_id !== island) throw Error(`This is the file of ${f.name}. Open ${f.name} and upload it there.`); me.f = f; if ((await q('SELECT 1 FROM map_moves m JOIN drawings d ON d.id=m.drawing_id WHERE d.location_id=$1 AND m.shape IS NOT NULL AND greatest(m.at,m.undone_at)>$2 LIMIT 1', [island, f.added_at])).length) throw Error(`${f.name} was adjusted after this file was downloaded. Download the island again and change that file.`); if (!r.plots.length) throw Error('No closed plots were found in the layer Map. Draw every plot with a closed line there.'); }
+      if (r.file !== null && r.file !== undefined) { const [f] = await q('SELECT f.*,l.name FROM map_files f LEFT JOIN locations l ON l.id=f.location_id WHERE f.id=$1', [r.file]); if (!f) throw Error('This file is too old, or from another map. Download the island again and change that file.'); if (!f.location_id) throw Error('This file has all the islands. It is only to look at and to print. To change an island, download it by itself.'); if (f.location_id !== island) throw Error(`This is the file of ${f.name}. Open ${f.name} and upload it there.`); me.f = f; const old9 = (await q("SELECT value FROM settings WHERE key='gan_was'"))[0]?.value ?? []; if (f.drawings.some(d => old9.includes(d.id))) throw Error(`${f.name} got a new map after this file was downloaded. Download the island again and change that file.`); if ((await q('SELECT 1 FROM map_moves m JOIN drawings d ON d.id=m.drawing_id WHERE d.location_id=$1 AND m.shape IS NOT NULL AND greatest(m.at,m.undone_at)>$2 LIMIT 1', [island, f.added_at])).length) throw Error(`${f.name} was adjusted after this file was downloaded. Download the island again and change that file.`); if (!r.plots.length) throw Error('No closed plots were found in the layer Map. Draw every plot with a closed line there.'); }
       if (r.plots.length < 3 && !me.f) throw Error('Only a few closed plots were found. Check that the plot lines are closed and visible.'); me.r = r; if (me.f) { const was = path.join(dataDir, 'mapfiles', me.f.id + '.svg.gz'); me.first = fs.existsSync(was) ? (await readFile(dir, zlib.gunzipSync(fs.readFileSync(was)), () => {})).plots : null; } const c = me.f && await compare(q, me.f, r, await placeNow(q), me.first); me.state = 'ready'; me.summary = { ...c?.sum, placed: !!me.f, plots: r.plots.length, named: r.plots.filter(p => p.en || p.dv).length, lost: r.lost.slice(0, 40) }; }).catch(e => { me.state = 'error'; me.error = e.message; });
     return { id: me.id };
   }, 95e6);
@@ -203,7 +194,7 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
   })));
 
   on('GET', 'drawings/(\\d+)/versions', 'map', async ({ m }) => q('SELECT v.id,v.file_name name,v.added_at at,jsonb_array_length(v.shapes) plots,u.username "by" FROM drawing_versions v LEFT JOIN users u ON u.id=v.added_by WHERE v.drawing_id=$1 ORDER BY v.id DESC', [m[1]]));
-  on('POST', 'drawings/(\\d+)/versions/(\\d+)/use', 'map', ({ user, m }) => done(tx(async t => { await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const d = await one(t, m[1]), [v] = await t('SELECT * FROM drawing_versions WHERE id=$1 AND drawing_id=$2', [m[2], d.id]); need(v, 'This older drawing was not found.', 404); await older(t, need, d, v, user); await log(t, user, 'Older drawing put back', `${d.island}, ${d.name}`); return {}; })));
+  on('POST', 'drawings/(\\d+)/versions/(\\d+)/use', 'map', ({ user, m }) => done(tx(async t => { await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const d = await one(t, m[1]), [v] = await t('SELECT * FROM drawing_versions WHERE id=$1 AND drawing_id=$2', [m[2], d.id]); need(v, 'This older drawing was not found.', 404); v.data.ground ??= groundOf(v.shapes.map(s => s.p), v.data.lines, metresPerUnit(d.place, d.width / 2, d.height / 2)); await older(t, need, d, v, user); await log(t, user, 'Older drawing put back', `${d.island}, ${d.name}`); return {}; })));
 
   /* ---------- the points ---------- */
   // Without "d" they are the points of Fonadhoo. There a person decides when they are used.
@@ -213,7 +204,7 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
     return { drawing: { key: d.q.tx, id: d.id, island: d.island, name: d.name, unsure: d.unsure }, points: L.map(p => { const [X, Y] = toWorld(d.q, p.x, p.y); return { ...p, X, Y }; }), before: false };
   });
   const again = async (t, d, user) => {
-    const L = await pointsOf(t, d.id), p = settle(d.rough, L), moved = await moveDrawing(t, tell, d, p, user), was = metresPerUnit(d.place, d.width / 2, d.height / 2), now = metresPerUnit(p, d.width / 2, d.height / 2);
+    const L = await pointsOf(t, d.id), p = placeOf(d, L), moved = await moveDrawing(t, tell, d, p, user), was = metresPerUnit(d.place, d.width / 2, d.height / 2), now = metresPerUnit(p, d.width / 2, d.height / 2);
     // Another size: the ground around the plots has to be found again.
     if (Math.abs(now / was - 1) > .15) { const Q = inv(mul(inv(await placeNow(t)), p)), S = (await t(`SELECT s.points p FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE a.drawing_id=$1 AND s.map_version_id=${CURRENT}`, [d.id])).map(s => s.p.map(x => at(Q, x))); await t("UPDATE drawings SET data=jsonb_set(data,'{ground}',$2) WHERE id=$1", [d.id, json(groundOf(S, d.data.lines, now))]); }
     return { moved, ...sure(L) };

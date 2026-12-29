@@ -29,9 +29,9 @@ export function solve(L) {
   if (L.length > 3 && worst > 10) { const T = L.map((p, i) => { const R = L.filter((_, j) => j !== i), Q = fit(R.map(pair)); return okPlace(Q) ? { i, in: Math.max(...R.map(r => gap(Q, r))), out: gap(Q, p) } : null; }).filter(Boolean).sort((a, b) => a.in - b.in)[0]; if (T && T.out > 15 && T.in < worst * .6) bad = T.i; }
   let wide = 0; for (const a of L) for (const b of L) wide = Math.max(wide, distance(a.lat, a.lng, b.lat, b.lng)); return { P, off, worst, bad, wide, good: bad === null && worst <= 15 };
 }
-// The position from any number of points, beginning with a rough one. One point only moves the drawing, two that are apart also turn and resize it.
-export function settle(rough, L) {
-  const S = solve(L); if (S && S.wide > 60) { if (S.bad === null) return S.P; const P = fit(L.filter((_, i) => i !== S.bad).map(pair)); return okPlace(P) ? P : S.P; } if (!L.length) return rough;
+// The position from any number of points, beginning with a rough one. One point only moves the drawing, two that are more than "reach" metres apart also turn and resize it.
+export function settle(rough, L, reach = 60) {
+  const S = solve(L); if (S && S.wide > reach) { if (S.bad === null) return S.P; const P = fit(L.filter((_, i) => i !== S.bad).map(pair)); return okPlace(P) ? P : S.P; } if (!L.length) return rough;
   let dx = 0, dy = 0; for (const p of L) { const w = toWorld(rough, p.x, p.y), q = llToWorld(p.lat, p.lng); dx += (q[0] - w[0]) / L.length; dy += (q[1] - w[1]) / L.length; } return { ...rough, tx: rough.tx + dx, ty: rough.ty + dy };
 }
 // Reads "1.90650, 73.54120", as people copy it. Also with N and E, or the two the other way round for the Maldives.
