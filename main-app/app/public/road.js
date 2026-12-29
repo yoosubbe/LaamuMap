@@ -1,5 +1,5 @@
 // The roads are the white space between the blocks. This finds the way along them, on the phone itself.
-import { M, ground, openLines } from './map.js';
+import { M, ground, openGround, openLines } from './map.js';
 import { thin } from './measure.js';
 export { thin };
 const rest = () => new Promise(r => setTimeout(r));
@@ -15,7 +15,7 @@ export async function roads(shut = [], w) {
   const mark = JSON.stringify(shut.map(c => [c.x, c.y])); if (Q && rev === M.rev && Q.w === w) { if (Q.mark !== mark) { Q.mark = mark; block(Q, shut); } return Q; } const l = w ? laid(M.shapes.filter(s => s.w === w).flatMap(s => s.p)) : { c: 1, s: 0, e: M.islands.find(i => i.id === 1)?.box ?? M.edge }, e = l.e, m = 110, wide = e.x1 - e.x0 + 2 * m, high = e.y1 - e.y0 + 2 * m, R = Math.min(.5, Math.sqrt(7e6 / (wide * high))), W = Math.ceil(wide * R), H = Math.ceil(high * R), x0 = e.x0 - m, y0 = e.y0 - m, N = W * H, at = M.rev; await rest();
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d', { willReadFrequently: true }); c.setTransform(R * l.c, -R * l.s, R * l.s, R * l.c, -x0 * R, -y0 * R); c.fillStyle = '#000'; ground(c); const px = c.getImageData(0, 0, W, H).data, wall = new Uint8Array(N); for (let i = 0; i < N; i++) wall[i] = px[i * 4 + 3] > 127 ? 1 : 0; 
   // Between two villages of one drawing there can be nothing for a long way. There the roads of the open map join them.
-  const open9 = new Uint8Array(N); if (w && openLines().length) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); c.setTransform(R * l.c, -R * l.s, R * l.s, R * l.c, -x0 * R, -y0 * R); c.lineCap = c.lineJoin = 'round'; for (const o of openLines()) { c.lineWidth = Math.max(o.w, 3 / R); c.stroke(o.path); } const ox = c.getImageData(0, 0, W, H).data; for (let i = 0; i < N; i++) if (ox[i * 4 + 3] > 127) open9[i] = 1; } cv.width = cv.height = 1; await rest();
+  const open9 = new Uint8Array(N); if (w && openLines().length) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); c.setTransform(R * l.c, -R * l.s, R * l.s, R * l.c, -x0 * R, -y0 * R); openGround(c); c.lineCap = c.lineJoin = 'round'; for (const o of openLines()) { c.lineWidth = Math.max(o.w, 3 / R); c.stroke(o.path); } const ox = c.getImageData(0, 0, W, H).data; for (let i = 0; i < N; i++) if (ox[i * 4 + 3] > 127) open9[i] = 1; } cv.width = cv.height = 1; await rest();
   // Land is everything close to a plot from all sides. The sea and the beach outside do not count as road.
   const d = away(W, H, i => wall[i]), far = LAND * R * 3; await rest(); const out = away(W, H, i => { const x = i % W; return d[i] > far || !x || x === W - 1 || i < W || i >= N - W; }); await rest();
   const cost = new Uint8Array(N), side = SIDE * R; for (let i = 0; i < N; i++) if (!wall[i] && (out[i] > far || open9[i])) { const q = Math.max(0, (side - d[i] / 3) / side); cost[i] = 8 + Math.round(24 * q * q); }

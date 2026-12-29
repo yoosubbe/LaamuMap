@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scan } from '../main-app/app/mapscan.js';
 import { groundOf } from '../main-app/app/islands.js';
+import { shoreOf } from '../main-app/app/coast.js';
 import { metresPerUnit, toLl } from '../main-app/app/public/geo.js';
 const dir = process.argv[2]; if (!dir) { console.log('node tools/gan.mjs <gan-map folder>'); process.exit(1); }
 const read = f => JSON.parse(fs.readFileSync(path.join(dir, 'ready-2', f), 'utf8')), [G] = read('gan.json'), pairs = read('pairs.json').pairs, details = read('details.json'), r = G.r, u = metresPerUnit(G.place, r.size[0] / 2, r.size[1] / 2), mid = P => [0, 1].map(k => Math.round(P.reduce((s, p) => s + p[k], 0) / P.length * 100) / 100);
@@ -17,6 +18,6 @@ const green = r.plots.filter(p => p.fill), lines = [...green.map(p => ({ d: p.po
 const wards = ['Thundi', 'Mathimaradhoo', 'Mukurimagu'].map(name => { const o = scan(fs.readFileSync(path.join(dir, 'ready', name + ' clean.svg'), 'utf8')); return { name, file: name + ' clean.svg', n: o.plots.length, probe: o.plots.map((p, i) => [i, ...mid(p.points)]).filter((_, i) => i % 9 === 0) }; });
 for (const p of pairs) if (!(p.old < wards.find(w => w.name === p.ward)?.n) || !r.plots[p.new]) throw Error('The pairs do not fit the older drawings.');
 const by = new Map(); for (const o of r.roads) { const k = `${o.en}|${o.dv}`; if (!by.has(k)) by.set(k, { en: o.en || null, dv: o.dv || null, s: [] }); by.get(k).s.push([o.x, o.y, Math.round(o.a * 1800 / Math.PI) / 10]); }
-const out = { v: 3, name: G.name, file: 'Gan.svg', place: G.place, r: { size: r.size, plots: r.plots.map(({ fill, en, dv, ...p }) => ({ ...p, en: en || null, dv: dv || null })), background: { lines, texts: r.background.texts }, ground: groundOf(r.plots.map(p => p.points), lines, u) }, roads: [...by.values()], details, wards, pairs: pairs.map(p => [p.new, wards.findIndex(w => w.name === p.ward), p.old, p.kind, p.overlap ?? 0, p.sure ? 1 : 0]) };
+const out = { v: 3, name: G.name, file: 'Gan.svg', place: G.place, r: { size: r.size, plots: r.plots.map(({ fill, en, dv, ...p }) => ({ ...p, en: en || null, dv: dv || null })), background: { lines, texts: r.background.texts }, shore: shoreOf(read('coast.json').land, u), ground: groundOf(r.plots.map(p => p.points), lines, u) }, roads: [...by.values()], details, wards, pairs: pairs.map(p => [p.new, wards.findIndex(w => w.name === p.ward), p.old, p.kind, p.overlap ?? 0, p.sure ? 1 : 0]) };
 const m = toLl(G.place, r.size[0] / 2, r.size[1] / 2); console.log(r.plots.length, 'plots,', green.length, 'green,', out.roads.length, 'roads,', details.length, 'details, middle', m.lat.toFixed(5), m.lng.toFixed(5));
 const to = path.join(import.meta.dirname, '../main-app/app/gan.json'); fs.writeFileSync(to, JSON.stringify(out)); console.log(to, Math.round(fs.statSync(to).size / 1024), 'KB');

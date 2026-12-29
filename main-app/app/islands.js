@@ -37,10 +37,10 @@ export async function carry(t, from, to) {
 /* ---------- what the map shows ---------- */
 // The lines, texts and the ground of the other drawings, in the numbers of the map. all: also of islands that are not public.
 export async function others(q, all) {
-  const D = await q(`SELECT d.id,d.q,d.data FROM drawings d JOIN locations l ON l.id=d.location_id WHERE ${all ? 'true' : 'l.shown'} ORDER BY d.id`), o = { lines: [], texts: [], ground: [] }; if (!D.length) return o;
+  const D = await q(`SELECT d.id,d.q,d.data FROM drawings d JOIN locations l ON l.id=d.location_id WHERE ${all ? 'true' : 'l.shown'} ORDER BY d.id`), o = { lines: [], texts: [], ground: [], shores: [] }; if (!D.length) return o;
   for (const { q: Q, data } of D) {
     const k = sizeOf(Q), a = turnOf(Q), m = [r6(Q.a), r6(Q.b), r6(-Q.b), r6(Q.a), r3(Q.tx), r3(Q.ty)], after = n => n ? [Q.a * n[0] - Q.b * n[1], Q.b * n[0] + Q.a * n[1], Q.a * n[2] - Q.b * n[3], Q.b * n[2] + Q.a * n[3], ...toWorld(Q, n[4], n[5])].map(r6) : m;
-    for (const l of data.lines) o.lines.push({ ...l, m: after(l.m), ...(l.w && { w: r3(l.w * k) }) }); (data.ground ?? '').split('|').forEach((d, i) => { if (d) o.ground.push({ d, m, ...(i && { lane: 1 }) }); });
+    for (const l of data.lines) o.lines.push({ ...l, m: after(l.m), ...(l.w && { w: r3(l.w * k) }) }); if (data.shore) o.shores.push({ ...data.shore, m }); (data.ground ?? '').split('|').forEach((d, i) => { if (d) o.ground.push({ d, m, ...(i && { lane: 1 }) }); });
     for (const x of data.texts) { const [X, Y] = toWorld(Q, x.x, x.y); o.texts.push({ ...x, x: r2(X), y: r2(Y), a: r3(x.a + a), s: r2(x.s * k) }); }
   }
   // Blocks that were divided there: their lines are not in the file.
@@ -132,7 +132,7 @@ export const groundOf = (plots, lines, unit) => { try { return (coastOf(plots, l
 // r: what mapscan.js read. rough: where it probably lies on the world. ids: a plot that has a house already keeps its id, only its shape is put here.
 export async function addDrawing(t, { island, name, file, r, rough, unsure = false, user, ids = [], details = null }) {
   const P = await placeNow(t), Q = mul(inv(P), rough), k = sizeOf(Q); let no = await lastNo(t);
-  const S = r.plots.map((o, i) => ({ ...o, id: ids[i] ?? idOf(++no), fresh: !ids[i] })), N = S.filter(s => s.fresh), data = { lines: r.background.lines, texts: r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: S[p].id }) })), ground: r.ground ?? groundOf(S.map(s => s.points), r.background.lines, metresPerUnit(rough, r.size[0] / 2, r.size[1] / 2)) };
+  const S = r.plots.map((o, i) => ({ ...o, id: ids[i] ?? idOf(++no), fresh: !ids[i] })), N = S.filter(s => s.fresh), data = { lines: r.background.lines, texts: r.background.texts.map(({ p, ...x }) => ({ ...x, ...(p >= 0 && { id: S[p].id }) })), ground: r.ground ?? groundOf(S.map(s => s.points), r.background.lines, metresPerUnit(rough, r.size[0] / 2, r.size[1] / 2)), ...(r.shore && { shore: r.shore }) };
   const [d] = await t('INSERT INTO drawings(location_id,name,file_name,width,height,data,rough,place,q,unsure,added_by,details) VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11) RETURNING id', [island, name, file, ...r.size, json(data), json(only(rough)), json(Q), unsure, user?.id ?? null, details && json(details)]);
   await t('INSERT INTO addresses(id,name_en,name_dv,is_address,location_id,drawing_id) SELECT x.*,$5,$6 FROM unnest($1::text[],$2::text[],$3::text[],$4::bool[]) x', [N.map(s => s.id), N.map(s => s.en), N.map(s => s.dv), N.map(s => !!(s.en || s.dv) || !s.ring && s.area * k * k < 4500), island, d.id]);
   await t(`INSERT INTO plot_shapes(map_version_id,address_id,points,fill) SELECT ${CURRENT},a,p::jsonb,'#ffffff' FROM unnest($1::text[],$2::text[]) AS x(a,p)`, [S.map(s => s.id), S.map(s => json(s.points.map(p => at(Q, p))))]);

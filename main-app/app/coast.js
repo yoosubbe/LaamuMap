@@ -22,7 +22,7 @@ function trace(W, H, A) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (A[y * W + x]) { const p = y * w + x; if (!on(x, y - 1)) put(p, p + 1); if (!on(x + 1, y)) put(p + 1, p + w + 1); if (!on(x, y + 1)) put(p + w + 1, p + w); if (!on(x - 1, y)) put(p + w, p); }
   const L = []; for (const [a, o] of next) while (o.length) { const P = []; let i = a; do { P.push([i % w, Math.floor(i / w)]); i = next.get(i).pop(); } while (i !== a); L.push(P); } return L;
 }
-function thin(P, eps) {
+export function thin(P, eps) {
   const n = P.length, keep = new Uint8Array(n); let far = 0, d = 0; P.forEach((p, i) => { const q = Math.hypot(p[0] - P[0][0], p[1] - P[0][1]); if (q > d) { d = q; far = i; } }); keep[0] = keep[far] = 1; const S = [[0, far], [far, n]];
   while (S.length) { const [a, b] = S.pop(), A = P[a], B = P[b % n], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1; let m = eps, k = 0; for (let i = a + 1; i < b; i++) { const q = Math.abs((B[0] - A[0]) * (P[i][1] - A[1]) - (B[1] - A[1]) * (P[i][0] - A[0])) / l; if (q > m) { m = q; k = i; } } if (k) { keep[k] = 1; S.push([a, k], [k, b]); } } return P.filter((_, i) => keep[i]);
 }
@@ -64,4 +64,13 @@ export function lanesOf(shapes, lines, unit) {
       const x0 = Math.max(0, A[0]), x1 = Math.min(s.l, E[0]); if (x1 - x0 < .5 / unit) continue; const y = x => A[1] + (E[1] - A[1]) * (x - A[0]) / (E[0] - A[0] || 1), w = y((x0 + x1) / 2), h = Math.abs(w), big = wide && q.l > BLOCK && h > 30 / unit && h < AVENUE && x1 - x0 > h && Math.abs(c) > .995; if (!big && (o >= thin9 || no >= thin9)) continue; if (!big && (h < LOW || h > WIDE || (E[0] - A[0] < LONG || s.l < LONG) && x1 - x0 < h * .2)) continue;
       const at = (x, v) => [s.a[0] + s.u * x - s.v * v, s.a[1] + s.v * x + s.u * v]; if ((big ? [.03, .15, .3, .5, .7, .85, .97] : [.25, .5, .75]).some(f => (big ? [.1, .3, .5, .7, .9] : [.5]).some(g => inPlot(...at(x0 + (x1 - x0) * g, w * f))))) continue; const e = big ? 24 / unit : Math.min(1 / unit, h * .15); let P = [at(x0 - e, 0), at(x1 + e, 0), at(x1 + e, y(x1)), at(x0 - e, y(x0))]; if (w < 0) P.reverse(); out.push(path(P.map(p => p.map(v => Math.round(v * 10) / 10)))); }
   }); return out.join('');
+}
+
+// The shore of a drawing: d is its outline, e the pieces with a green edge. Jetties, harbour walls and thin tips get none. L: the outline.
+export function shoreOf(L, unit) {
+  const inside = (x, y) => { let o = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) if (L[j][1] > y !== L[i][1] > y && x < (L[i][0] - L[j][0]) * (y - L[j][1]) / (L[i][1] - L[j][1]) + L[j][0]) o = !o; return o; };
+  const STEP = 8 / unit, P = []; L.forEach((a, i) => { const b = L[(i + 1) % L.length], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP)); for (let k = 0; k < n; k++) P.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); });
+  const n = P.length, ok = P.map((p, i) => { const a = P[(i - 4 + n) % n], b = P[(i + 4) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = (b[0] - a[0]) / l, v = (b[1] - a[1]) / l, on = (s, m) => inside(p[0] - v * s * m / unit, p[1] + u * s * m / unit); const s = on(1, 12) ? 1 : -1; return [12, 30, 55, 80].every(m => on(s, m)); });
+  const at = ok.indexOf(false), runs = []; for (let k = 0, run = null; k <= n; k++) { const i = (Math.max(0, at) + k) % n; if (ok[i] && k < n) (run ??= []).push(P[i]); else { if (run?.length > 6) runs.push(thin(run, .6)); run = null; } }
+  const r1 = v => Math.round(v * 10) / 10, line = Q => 'M' + Q.map(p => p.map(r1).join(' ')).join('L'); return { d: line(thin(L, .5)) + 'Z', e: runs.map(line).join('') };
 }
