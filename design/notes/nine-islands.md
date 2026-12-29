@@ -7,3 +7,6 @@ Isdhoo, Kalaidhoo, Dhabidhoo, Maabaidhoo, Mundhoo, Maamendhoo, Hithadhoo, Kunaha
 - Placed by fitting the drawings to the roads of the open map. Isdhoo and Kalaidhoo are one island in two drawings, fitted together.
 - Harbours are water, checked with satellite pictures. Names of persons are left off.
 - Four small changes in the map code are needed, listed in the READ-ME.
+
+## The long road between Kalaidhoo and Isdhoo (sample, waiting for "build")
+One piece of land, two islands in the app, both still drafts. The road is from OpenStreetMap, never from Google. The patch, a test and the details are in the project files, `nine-islands/long-road/READ-ME.md`.
