@@ -121,7 +121,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 |---|---|
 | `modes` | A way to use the map, in the menu. See below |
 | `pages` | `{ id, icon, name, about, after, can(), open(), badge() }`: a page in the menu. See "Names in the menu" below |
-| `settings` | `{ icon, name, text, can(), open(back) }`: a line in Settings |
+| `settings` | `{ icon, name, text, can(), open(back), at }`: a line in Settings. Lines about the same thing stand beside each other. They come in the group of the module. With `at` (1.8.0) the line goes into a group of the app: `'people'`, `'look'` (names, text, sign-in page), `'public'` (what everyone sees), `'map'` or `'houses'` |
 | `quick(u, a)` | Buttons on the full card of a house: `{ name, icon, main, mode }` or `{ name, icon, go() }` |
 | `rows(u, a, b)` | Lines on the full card of a house, such as its meters. See section 8 |
 | `house(u, a)` | Something on the full card of a house. `a` holds what the server hook `house` added |

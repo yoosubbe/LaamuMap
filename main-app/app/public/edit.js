@@ -166,10 +166,13 @@ export function under(S, P, but) { const b = boxOf(P), deep = (Q, x, y) => withi
 const okArea = P => { if (P.length < 3 || size(P) < 6) stop('This is too small.'); if (knotted(P)) stop('The lines cross each other.'); };
 // A road as an area: its middle line with a width.
 export function band(L, w) { const N = L.slice(1).map((p, i) => { const l = hyp(L[i], p) || 1; return [-(p[1] - L[i][1]) / l, (p[0] - L[i][0]) / l]; }), side = s => L.map((p, i) => { const a = N[i - 1] ?? N[i], b = N[i] ?? N[i - 1], m = [a[0] + b[0], a[1] + b[1]], q = Math.max(.35, (m[0] * m[0] + m[1] * m[1]) / 2); return [p[0] + m[0] / q * s * w / 2, p[1] + m[1] / q * s * w / 2]; }); const P = [...side(1), ...side(-1).reverse()]; return area(P) > 0 ? P : P.reverse(); }
+// An area that is a little bigger on all sides.
+function wider(P, by) { const s = area(P) > 0 ? by : -by; return P.map((p, i) => { const a = unit(P[(i + P.length - 1) % P.length], p), b = unit(p, P[(i + 1) % P.length]), m = [a[1] + b[1], -a[0] - b[0]], q = Math.max(.5, (m[0] * m[0] + m[1] * m[1]) / 2); return [p[0] + m[0] / q * s, p[1] + m[1] / q * s]; }); }
+// One more white area. All of them turn the same way round.
+function paint(S, p) { const big = S.had.reduce((m, r) => { const n = area(r.p); return Math.abs(n) > Math.abs(m) ? n : m; }, 1); S.white.push(((area(p) > 0) === (big > 0) ? p : [...p].reverse()).map(pt)); }
 function road(S, c) {
   if (!S.roads) stop('Here everything between the blocks is road already.'); const L = c.p; if (L.length < 2) stop('A road needs two points.'); const P = band(L, c.w), at = nearby(S), O = new Set(); for (const s of [L, ...[1, -1].map(k => P.slice(k > 0 ? 0 : L.length, k > 0 ? L.length : 2 * L.length))]) for (let i = 1; i < s.length; i++) { const n = Math.ceil(hyp(s[i - 1], s[i]) / 4); for (let k = 0; k <= n; k++) { const q = mix(s[i - 1], s[i], k / n); for (const o of at(...q)) if (within(o.p, ...q) && dist(o.p, q) > S.tol * 1.4) O.add(o.id); } } if (O.size) stop('The road runs over a plot. To go through it, split the plot on both sides of the road and remove the part between.');
-  // All roads turn the same way round, so that they add up to one white area.
-  const big = S.had.reduce((m, r) => { const n = area(r.p); return Math.abs(n) > Math.abs(m) ? n : m; }, 1), turned = p => (area(p) > 0) === (big > 0) ? p : [...p].reverse(), add = p => S.white.push(turned(p).map(pt)), b = boxOf(P), near = [...S.had, ...S.white.map(p => ({ p, b: boxOf(p) }))].filter(r => hits(r.b, b, c.r + 2)), isRoad = q => { let n = 0; for (const r of near) if (within(r.p, ...q)) n += area(r.p) > 0 ? 1 : -1; return n !== 0; };
+  const add = p => paint(S, p), b = boxOf(P), near = [...S.had, ...S.white.map(p => ({ p, b: boxOf(p) }))].filter(r => hits(r.b, b, c.r + 2)), isRoad = q => { let n = 0; for (const r of near) if (within(r.p, ...q)) n += area(r.p) > 0 ? 1 : -1; return n !== 0; };
   const E = []; if (c.r > 0) for (const r of near) r.p.forEach((p, i) => { const n = r.p[(i + 1) % r.p.length]; if (hyp(p, n) > .01 && hits(boxOf([p, n]), b, 1)) E.push([p, n]); });
   add(P); for (const f of fillets(P, E, c.r)) if (!isRoad(f.q)) add(f);
 }
@@ -184,7 +187,9 @@ export function apply(was, c) {
   else if (c.k === 'round') round(S, c.at ? corners(was, [c.id], c.r).filter(k => hyp(k.A, c.at) <= .5) : corners(was, c.ids ?? null, c.r));
   else if (c.k === 'join') { const L = c.ids.map(id => plotOf(S, id)), U = unite(L.map(o => sharp(S, o.p).Q), S.tol); if (L.length < 2 || !U.p) stop('These plots do not touch each other.'); if (U.holes) stop('Something is left in the middle of these plots.'); wipe(S, U.walls); for (const o of L) if (o.id !== c.keep) drop(S, o.id); set(S, c.keep, U.p); tidy(S, U.p); }
   else if (c.k === 'split') { const o = plotOf(S, c.id), P = divide(o.p, c.lines); if (!P || P.length !== c.parts.length) stop('One of the lines does not go through the plot any more.'); P.forEach((p, i) => i ? set(S, c.parts[i].id, p, { f: o.f, h: true, en: c.parts[i].en, dv: c.parts[i].dv, like: c.id }) : set(S, c.id, p)); for (const [a, b, d, e] of c.lines) addLine(S, [[a, b], [d, e]], { cut: c.n }); }
-  else if (c.k === 'gone') { const { Q } = sharp(S, plotOf(S, c.id).p); if (c.to) plotOf(S, c.to); const P0 = plotOf(S, c.id).p; wipe(S, own(S, c.id, Q)); drop(S, c.id); bare(S, P0); tidy(S, Q); }
+  else if (c.k === 'gone') { const { Q } = sharp(S, plotOf(S, c.id).p); if (c.to) plotOf(S, c.to); const P0 = plotOf(S, c.id).p; wipe(S, own(S, c.id, Q)); drop(S, c.id); bare(S, P0); tidy(S, Q);
+    // The white around the plots beside it covers most of its place. The rest becomes white too, so that no sliver of land stays. A big plot becomes land.
+    if (S.roads && size(P0) * S.u * S.u < 1200) paint(S, wider(P0, .4 / S.u)); }
   else if (c.k === 'block') { okArea(c.p); const U = under(S, c.p); if (U.length) stop('This lies on another plot.'); set(S, c.id, c.p, { f: '#ffffff', h: size(c.p) * S.u * S.u < 900 }); addLine(S, c.p, {}, true); }
   else if (c.k === 'green') { okArea(c.p); addLine(S, c.p, { f: S.green, e: 2 }, true); }
   else if (c.k === 'road') road(S, c);

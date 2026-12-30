@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.17.0**, with Meter reading 1.11.0 and Cables 1.3.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.18.0**, with Meter reading 1.11.0 and Cables 1.3.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -487,6 +487,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.10.0 | The new layout. One new map of Gan in place of the three wards, with a green shore, white joined roads and its own coast. Extra details for admins. Names to check. Module kit 1.6.0. With Meter reading 1.10.0 |
 | 2.10.1 | English names of Gan compared with the map of 2023 of the Maldives Bureau of Statistics |
 | 2.10.2 | Fix: the row of categories slides on an iPhone |
+| 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
 | 2.15.0 | Statistics: visits, users, devices, time, internet usage, and the server itself |
@@ -521,6 +522,14 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.18.0: Settings in groups, the link, the long road
+He chose "Build all four" on 30 December 2026 (the fourth, islands on the dashboard, is 2.19.0).
+- **Settings in groups.** "keep simmilar settings grouped". People, Look, What everyone sees, Map, Houses, each module, App, Server, Database. Only the order changed. A module's line can go into a group of the app with `at` (module kit 1.8.0). A new setting goes into the group where someone would look for it.
+- **Link picture and text.** "keep a setting for me to add an og image and texts update option". Settings, What everyone sees. `linkPage` in `pages.js` cuts the picture to 1200 x 630 and under 280 KB (WhatsApp leaves out big ones). The server keeps the setting `link` and the file `link.jpg` in the data folder, and writes them into the page (`linkNow` in `server.js`). The file goes along when the map moves to another server. A house or shop keeps its own picture. An empty box brings the first text back.
+- **The long road between Kalaidhoo and Isdhoo.** "isdhoo and kalaidhoo is one island, but government decides that they will call it two island there is a long road that connects two island, can you draw it on the map?" From OpenStreetMap (`JOINS` in `tools/openmap.py`), 12 m wide, `join: 1`: it stays whole beside plots. Both islands stay two islands and drafts. To take it out: empty `JOINS` and run the tool again. `fixPatch` in `isles.js` takes a wrong white square off Kalaidhoo, once.
+- **Edit the map:** the place of a removed plot under 1200 m2 becomes white, so no sliver of land stays (`paint` in `edit.js`). A big one becomes land.
+- Tests: `tests/link.py`, `tests/twovillages.mjs`.
 
 ## Built in 2.17.0: Edit the map
 His words: "an editing tool in the panel" (29 December 2026), and "build" to the four sample pictures (`edit-the-map/` in the project files).
@@ -790,11 +799,7 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 Nothing now.
 
 ## Offered, waiting for his answer
-- The four wishes below are on one card with sample pictures (30 December 2026): `settings-and-islands/` in the project files, with `BUILD-NOTES.md`. With them: after a corner plot is removed in Edit the map, a thin sliver of land colour can stay. Correct it in the next update.
-- **Link picture and texts.** His words (30 December 2026): "keep a setting for me to add an og image and texts update option". For admins: the picture, title and text that show when someone shares the link of the app (WhatsApp, Viber, Facebook), with a preview. The server has to write them into the page, with the full address of the picture. A link to one house or shop keeps its own picture. First a sample, then "build".
-- **Settings in groups.** His words (30 December 2026): "keep simmilar settings grouped". Similar settings together in clear groups, module settings too (then a new kit). Only move, no value changes, nothing disappears. First a sample, then "build".
-- **Islands on the dashboard.** His words (30 December 2026): "can you get devices loction and include in the dashboard, so i can see which island uses the map more and stuff". Only the name of the island, never the place itself, and only when the person allowed the location for the map; others "Not known", outside the islands "Elsewhere". Also which island's map people look at. The terms change first, and nobody is counted before they accept the new text. Few people on one island: think of the device list. First a sample, then "build".
-- **The long road between Kalaidhoo and Isdhoo.** His words (30 December 2026): "isdhoo and kalaidhoo is one island, but government decides that they will call it two island there is a long road that connects two island, can you draw it on the map?" Ready as a patch in the project files, `nine-islands/long-road`, with a sample picture that he has not answered yet.
+- **Islands on the dashboard.** His words (30 December 2026): "can you get devices loction and include in the dashboard, so i can see which island uses the map more and stuff". Only the name of the island, never the place itself, and only when the person allowed the location for the map; others "Not known", outside the islands "Elsewhere". Also which island's map people look at. The terms change first, and nobody is counted before they accept the new text. Few people on one island: think of the device list. Sample shown, he chose "Build all four" on 30 December 2026. Notes: `settings-and-islands/BUILD-NOTES.md` in the project files. Next: 2.19.0.
 - **He wrote "build" to all of these on 29 December 2026. One update each, in this order:** groups with rights by island (built, 2.13.0), faster loading (built, 2.14.0), the statistics dashboard (built, 2.15.0), protection against copying and printing (built, 2.16.0), the editing tool "Edit the map" (built, 2.17.0). The order was changed on 29 December because the app loaded slowly and he asked for the dashboard twice. Notes and pictures: `rights-by-group/`, `edit-the-map/`, `statistics/` in the project files (`BUILD-NOTES.md` in each).
 - **No copying of the map.** Built (2.16.0). (Dark mode "Dusk" was before it; "cancel dark mode for now", 29 December 2026. Notes: `dark-mode/` in the project files.)
 - **Top and bottom buttons on the phone. NOTE ONLY, he said "dont start to build yet, take notes"** (30 December 2026, 00:06 his time). His words: "change these icons places, catogery icon in a circle would look good whre sign in person is". His marked picture: "Categories" becomes a round button with only an icon, top right, where the account circle is now; the account circle goes to the left end of the search bar, where the menu button (four squares) is now. Open question: where the menu button goes. Suggested to him, not answered: a tap on the account circle opens one menu with the account in it. More notes may come.

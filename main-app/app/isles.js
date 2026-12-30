@@ -29,3 +29,10 @@ export async function seedIsles({ q, tx, log }) {
     } return n > 0;
   });
 }
+
+// Kalaidhoo (once): a white square between two plots by the long road to Isdhoo looked like a road and reached into the sea. Only that piece goes away.
+const PATCH = 'M9067.8 4064.2L9500.8 4510.8L9218.9 4771L8797.1 4314Z';
+export async function fixPatch({ q, tx }) {
+  if (Number((await q("SELECT value FROM settings WHERE key='isles_patch'"))[0]?.value) >= 1 || !(await q("SELECT 1 FROM settings WHERE key='isles'")).length) return false;
+  return tx(async t => { await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); await t("INSERT INTO settings VALUES('isles_patch','1') ON CONFLICT(key) DO UPDATE SET value='1'"); return (await t("UPDATE drawings SET data=jsonb_set(data,'{ground}',to_jsonb(replace(data->>'ground',$1,''))) WHERE file_name='Kalaidhoo.svg' AND position($1 in data->>'ground')>0 RETURNING id", [PATCH])).length > 0; });
+}

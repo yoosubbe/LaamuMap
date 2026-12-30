@@ -6,6 +6,10 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.8.0
+Made together with LaamuMaps 2.18.0: Settings in groups, similar things together.
+- **`settings` can say where a line belongs:** `at: 'people'`, `'look'`, `'public'`, `'map'` or `'houses'` puts it into that group of the app. Without `at` it stands in the group of the module, as before. Use `at` only when someone would look for it there. What people see without signing in belongs to `'public'`. A module that uses `at` writes `"kit": "1.8.0"` and `"needs": "2.18.0"`.
+
 ## 1.7.3
 Made together with LaamuMaps 2.17.0. Nothing new to use, two things to know:
 - **"Edit the map".** A person can move, join, split and remove plots by hand. When it goes on the map, `map.moved` is told once for every plot that was moved, with that one house in `houses`. `move` changes only spots on that plot, and its parts can go differently far, so call it for every spot. When an older map comes back, it is told again with the way back.

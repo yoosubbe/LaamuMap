@@ -32,7 +32,7 @@ import { rideRoutes, firstVisit } from './rides.js';
 import { statsRoutes, counting } from './stats.js';
 import { islandRoutes, hiddenAt, islandsOf, others, detailsOf, spotOf, finder, SHOWN, isleSql, sight } from './islands.js';
 import { seedGan, cleanGan, vergeGan, ganRoutes } from './gan.js';
-import { seedIsles } from './isles.js';
+import { seedIsles, fixPatch } from './isles.js';
 import { nameRoutes, fixNames } from './names.js';
 import { okPlace, metresPerUnit } from './public/geo.js';
 import { pack } from './public/pack.js';
@@ -107,7 +107,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   // The modules. "tell" is needed by the house functions before the modules are connected.
   let host = null; const location = { id: 1, name: 'Fonadhoo' }, houses = houseTools({ need, str, log, tell: (t, e, d) => host.tell(t, e, d), whole: () => host.whole() });
   host = createHost({ ...modules, trial: readState(dataDir).trial, base: { on, need, str, q, tx, log, changed, setting, saveSetting: save, dataDir, calm, ipOf, location, islands: (t = q) => t('SELECT id,name FROM locations ORDER BY position,id'), islandAt: async (t, x, y) => { const { location: id } = await spotOf(t, x, y); return { id, open: (await t('SELECT shown FROM locations WHERE id=$1', [id]))[0].shown }; }, isleFinder: (t = q) => finder(t), houses, businesses: businessTools() } });
-  const readyModules = async () => { host.setOff(await setting('modules_off')); const [l] = await q('SELECT id,name FROM locations ORDER BY position LIMIT 1'); if (l) Object.assign(location, l); try { await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d), holds: host.holds }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await cleanGan({ q, tx, log }); await vergeGan({ q, tx, log }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await seedIsles({ q, tx, log }); } catch (e) { console.error('  Islands: ' + e.stack); } try { await fixNames({ q, tx, log }); } catch (e) { console.error('  Names: ' + e.stack); } try { await spotsOnce({ q, tx }); } catch (e) { console.error('  Roads: ' + e.stack); } };
+  const readyModules = async () => { host.setOff(await setting('modules_off')); const [l] = await q('SELECT id,name FROM locations ORDER BY position LIMIT 1'); if (l) Object.assign(location, l); try { await seedGan({ q, tx, log, tell: (t, e, d) => host.tell(t, e, d), holds: host.holds }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await cleanGan({ q, tx, log }); await vergeGan({ q, tx, log }); } catch (e) { console.error('  Gan: ' + e.stack); } try { await seedIsles({ q, tx, log }); } catch (e) { console.error('  Islands: ' + e.stack); } try { await fixPatch({ q, tx }); } catch (e) { console.error('  Kalaidhoo: ' + e.stack); } try { await fixNames({ q, tx, log }); } catch (e) { console.error('  Names: ' + e.stack); } try { await spotsOnce({ q, tx }); } catch (e) { console.error('  Roads: ' + e.stack); } };
   // What the browser needs of each module. People who are not signed in only get the open part, and only when it has something to show.
   const mine = user => host.on().filter(m => m.man.rights.some(r => can(user, r.key, 'any')) || m.man.also?.some(r => can(user, r, 'any'))).map(m => ({ id: m.id, name: m.man.name, icon: m.man.icon, tone: m.man.tone, version: m.man.version, main: `m/${m.id}/main.js`, css: filesOf(m).filter(f => f.endsWith('.css')).map(f => `m/${m.id}/${f}`), files: filesOf(m).map(f => `m/${m.id}/${f}`), offline: m.man.offline?.some(r => can(user, r, 'any')) || undefined }));
   // Modules whose right to work without internet ended a short time ago. What still waits on a phone is sent with their files, and nothing of them is shown.
@@ -405,6 +405,14 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
 
   // Sign-in page: title, note and logo. Everybody sees these before signing in.
   const logo = path.join(dataDir, 'logo.png');
+  // What chat apps show when someone shares the address of the app (2.18.0): title, text and picture. A link to one house or shop has its own, see share.js.
+  const linkPic = path.join(dataDir, 'link.jpg'), LINK = { title: 'LaamuMaps', text: 'Find any house in Laamu by its English or Dhivehi name.' }, linkNow = async () => { const v = await setting('link') ?? {}; return { title: v.title || LINK.title, text: v.text || LINK.text, pic: v.pic && fs.existsSync(linkPic) ? v.pic : null }; };
+  on('GET', 'link', 'settings', async () => ({ ...await linkNow(), first: LINK, host: config.net?.mode !== 'off' && config.net?.host || null }));
+  on('PUT', 'link', 'settings', ({ user, body }) => tx(async t => {
+    const line = (x, n) => str(x, n).replace(/\s+/g, ' ').trim(), old = await linkNow(), own = (k, n) => { const x = line(body[k], n); return x === LINK[k] ? '' : x; }, v = { title: own('title', 70), text: own('text', 200), pic: old.pic };
+    if (body.pic === null) v.pic = null; else if (body.pic) { const b = Buffer.from(String(body.pic), 'base64'); need(b.length > 500 && b.length < 1e6 && b[0] === 255 && b[1] === 216 && b[2] === 255 && b.at(-2) === 255 && b.at(-1) === 217, 'This picture could not be used. Choose a JPG or PNG file.'); fs.writeFileSync(linkPic + '.new', b); fs.renameSync(linkPic + '.new', linkPic); v.pic = sha(b).toString('hex').slice(0, 10); }
+    await save(t, 'link', v); await log(t, user, 'Link picture and text changed', v.title || LINK.title); return linkNow();
+  }));
   on('PUT', 'signin', 'settings', ({ user, body }) => tx(async t => {
     const old = await setting('signin') ?? {}, v = { title: str(body.title, 60) || 'LaamuMaps', note: str(body.note, 200), logo: old.logo ?? null };
     if (body.logo === null) v.logo = null; else if (body.logo) { const b = Buffer.from(String(body.logo), 'base64'); need(b.length < 1.5e6 && b.length > 60 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), 'This picture could not be used. Choose a PNG or JPG file.'); fs.writeFileSync(logo + '.new', b); fs.renameSync(logo + '.new', logo); v.logo = sha(b).toString('hex').slice(0, 10); }
@@ -479,12 +487,13 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
       need(req.method === 'GET', 'Not found.', 404);
       const og = /^\/og\/([pb]\d+)\.png$/.exec(url.pathname);
       if (og) { calm(req, 300); const b = await share.picture(og[1]); need(b, 'Not found.', 404); res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' }); return res.end(b); }
+      if (url.pathname === '/link.jpg') { calm(req, 300); need((await linkNow()).pic, 'Not found.', 404); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }); return void fs.createReadStream(linkPic).pipe(res); }
       const one = /^\/h\/([\w-]{1,20})\/?$/.exec(url.pathname);
       if (url.pathname === '/' || url.pathname === '/index.html' || one) {
         // The link preview needs full addresses. Only this server's own names are used.
         const own = [config.net?.host, tunnel.status().host].find(x => x && x === hostOf(req)) ?? config.net?.host, home = own ? `https://${own}` : '';
         if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=2592000');
-        const a = one && /^[pb]\d+$/.test(one[1]) ? await share.info(one[1]).catch(() => null) : null, S = { FILES: HEAD.map(f => `<link rel="modulepreload" href="/v/${BUILD}/${f}">`).join(''), TITLE: a ? esc(a.title) : 'LaamuMaps', TEXT: a ? esc(a.text) : `Find any house in ${esc(location.name)} by its English or Dhivehi name.`, PLACE: esc(location.name), URL: `${home}${a ? '/h/' + a.id : '/'}`, IMAGE: `${home}${a ? a.image : '/og.jpg'}`, HOME: home, BUILD };
+        const a = one && /^[pb]\d+$/.test(one[1]) ? await share.info(one[1]).catch(() => null) : null, L9 = a ? null : await linkNow(), S = { FILES: HEAD.map(f => `<link rel="modulepreload" href="/v/${BUILD}/${f}">`).join(''), NAME: a ? esc(a.title) : 'LaamuMaps', TITLE: esc(a ? a.title : L9.title), TEXT: esc(a ? a.text : L9.text), PLACE: esc(location.name), URL: `${home}${a ? '/h/' + a.id : '/'}`, IMAGE: `${home}${a ? a.image : L9.pic ? '/link.jpg?v=' + L9.pic : '/og.jpg'}`, HOME: home, BUILD };
         res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => S[k] ?? ''));
       }
       const own2 = /^\/v\/(\w+)\/([\w-]+\.(?:js|css))$/.exec(url.pathname); if (own2) need(own2[1] === BUILD, 'This version is not here any more.', 404);

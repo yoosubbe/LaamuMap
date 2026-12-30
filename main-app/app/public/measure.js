@@ -90,7 +90,7 @@ export function openShape(W, S, D, u, H = []) {
   // Near a causeway only the causeway pushes, so that it meets the road on land.
   const s = pushes([...S, ...strips], D, u), go = pushed([...push, ...s.P.filter(p => !push.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) * u < 40))], u);
   const B = L => L.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e12, 1e12, -1e12, -1e12]), near = [...D.filter(d => d.p.length > 1), ...H].map(d => B(d.p)), r = 90 / u, streets = [];
-  S.forEach((o, no) => { const b = K.empty ? null : B(o.p); if (!b || !near.some(n => n[0] < b[2] + r && n[2] > b[0] - r && n[1] < b[3] + r && n[3] > b[1] - r)) return streets.push({ ...o, no, ok: false }); const F = steps(o.p, 12 / u), Q = F.map(q => go?.(q) ?? q); for (const x of pieces(Q, F, o.w, K, u)) streets.push({ ...x, p: thin(x.p, .3 / u), no }); });
+  S.forEach((o, no) => { const b = K.empty ? null : B(o.p); if (!b || !near.some(n => n[0] < b[2] + r && n[2] > b[0] - r && n[1] < b[3] + r && n[3] > b[1] - r)) return streets.push({ ...o, no, ok: false }); const F = steps(o.p, 12 / u), Q = F.map(q => go?.(q) ?? q); for (const x of pieces(Q, F, o.w, K, u)) streets.push({ ...x, p: thin(x.p, .3 / u), no, join: o.join }); });
   return { strips, streets, own: s.own.flatMap(o => pieces(steps(o.p, 12 / u), steps(o.p, 12 / u), o.d.w / u, { ...K, hand: () => null }, u).map(x => ({ ...x, d: o.d }))), go };
 }
 
@@ -120,6 +120,8 @@ export function beside(S, R, u) {
   const NEAR = 24 / u, STEP = 6 / u, LONG = 45 / u, SAME = 75 / u, out = [];
   const land = landOf(R, SAME);
   for (const s of S) {
+    // The road from one village to another (join) stays whole. Where a drawing has a street of its own, that lies on top of it.
+    if (s.join) { out.push(s); continue; }
     const P = []; for (let i = 0; i < s.p.length; i++) { if (i) { const [a, b] = s.p[i - 1], [c, e] = s.p[i], n = Math.max(1, Math.round(Math.hypot(c - a, e - b) / STEP)); for (let k = 1; k < n; k++) P.push([a + (c - a) * k / n, b + (e - b) * k / n, 1]); } P.push(s.p[i]); }
     const L = P.map(p => land(p[0], p[1])); if (L.every(l => l.d >= NEAR)) { out.push(s); continue; }
     for (let i = 0; i < P.length; i++) { if (L[i].d < NEAR) continue; let j = i, a, b, long = 0, most = L[i].d; while (j + 1 < P.length && L[j + 1].d >= NEAR) { long += Math.hypot(P[j + 1][0] - P[j][0], P[j + 1][1] - P[j][1]); j++; most = Math.max(most, L[j].d); } a = i; b = j; i = j; if (long < LONG || most < SAME && long < LONG * 7) continue;

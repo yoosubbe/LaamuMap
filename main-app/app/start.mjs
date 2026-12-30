@@ -104,7 +104,7 @@ async function main() {
   const stopDb = async () => { if (await run('pg_ctl', ['status', '-D', PGD]) === 0) await run('pg_ctl', ['stop', '-D', PGD, '-m', 'fast', '-w']); };
   // A move starts with an empty database. What was here before is put aside, and comes back when the move does not work.
   // It stays aside, unless it is only the first copy of this same move, which "laamumap switch" makes again.
-  const mark = path.join(DATA, 'brought-in'), again = fs.existsSync(mark), aside = path.join(DATA, `before-move-${Date.now()}`), ALL = ['database', ...KEEP, 'logo.png'].map(n => [path.join(DATA, n), path.join(aside, n)]);
+  const mark = path.join(DATA, 'brought-in'), again = fs.existsSync(mark), aside = path.join(DATA, `before-move-${Date.now()}`), ALL = ['database', ...KEEP, 'logo.png', 'link.jpg'].map(n => [path.join(DATA, n), path.join(aside, n)]);
   const undo = async () => { await stopDb(); for (const [now, was] of ALL) { rm(now); if (fs.existsSync(was)) fs.renameSync(was, now); } rm(aside); };
   if (cmd === 'bring-in') { await stopDb(); fs.mkdirSync(aside, { mode: 0o700 }); for (const [now, was] of ALL) if (fs.existsSync(now)) fs.renameSync(now, was); }
   let db; try { db = await ready(); } catch (e) { if (cmd === 'bring-in') await undo(); throw e; }

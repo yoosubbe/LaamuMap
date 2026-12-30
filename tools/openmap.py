@@ -23,6 +23,15 @@ ground, sand, edge = clean9['ground'], clean9['sand'], clean9['edge']; pier = U(
 # Roads are lines with a width, so that drives can move them a little. Over the water the causeways take their place.
 water = U([w.buffer(20) for w, _ in ways]).difference(ground.buffer(-2)); wide = {}
 for f in roads: wide.setdefault(2 * R.get(kind(f), 1.5), []).append(G(f).difference(water))
+# The long road between the villages of Isdhoo and Kalaidhoo (his wish, 30 December 2026). It joins two drawings, so it stays whole where the drawings have a gap (join: 1).
+# It ends inside both villages, on their own streets: 200 metres after the border, and at the first streets of Kalaidhoo.
+JOINS = [('Isdhoo Bodumagu', 12, (18895, 19658), 200)]; joined = []
+import shapely.ops
+for name, w, (ox, oy), more9 in JOINS:
+  f = max((f for f in roads if f['properties'].get('name') == name), key=lambda f: G(f).length); g = G(f); g = g if g.coords[0][0] < g.coords[-1][0] else LineString(list(g.coords)[::-1])
+  at = g.project(flat(shapely.geometry.Point(ox / (111320 * math.cos(math.radians(1.94))) + 73.40, oy / 110580 + 1.94))); joined.append((shapely.ops.substring(g, 0, min(g.length, at + more9)), w)); roads = [r for r in roads if r is not f]; roads.append({**f, 'geometry': shapely.geometry.mapping(shapely.transform(shapely.ops.substring(g, min(g.length, at + more9), g.length), lambda c: c / [KX, KY] + [LNG, LAT]))})
+wide = {}
+for f in roads: wide.setdefault(2 * R.get(kind(f), 1.5), []).append(G(f).difference(water))
 def merged(L): g = linemerge([p for g in L for p in (g.geoms if hasattr(g, 'geoms') else [g]) if p.geom_type == 'LineString' and p.length > 1]); return [p.simplify(.4) for p in (g.geoms if hasattr(g, 'geoms') else [g])]
 # The picture of the water ends in a straight line. The distance from land gives it a round end.
 # Numbers: millionths of a degree from the first corner, each one as the step from the one before.
@@ -44,7 +53,7 @@ def rings(g, eps, small=30):
 # The new islands show the shallow water farther out.
 more = shore.get('wide', Polygon())
 A = dict(deep=rings(shore['deep'].buffer(40).intersection(land.buffer(800).union(more.buffer(1600))), 4, 2000), reef=rings(shore['reef'].intersection(land.buffer(640).union(more.buffer(1440))), 2.5, 400), sand=rings(sand, .5), ground=rings(ground, .4), edge=rings(edge, .5, 60), pier=rings(pier, .3))
-streets = [dict(w=round(w, 1), p=steps(g.coords)) for w, L in sorted(wide.items()) for g in merged(L) if g.length > 4]
+streets = [dict(w=round(w, 1), p=steps(g.coords)) for w, L in sorted(wide.items()) for g in merged(L) if g.length > 4] + [dict(w=w, p=steps(g.simplify(.4).coords), join=1) for g, w in joined]
 lines = [dict(p=steps(G(f).coords), w=30 if kind(f) == 'runway' else 14) for f in inf if kind(f) in ('runway', 'taxiway')]
 # Names of roads, one for about every 500 metres. "Hin'gun" is written Hingun in the drawing.
 clean = lambda n: re.sub(r"\s+", ' ', n.replace("'", '').replace('Kadhdhoo', 'Kahdhoo').replace('kadhdhoo', 'Kahdhoo')).strip()
@@ -55,6 +64,7 @@ for f in roads:
   g = G(f); inner = re.search(r'\((.*)\)', n); water = g.difference(land.buffer(20)).length > g.length * .5
   if 'Causeway' in n: n = 'Causeway' if water or not inner else inner[1] if n.startswith('Causeway') else n[:inner.start()]
   names.setdefault(clean(n), []).append(g)
+for (n, *_), (g, w) in zip(JOINS, joined): names.setdefault(clean(n), []).append(g)
 label = []
 for n, L in sorted(names.items()):
   seen = []
