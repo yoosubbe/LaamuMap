@@ -15,6 +15,7 @@ export const RULE = { drives: 10, days: 5, each: 2, off: .8, most: 3, again: 2, 
 export const ruleOf = w => w ? { ...RULE, drives: 4, days: 2 } : RULE;
 // To move something without asking, more is needed than for a question. A block that was seen from one or two roads only was sometimes the wrong one in tries with invented drives, from three roads never.
 const ALONE = { drives: 6, days: 3, roads: 3, off: 1, most: 8, side: 45 }; // most: no plot of a drawing moves farther by itself, side: blocks this near to each other do not move after the same drive. Metres
+const BEND = .35, FIRM = 8, CLEAR = 3, CROWD = { near: 200, most: 2, gain: 15 }; // see firmly()
 const GAP = 1.5, SIZE = 260, STEP = 4, MOST = 400, WAIT = 10, NARROW = 6; // metres, and how many of the newest drives count. In a narrow road the GPS is too often behind a wall
 const dayOf = d => new Date(new Date(d).getTime() + 5 * 36e5).toISOString().slice(0, 10), rest = () => new Promise(r => setImmediate(r)), mean = L => L.reduce((s, v) => s + v, 0) / L.length;
 const boxOf = P => { let a = 1e12, b = 1e12, c = -1e12, d = -1e12; for (const [x, y] of P) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return [a, b, c, d]; };
@@ -84,11 +85,11 @@ function drawingOf(R, B, rule) {
 // Which blocks are off by themselves. A road lies in the middle, so it moves half as far as one of its blocks. The block that explains most comes first, then the next one.
 function blocksOff(R, B) {
   const G = new Map(), rest = new Map(R.map(r => [r, r.x])); for (const r of R) for (const i of [r.A, r.B]) G.has(i) ? G.get(i).push(r) : G.set(i, [r]);
-  const fit = i => { let a = .06, b = 0, c = .06, x = 0, y = 0, was = 0; const L = G.get(i); for (const r of L) { const w = 1 / r.se ** 2, u = r.n[0] / 2, v = r.n[1] / 2, g = rest.get(r); a += w * u * u; b += w * u * v; c += w * v * v; x += w * u * g; y += w * v * g; was += w * g * g; } const d = a * c - b * b, e = [(c * x - b * y) / d, (a * y - b * x) / d]; let now = 0; for (const r of L) now += (rest.get(r) - (r.n[0] * e[0] + r.n[1] * e[1]) / 2) ** 2 / r.se ** 2; return { i, e, gain: was - now, roads: L }; };
+  const fit = (i, more = 0) => { let a = .06, b = 0, c = .06, x = 0, y = 0, was = 0; const L = G.get(i); for (const r of L) { const w = 1 / (r.se ** 2 + more), u = r.n[0] / 2, v = r.n[1] / 2, g = rest.get(r); a += w * u * u; b += w * u * v; c += w * v * v; x += w * u * g; y += w * v * g; was += w * g * g; } const d = a * c - b * b, e = [(c * x - b * y) / d, (a * y - b * x) / d]; let now = 0; for (const r of L) now += (rest.get(r) - (r.n[0] * e[0] + r.n[1] * e[1]) / 2) ** 2 / (r.se ** 2 + more); return { i, e, gain: was - now, roads: L }; };
   const O = []; for (let k = 0; k < 60; k++) {
     let t = null; for (const i of G.keys()) { if (O.some(o => o.i === i)) continue; const f = fit(i); if (!t || f.gain > t.gain) t = f; } if (!t || t.gain < 6) break;
     // A road alone does not tell which of its two blocks is off.
-    t.other = Math.max(0, ...t.roads.map(r => r.A === t.i ? r.B : r.A).filter(i => !O.some(o => o.i === i) && B[i].w === B[t.i].w).map(i => fit(i).gain)); O.push(t); for (const r of t.roads) rest.set(r, rest.get(r) - (r.n[0] * t.e[0] + r.n[1] * t.e[1]) / 2);
+    const next = t.roads.map(r => r.A === t.i ? r.B : r.A).filter(i => !O.some(o => o.i === i) && B[i].w === B[t.i].w), best = more => Math.max(0, ...next.map(i => fit(i, more).gain)); t.other = best(); t.firm = fit(t.i, BEND ** 2).gain; t.firmOther = best(BEND ** 2); O.push(t); for (const r of t.roads) rest.set(r, rest.get(r) - (r.n[0] * t.e[0] + r.n[1] * t.e[1]) / 2);
   } return O;
 }
 
@@ -141,6 +142,15 @@ export function saysOf(o, north) {
   if (turn) L.push(`turned by ${Math.abs(turn)}° to the ${turn > 0 ? 'right' : 'left'}`); if (far > 1) L.push(`moved ${far} m to the ${W}`); return L.length ? L : [`moved up to ${Math.round(o.most)} m`];
 }
 
+// Is this block for sure the one that is off, so that it may move without asking? In tries with many invented drives a neighbour block moved now and then before 2.19.1. So:
+// - a road is never quite straight, and its middle never sure to more than BEND metres, however many drove there: "firm" is the gain with that in mind,
+// - its best neighbour must explain clearly less,
+// - when other blocks near it are off too, or many on the island, a whole piece of the drawing is probably off, and the block at its edge would move the wrong way.
+export function firmly(W, B, f, u) {
+  const off = f => Math.hypot(...f.e), b = B[f.i].b, away = c => Math.hypot(Math.max(0, c[0] - b[2], b[0] - c[2]), Math.max(0, c[1] - b[3], b[1] - c[3])) * u;
+  if (f.roads.length < ALONE.roads || off(f) < ALONE.off || off(f) > RULE.most || f.firm < FIRM || f.firm - f.firmOther < CLEAR) return false;
+  const more = W.good.filter(h => h !== f && h.gain >= CROWD.gain && off(h) >= RULE.off); return more.length <= CROWD.most && !more.some(h => away(B[h.i].b) < CROWD.near);
+}
 export function learnRoutes({ on, need, q, tx, log, changed, setting, host }) {
   const tell = (t, e, d) => host.tell(t, e, d);
   // The parts of the drawings of other islands. This takes some seconds, so it is only done again when something changed.
@@ -166,9 +176,9 @@ export function learnRoutes({ on, need, q, tx, log, changed, setting, host }) {
   const since = (D, G, m) => { if (!m) return 1e9; const day = dayOf(m.at); return D.filter(d => d.day > day && G.some(r => r.drives.has(d.id))).length; };
   // What a block may do now: { b, e, off, drives, days, how: 'go' | 'wait' | 'stay' | 'far', ... }.
   function judge(o, M, version) {
-    const L = [], own9 = m => m.w || m.version === version; for (const W of o.W) { if (o.parts.some(p => p.w === W.w && ['go', 'unsure', 'near'].includes(p.how))) continue; for (const f of [...W.good, ...W.maybe.filter(m => !W.good.some(g => g.i === m.i))]) {
-      const b = o.B[f.i], off = Math.hypot(...f.e), sure = W.good.includes(f); if (!b.small || off < (sure ? RULE.off : 1)) continue; const own = new Set(b.ids), some = k => new Set(f.roads.flatMap(r => [...r[k]])).size, hist = M.filter(m => m.houses && m.w === b.w && own9(m) && m.houses.some(h => own.has(h))), last = hist[0], sum = hist.filter(m => !m.undone_at).reduce((s, m) => { const k = m.metres / (Math.hypot(m.dx, m.dy) || 1); return [s[0] + m.dx * k, s[1] + m.dy * k]; }, [0, 0]);
-      const x = { b, off, drives: some('drives'), days: some('days'), dir: f.e.map(v => v / off), last, back: hist.some(m => m.undone_at), roads: f.roads.length }; L.push(x);
+    const L = [], own9 = m => m.w || m.version === version; for (const W of o.W) { const held = new Set(o.parts.filter(p => p.w === W.w && ['go', 'unsure', 'near'].includes(p.how)).flatMap(p => p.ids)); for (const f of [...W.good, ...W.maybe.filter(m => !W.good.some(g => g.i === m.i))]) {
+      const b = o.B[f.i], off = Math.hypot(...f.e), sure = W.good.includes(f); if (b.ids.some(i => held.has(i))) continue; if (!b.small || off < (sure ? RULE.off : 1)) continue; const own = new Set(b.ids), some = k => new Set(f.roads.flatMap(r => [...r[k]])).size, hist = M.filter(m => m.houses && m.w === b.w && own9(m) && m.houses.some(h => own.has(h))), last = hist[0], sum = hist.filter(m => !m.undone_at).reduce((s, m) => { const k = m.metres / (Math.hypot(m.dx, m.dy) || 1); return [s[0] + m.dx * k, s[1] + m.dy * k]; }, [0, 0]);
+      const x = { b, off, drives: some('drives'), days: some('days'), dir: f.e.map(v => v / off), last, back: hist.some(m => m.undone_at), roads: f.roads.length, firm: sure && firmly(W, o.B, f, o.u) }; L.push(x);
       x.how = last?.undone_at && !last.free ? 'stay' : !sure ? 'wait' : !W.sure || f.gain < f.other + 6 ? 'few' : f.gain < RULE.gain ? 'unsure' : last && !last.undone_at && since(o.D, f.roads, last) < RULE.again ? 'later' : (x.by = Math.min(off, RULE.most - Math.hypot(...sum))) < .3 ? 'far' : tight(o, b, x.dir, x.by) ? 'tight' : 'go';
     } } return L.sort((a, b) => b.off - a.off);
   }
@@ -200,8 +210,8 @@ export function learnRoutes({ on, need, q, tx, log, changed, setting, host }) {
     const n = await tx(async t => {
       await t('SELECT pg_advisory_xact_lock(1915)'); const own = new Set((await t('SELECT id FROM drawings WHERE auto')).map(d => d.id)), o = await look(t); if (!okPlace(o.P)) return auto9 = false, 0; const v = await live(t), M = await moves(t), J = judge(o, M, v), all = await asks(t, o, M, J), A = all.filter(a => own.has(a.w)), done = []; let n = 0; left = all.length;
       for (const a of A) if (a.kind === 'shape' && a.most <= ALONE.most && a.drives >= ALONE.drives && a.days >= ALONE.days && !M.some(m => m.w === a.w && m.shape && m.undone_at)) { await apply(t, o, a, J, v, null); n++; }
-      // A drawing with an open question about its parts has none about its blocks, see judge().
-      for (const a of A) { if (a.kind !== 'block') continue; const x = J.find(x => x.how === 'go' && x.b.ids[0] === a.id); if (x.back || x.roads < ALONE.roads || x.off < ALONE.off || x.drives < ALONE.drives || x.days < ALONE.days || done.some(b => !apart(b, x.b.b, ALONE.side / o.u))) continue; await apply(t, o, a, J, v, null); done.push(x.b.b); n++; }
+      // A part with an open question has none about its blocks, see judge().
+      for (const a of A) { if (a.kind !== 'block') continue; const x = J.find(x => x.how === 'go' && x.b.ids[0] === a.id); if (x.back || !x.firm || x.drives < ALONE.drives || x.days < ALONE.days || done.some(b => !apart(b, x.b.b, ALONE.side / o.u))) continue; await apply(t, o, a, J, v, null); done.push(x.b.b); n++; }
       return n;
     }); if (n) changed(); else if (left !== null) open9 = left; return n;
   }

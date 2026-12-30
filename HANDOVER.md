@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.19.0**, with Meter reading 1.11.0 and Cables 1.3.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.19.1**, with Meter reading 1.11.0 and Cables 1.3.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -488,6 +488,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.10.1 | English names of Gan compared with the map of 2023 of the Maldives Bureau of Statistics |
 | 2.10.2 | Fix: the row of categories slides on an iPhone |
 | 2.19.0 | Statistics by island: where the devices are, which map people look at, time on each map. New terms |
+| 2.19.1 | Blocks that move by themselves: much surer that it is the right block, and one unclear part no longer stops a whole island |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -523,6 +524,14 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.19.1: surer blocks
+Two faults of "blocks move by themselves", found with invented drives. Nobody saw them on the real map.
+- **One unclear part stopped the whole island.** `judge()` in `learn.js` now leaves out only the blocks of a part with an open question.
+- **A wrong block could move, 1 to 2 m.** The 112 tries of 2.11.0 did not find it, tries on all nine islands did (most on Kunahandhoo). Many drives made the app believe it knows the middle of a road to 12 cm, but real roads are not that straight. `firmly()` in `learn.js`: the middle counts as sure to 35 cm at best (`BEND`), the block must explain clearly more than its neighbours, and nothing moves alone when other blocks near it, or more than two on the island, are off too (then a whole piece is off). More than 3 m is always a question.
+- Checked: 420 tries, 210 of them with a third of the island drawn beside its place: no wrong block moved. The right one moves in about 4 of 10 tries, for the rest the app asks as before.
+- Questions are as they were, a person still has to look at them: a question can name the wrong block.
+- Tests: `firmways.mjs` (makes the drives of one island, needs a map), then `firm.mjs` (tries without a server). Their file holds a drawing: never commit it.
 
 ## Built in 2.19.0: islands in Statistics
 His words (30 December 2026): "can you get devices loction and include in the dashboard, so i can see which island uses the map more and stuff". He chose "Build all four".
