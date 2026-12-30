@@ -16,7 +16,7 @@ with sync_playwright() as p:
         if not g.locator(s).count():ok(t+nm+' button',False);continue
         g.locator(s).click();g.wait_for_timeout(250);v=seen();ok(t+nm+' is fully visible',v and v['l']>=0 and v['r']<=w and v['t']>=0 and v['b']<=hh and v['all'],v)
         if nm=='account':
-          a=g.locator(s).bounding_box();ok(t+'beside the circle',v['l']>a['x']+a['width'] and v['l']-a['x']-a['width']<45 and abs(v['b']-a['y']-a['height'])<30,(a,v))
+          a=g.locator(s).bounding_box();ok(t+'right under the circle',0<v['t']-a['y']-a['height']<26 and abs(v['r']-a['x']-a['width'])<30,(a,v))
           if OUT:g.screenshot(path=f'{OUT}/who{w}{size}.png')
         g.locator(s).click();g.wait_for_timeout(150);ok(t+nm+' closes with its button',seen() is None)
       if w>899:

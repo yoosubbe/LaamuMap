@@ -194,7 +194,8 @@ Since 2.10.0 (sample "Pictures 1 to 6", he tapped "Build it"):
 - The compass button is in My settings.
 
 **Computer (900 px and wider)**
-- A narrow bar of buttons on the left. A module opens its panel beside it. The house card is on the right, plus, minus, turn and layers at the bottom right.
+- One bar across the top: Map, each module and Main app, the search, what waits (names, requests, photos, with their numbers), the island, and the person. A group opens its buttons in one row under the bar. Visitors have Map, Share, Terms, the island and Sign in in the bar.
+- A list (`#pan`) is on the left under the bar, a house on the right, Categories at the right under the bar, plus, minus, turn and layers at the bottom right. Pages stand in the middle.
 
 **For everyone**
 - Touch targets are about 40 px or more. Works with the keyboard and screen readers.
@@ -531,6 +532,16 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Next version: the computer, "Everything on top"
+His words (30 December 2026): "show me some modern ui for computer". He chose idea 1 of three pictures and then wrote "build everything". Pictures and notes: `computer-look/` in the project files. No change of the database, the server or the rights. The phone stays as it was.
+- **The bar** (`slim` in `app.js`) is still `#side.bar` with `.rl[data-g]`. New: the group `app` (Main app), and the island button stands in it. The search (`#dock`) is a separate element that `seatBar` puts over the free place `#fs9`.
+- **Too narrow or large text:** `seatBar` gives the bar `n1` (island only as a picture), `n2` (smaller names) and at last `n3` (two rows). It also sets `--t`, where the space under the bar begins. Everything on a computer is placed with `--t` and `--l`.
+- **The row of buttons** (`#hub`, `seatHub`, `hubOff`) closes when one is chosen, with Escape, or with a tap on the map. It opens over a page without closing it.
+- **A list beside the map** always shows in its mode. Its cross leaves the mode, so the extra "Reading x" button on the map is gone there.
+- **Small menus** open right under their button (`under9`). "Show what each button does" is in the menu of the person.
+- "Names to check" is always in the menu for people with that right, also at 0.
+- Test: `tests/topbar.py` (six widths, four text sizes, visitors, free accounts). `smallmenus.py` and `phonemenu.py` know the new bar.
 
 ## Built in 2.26.0: free accounts and limits for a day
 His words (30 December 2026): "make a switch in settings in allow for public or must register, people can make a free user and i can limit how much they can use so that can limit how many address searches per day and how many directions they can use etc" / "all registered users go to the free group an i can se all these limits for that group" / "if the user is taken suggest an available user with a number etc". Then "yes" to the four sample pictures.

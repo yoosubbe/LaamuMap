@@ -35,7 +35,7 @@ export function panelDraw(def) {
 }
 function list(key, kind) {
   if (!box.querySelector('.prs')) box.append(...[kind === 'pulled' && h('button.gr', { type: 'button', 'aria-label': 'Show less' }), h('.sc.phd', {}), h('.sc.ptp', {}), h('.sc.prs', {})].filter(Boolean)); const [hd, tp, rs] = ['.phd', '.ptp', '.prs'].map(c => box.querySelector(c));
-  put(hd, h('.hd', {}, h('div', {}, h('h2', {}, D.title), D.sub && h('p.sub', {}, D.sub)), tool(), kind === 'pulled' && h('button.rb.grey', { type: 'button', 'aria-label': 'Show less', onclick: () => pull(false) }, icon('chev', 19))), kind === 'pan' && [bar(), keys()]);
+  put(hd, h('.hd', {}, h('div', {}, h('h2', {}, D.title), D.sub && h('p.sub', {}, D.sub)), tool(), kind === 'pan' && h('button.rb.grey', { type: 'button', 'aria-label': `Leave ${D.name ?? D.title}`, title: `Leave ${D.name ?? D.title}`, onclick: () => A.leave() }, icon('x', 18)), kind === 'pulled' && h('button.rb.grey', { type: 'button', 'aria-label': 'Show less', onclick: () => pull(false) }, icon('chev', 19))), kind === 'pan' && [bar(), keys()]);
   // The same parts are left alone, so someone who types in them can go on.
   const T = (D.top ?? []).filter(Boolean); if (T.length !== tops.length || T.some((x, i) => x !== tops[i])) { put(tp, T); tops = T; }
   if (key === last && ids.length) return void rs.querySelectorAll('[data-ok]').forEach(fill); last = key; const y = rs.scrollTop; watch(rs);

@@ -322,7 +322,7 @@ const bend = P => { const o = new Path2D(); o.moveTo(...P[0]); for (let i = 1; i
 /* ---------- movement ---------- */
 let vx = 0, vy = 0, zoom = null, fly = null;
 // The smallest zoom shows all islands in the free space, and no more.
-const fitK = (e = lim) => { const w = e.x1 - e.x0, h = e.y1 - e.y0, a = Math.abs(C) * w + Math.abs(S) * h, b = Math.abs(S) * w + Math.abs(C) * h; return Math.max(.0015, Math.min(Math.max(150, W - pad.l - pad.r - 28) / a, Math.max(150, H - (W < 900 ? 130 : 104) - pad.b) / b)); };
+const fitK = (e = lim) => { const w = e.x1 - e.x0, h = e.y1 - e.y0, a = Math.abs(C) * w + Math.abs(S) * h, b = Math.abs(S) * w + Math.abs(C) * h; return Math.max(.0015, Math.min(Math.max(150, W - pad.l - pad.r - 28) / a, Math.max(150, H - (W < 900 ? 130 : pad.t + 24) - pad.b) / b)); };
 const centreAt = (k, e = lim) => { const [a, b] = unturn((pad.l - pad.r) / 2 / k, (pad.t - pad.b) / 2 / k); return [e.cx - a, e.cy - b]; };
 const top = () => over() ? Math.min(9, Math.hypot(M.place.a, M.place.b) * 2 ** M.maxZoom) : 9, clampK = k => M.free ? Math.min(top(), Math.max(Math.min(.02, fitK()), k)) : Math.min(top(), Math.max(fitK(), k));
 const at = (k, cx, cy) => { const p = toMap(cx, cy); view.k = k; const q = toMap(cx, cy); view.x += p[0] - q[0]; view.y += p[1] - q[1]; };
