@@ -10,6 +10,7 @@ import zlib from 'node:zlib';
 import { readSheet } from 'read-excel-file/node';
 import { can, RIGHTS, at, where, home, homeSql, withGrants, inIsles, settleRights } from './rights.js';
 import { peopleRoutes } from './groups.js';
+import { createDevices } from './devices.js';
 import { placeRoutes } from './places.js';
 import { mapRoutes } from './maps.js';
 import { houseTools, PLACED, CONTACT, norm, far } from './houses.js';
@@ -83,12 +84,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const now9 = new AsyncLocalStorage();
   const log = (t, user, action, target, before, after, module) =>
     t('INSERT INTO history(location_id,user_id,action,target,before,after,module) VALUES($7,$1,$2,$3,$4,$5,$6)', [user?.id ?? null, action, target ?? null, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, module ?? null, now9.getStore()?.length === 1 ? now9.getStore()[0] : null]);
-  const session = async (req, res, id) => {
-    const token = crypto.randomBytes(32).toString('base64url');
-    await q('DELETE FROM sessions WHERE expires_at<now()');
-    await q("INSERT INTO sessions VALUES($1,$2,now()+interval '12 hours')", [sha(token), id]);
-    res.setHeader('Set-Cookie', `fm=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${isHttps(req) ? '; Secure' : ''}`);
-  };
+  const devices = createDevices({ q, isHttps });
   const me = u => u && { username: u.username, mustChange: u.must_change_password, rights: [...u.grants.keys()], at: Object.fromEntries([...u.grants].filter(([, s]) => s).map(([r, s]) => [r, [...s]])), isles: u.isles && [...u.isles], prefs: u.prefs ?? {} };
   const scale = async () => { const p = await setting('place'); return okPlace(p) ? metresPerUnit(p) : await setting('unit') ?? null; };
   // The map only changes when someone edits something, so visitors get a ready-made copy.
@@ -113,7 +109,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   // Modules whose right to work without internet ended a short time ago. What still waits on a phone is sent with their files, and nothing of them is shown.
   const leftover = async user => { const E = new Set((await q("SELECT DISTINCT what FROM rights_ended WHERE user_id=$1 AND at>now()-interval '62 days'", [user.id])).map(x => x.what)), have = new Set(mine(user).map(m => m.id)); return host.on().filter(m => !have.has(m.id) && m.man.offline?.some(r => E.has(r))).map(m => ({ id: m.id, main: `m/${m.id}/main.js`, files: filesOf(m).map(f => `m/${m.id}/${f}`) })); };
   const shown = async () => { const o = []; for (const m of host.on()) if (m.man.open?.length && await m.hooks.visitors?.()) o.push({ main: `m/${m.id}/${m.man.open[0]}`, files: m.man.open.map(f => `m/${m.id}/${f}`) }); return o; };
-  const userOf = async req => { const token = /(?:^|;\s*)fm=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1], user = token ? (await q('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active', [sha(token)]))[0] : null; if (user) { await withGrants(q, [user], host.offRights()); user.rights = user.everywhere; } return { token, user }; };
+  const userOf = async req => { const token = /(?:^|;\s*)fm=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1], user = token ? (await q("SELECT u.*,json_build_object('id',s.id,'kind',s.kind,'used_at',s.used_at) device FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active", [sha(token)]))[0] : null; if (user) { await withGrants(q, [user], host.offRights()); user.rights = user.everywhere; } return { token, user }; };
 
   on('GET', 'state', null, async ({ req, user }) => ({ setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: (await setting('public')) === true, search: (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), first: !user && (await setting('public')) === true ? await firstVisit(setting) : undefined, count: await counting(setting), map: user?.must_change_password || !user && (await setting('public')) !== true ? undefined : mapTag(user), location: (await setting('public')) === true || user ? location.name : undefined, menu: (await setting('public')) === true || user ? menuFor(await setting('menu_names'), user) : undefined, modules: user ? user.must_change_password ? [] : mine(user) : (await setting('public')) === true ? await shown() : [] }));
   on('GET', 'leftover', '', async ({ user }) => leftover(user));
@@ -129,10 +125,10 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
       await log(t, r, 'First admin created', u);
       return r.id;
     });
-    await session(req, res, id);
+    (await devices.start(q, req, res, id))();
     return {};
   });
-  on('POST', 'login', null, async ({ req, res, body }) => {
+  on('POST', 'login', null, async ({ req, res, body, send }) => {
     const name = str(body.username, 40), ip = ipOf(req), now = Date.now();
     // Slows down guessing: per person and place, per place, and per username from everywhere.
     const keys = [[`a|${name.toLowerCase()}|${ip}`, 5], [`b|${ip}`, 25], ...(isLocal(req) ? [] : [[`c|${name.toLowerCase()}`, 40]])];
@@ -142,7 +138,10 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     const ok = await verify(String(body.password ?? '').slice(0, 200), u ? u.password_hash : await dummy);
     if (!u || !ok) { for (const [k] of keys) { const f = fails.get(k); fails.set(k, { n: (f && now - f.at < 9e5 ? f.n : 0) + 1, at: now }); } need(false, 'The username or password is not right.', 401); }
     fails.delete(keys[0][0]); fails.delete(`c|${name.toLowerCase()}`);
-    await session(req, res, u.id);
+    const r = await tx(async t => { const r = await devices.enter(t, req, res, u.id, u.password_hash, body); if (r?.gone) await log(t, u, 'Device signed out', u.username, null, { device: r.gone.kind ?? 'Device' }); return r; });
+    need(r, 'The username or password is not right.', 401);
+    if (r.full) return send(409, { error: 'You are signed in on too many devices.', ...r.full });
+    r.set();
     return {};
   });
   on('POST', 'logout', '', async ({ res, token }) => { await q('DELETE FROM sessions WHERE token_hash=$1', [sha(token)]); res.setHeader('Set-Cookie', 'fm=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return {}; });
@@ -150,9 +149,14 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     need(await verify(String(body.old ?? ''), user.password_hash), 'Your current password is not right.');
     need(body.old !== body.password, 'Choose a password that is different from the current one.');
     const h = await hash(pass(body.password));
-    await q('UPDATE users SET password_hash=$1,must_change_password=false WHERE id=$2', [h, user.id]);
-    await q('DELETE FROM sessions WHERE user_id=$1', [user.id]);
-    await session(req, res, user.id);
+    // All other devices are signed out. This one goes on with a new key.
+    const set = await tx(async t => {
+      await t('UPDATE users SET password_hash=$1,must_change_password=false WHERE id=$2', [h, user.id]);
+      const [d] = await t('DELETE FROM sessions WHERE user_id=$1 AND id=$2 RETURNING kind,made_at', [user.id, user.device.id]);
+      await t('DELETE FROM sessions WHERE user_id=$1', [user.id]);
+      return devices.start(t, req, res, user.id, { kind: d?.kind, made: d?.made_at });
+    });
+    set();
     return {};
   });
 
@@ -273,7 +277,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
 
   // Every right there is, in groups: the main app first, then the modules.
   // People and groups: groups.js. Nobody can give, or act on an account with, rights that they do not have themselves.
-  peopleRoutes({ on, need, str, q, tx, log, host, hash, pass, uname });
+  peopleRoutes({ on, need, str, q, tx, log, host, hash, pass, uname, devices });
   // Old and new values can hold owner details, so only people who may see those get them.
   on('GET', 'history', at('history'), async ({ user }) => {
     // Lines without an island are about the whole app. Only someone with the history of all islands gets those.
@@ -460,7 +464,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
         need(['localhost', '127.0.0.1', os.hostname().toLowerCase(), ...(config.lan ? lanAddresses() : []), ...out].includes(name), 'This web address is not set up yet. Open the app on the server computer and add it in Settings, under Internet access.', 403);
         need(!out.includes(name) || isHttps(req), 'Open this address with https:// so that passwords are protected.', 403);
         if (req.method !== 'GET') need(req.headers['x-app'] === '1' && (!req.headers.origin || req.headers.origin === `${isHttps(req) ? 'https' : 'http'}://${req.headers.host}`), 'Refused.', 403);
-        const { token, user } = await userOf(req);
+        const { token, user } = await userOf(req); if (user) await devices.stay(req, res, token, user.device, url.searchParams.get('t') === '1');
         for (const r of routes) {
           const m = r.method === req.method && r.re.exec(url.pathname); if (!m) continue; if (r.mod && !host.isOn(r.mod)) need(false, 'This part of the app is switched off.', 404);
           if (r.right === 'open' ? user || (await setting('public')) !== true : r.right !== null) {

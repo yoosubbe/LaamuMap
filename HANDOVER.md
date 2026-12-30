@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.21.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.22.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -491,6 +491,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.19.1 | Blocks that move by themselves: much surer that it is the right block, and one unclear part no longer stops a whole island |
 | 2.20.0 | A tick for every button of the menu, for groups and for one person, by island. Module kit 1.9.0, Meter reading 1.12.0, Cables 1.4.0 |
 | 2.21.0 | The new menu on the phone: what waits on top, a card for each group, the circle of the person opens it, Categories is a round button at the top right |
+| 2.22.0 | People stay signed in until 90 days without use. Limits for devices, for a group or one person. Everyone sees their devices and can sign one out |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -527,6 +528,18 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
 
+## Built in 2.22.0: stay signed in, and device limits
+His words (30 December 2026): "i want it to keep signed in. set a device limit for users, i can create groups for it and asign people to groups so i can set a limit to that group, but also i might set a limit for specific user, and it overrides group rules for them", then "build" to the pictures in `device-limits/` of the project files.
+- **Signed in until:** Sign out, signed out by an admin or on another device, a new password (all other devices), the account turned off, or 90 days without use. `devices.js` on the server does it: `stay` moves the 90 days at most once an hour, `start` makes a sign-in, `enter` counts with the row of the person locked. Before it was a fixed 12 hours.
+- **The limit that counts** (`limitOf`): the person's own (0 is "No limit"), otherwise the highest of the groups, otherwise none. Nobody has one until he sets it. It is `{"devices":2}` in `users.limits` and `people_groups.limits`, so other limits (free accounts) can follow.
+- **"Only the device limit"** is a kind of group (`people_groups.kind` = 'limits') with no islands and no ticks. `withGrants` keeps it out of `groups` (it is in `limitGroups`), so it never touches a right. The kind never changes later.
+- **One device too many:** only after the right password the server answers 409 with this person's own devices, and one of them is chosen to end. Nobody is locked out.
+- **A lower limit** signs out the longest unused devices in the same step (`change` in `groups.js` compares everybody's limit before and after, so every way to another limit is covered). The page says before Save which ones. The device in the hand stays. Nobody can limit or sign out a person with more rights.
+- A device is one browser on one address. No internet address and no place is kept, only the kind, the first sign-in and the last use.
+- **On the phone:** `store 'in'` remembers who is signed in here. Signed out from elsewhere: "This device was signed out", the copies go, the store `queue` with waiting work stays. Start without a connection: "No connection. You are still signed in", and it opens by itself (`noNet` in `app.js`).
+- Also: open menus close when a mode, the side menu or a drive starts (the account menu stayed open over a drive in his screenshots).
+- **Next SQL file: `031.sql`** (`030.sql` belongs to 2.23.0, drawings that fit his points). Tests: `devices.py`, `devices.py pages`.
+
 ## Built in 2.21.0: the new menu on the phone
 His "build" (30 December 2026) to the two pictures in `menu-redesign/` of the project files. He did not choose between the two ideas, so Idea 1 (recommended) is built. The computer stays as it was, and so does the menu of people who are not signed in.
 - **On the map:** the circle of the person stands at the left of the search bar and opens the menu, with the number of everything that waits. Without signing in it is the picture of a person, and "Sign in" is in the menu. Categories is the round button at the top right; a chosen one shows its name and a cross.
@@ -541,7 +554,7 @@ His words (30 December 2026): "these are all user rights, show me the user and u
 - **Single ticks:** one person can have more or less than the group, by island. Tables `user_changes` (what he ticked) and `user_has` (the result, written by `settleRights` in `rights.js` after every change of people, groups, islands and modules). `may()` in SQL reads `user_has` for these people.
 - **`028.sql` moves everyone over:** the old right brings the new ones (`split_right`). 54 people with all kinds of rights had the same menu and the same answers before and after.
 - Someone with only "People and rights" has no Settings button any more: there was nothing in it for them. "Upload my list" comes with "Reading". "Islands and drawings" is a small tick below Settings.
-- **Next SQL file: `029.sql`.** Tests: `ticks.py`, `groups.py`, `groupsui.py`.
+- Tests: `ticks.py`, `groups.py`, `groupsui.py`.
 
 ## Built in 2.19.1: surer blocks
 Two faults of "blocks move by themselves", found with invented drives. Nobody saw them on the real map.
