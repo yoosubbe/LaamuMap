@@ -48,11 +48,11 @@ const scrypt = promisify(crypto.scrypt), gzip = promisify(zlib.gzip);
 export const VERSION = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'package.json'), 'utf8')).version;
 const PUB = path.join(import.meta.dirname, 'public');
 // Changes with every change of the app's files. Phones use it to keep one version together.
-const OWN = crypto.createHash('sha256').update(fs.readdirSync(PUB).sort().filter(f => /\.(js|css|html)$/.test(f)).map(f => f + '\0' + fs.readFileSync(path.join(PUB, f), 'utf8')).join('\0')).digest('hex');
-const SHELL = fs.readdirSync(PUB).filter(f => /\.(js|css)$/.test(f) && !['sw.js', 'old.js', 'gframe.js'].includes(f)).sort();
+const OWN = crypto.createHash('sha256').update(fs.readdirSync(PUB).sort().filter(f => /\.(js|css|html|webp)$/.test(f)).map(f => f + '\0' + fs.readFileSync(path.join(PUB, f), 'utf8')).join('\0')).digest('hex');
+const SHELL = fs.readdirSync(PUB).filter(f => /\.(js|css|webp)$/.test(f) && !['sw.js', 'old.js', 'gframe.js'].includes(f)).sort();
 // The files that the start page needs, all named at once, so that a phone asks for them together and not one after the other.
 const HEAD = (() => { const S = new Set(), go = f => { if (S.has(f)) return; S.add(f); for (const m of fs.readFileSync(path.join(PUB, f), 'utf8').matchAll(/^(?:import|export)\s[^'"]*?from\s*'\.\/([\w-]+\.js)'/gm)) go(m[1]); }; go('app.js'); return [...S].filter(f => f !== 'app.js'); })();
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
 const sha = t => crypto.createHash('sha256').update(t).digest();
 export async function hash(p) {
   const s = crypto.randomBytes(16);
@@ -511,7 +511,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
         const a = one && /^[pb]\d+$/.test(one[1]) ? await share.info(one[1]).catch(() => null) : null, L9 = a ? null : await linkNow(), S = { FILES: HEAD.map(f => `<link rel="modulepreload" href="/v/${BUILD}/${f}">`).join(''), NAME: a ? esc(a.title) : 'LaamuMaps', TITLE: esc(a ? a.title : L9.title), TEXT: esc(a ? a.text : L9.text), PLACE: esc(location.name), URL: `${home}${a ? '/h/' + a.id : '/'}`, IMAGE: `${home}${a ? a.image : L9.pic ? '/link.jpg?v=' + L9.pic : '/og.jpg'}`, HOME: home, BUILD };
         res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => S[k] ?? ''));
       }
-      const own2 = /^\/v\/(\w+)\/([\w-]+\.(?:js|css))$/.exec(url.pathname); if (own2) need(own2[1] === BUILD, 'This version is not here any more.', 404);
+      const own2 = /^\/v\/(\w+)\/([\w-]+\.(?:js|css|webp))$/.exec(url.pathname); if (own2) need(own2[1] === BUILD, 'This version is not here any more.', 404);
       // The files of the modules. Nobody gets them without the right to open that module, and nothing between here and the phone keeps them.
       const mf = /^\/v\/(\w+)\/m\/([a-z0-9-]+)\/([\w@.+\/-]+)$/.exec(url.pathname);
       if (mf) {
@@ -525,7 +525,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
       if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=2592000');
       const H = { 'Content-Type': TYPES[path.extname(f)] ?? 'application/octet-stream', 'Cache-Control': own2 ? 'public, max-age=31536000, immutable' : url.pathname === '/app.js' ? 'no-store' : 'no-cache' };
       // The program is a quarter of its size on the way. It is made small once.
-      if (own2 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) { if (!small9.has(own2[2])) small9.set(own2[2], await gzip(fs.readFileSync(f), { level: 9 })); res.writeHead(200, { ...H, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); return void res.end(small9.get(own2[2])); }
+      if (own2 && !own2[2].endsWith('.webp') && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) { if (!small9.has(own2[2])) small9.set(own2[2], await gzip(fs.readFileSync(f), { level: 9 })); res.writeHead(200, { ...H, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); return void res.end(small9.get(own2[2])); }
       res.writeHead(200, H);
       fs.createReadStream(f).pipe(res);
     } catch (e) {

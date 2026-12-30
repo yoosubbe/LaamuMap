@@ -3,8 +3,9 @@ import { can, at, homeSql } from './rights.js';
 import { within, onEdge } from './public/cut.js';
 import { PLACED } from './houses.js';
 import { SHOWN, isleOf } from './islands.js';
+import { TYPES } from './public/kinds.js';
 // place: not a business, such as a jetty or a park. A place without a house (address_id is null) stands by itself on its island.
-export const TYPES = ['shop', 'cafe', 'restaurant', 'other', 'place'];
+export { TYPES };
 // Who may see one that stands by itself. An island without any house is never closed.
 export const ALONE = 'EXISTS(SELECT 1 FROM locations l WHERE l.id=b.location_id AND (l.shown OR NOT EXISTS(SELECT 1 FROM addresses WHERE location_id=l.id)))';
 const named = b => b.name_en || b.name_dv, SEE = "id,address_id house,name_en en,name_dv dv,type,public,whole";

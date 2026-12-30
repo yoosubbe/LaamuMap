@@ -1,6 +1,7 @@
 // The map itself: search, houses, names, the menu, signing in. Everything else is in its own file or in a module.
 import { lifted, $, h, put, icon, toast, store, api, apiMap, hook, safe, ask, form, input, select, sw, btn, page, closePage, mayLeave, clean, share, seg, num } from './ui.js';
-import { M, KIND, bizAt, roadNameAt, setMap, setBlue, find, unitOf, partsOf, title, norm, nodv, redraw, kick, select as pick, show, home, homeNext, isleAt, zoomBy, pad, blockOf, view, toScreen, boxOf, atFit, lineAt, start, atStart, LAND, MARK } from './map.js';
+import { TYPES, kindOf } from './kinds.js';
+import { M, bizAt, roadNameAt, setMap, setBlue, find, unitOf, partsOf, title, norm, nodv, redraw, kick, select as pick, show, home, homeNext, isleAt, zoomBy, pad, blockOf, view, toScreen, boxOf, atFit, lineAt, start, atStart, LAND, MARK } from './map.js';
 import { app, mods, call, callEach, of, openMods, saveMods, keptMods, dropMods, sendLeft } from './mods.js';
 import { setNames, called, groupOf, keyOf, inMenu } from './menu.js';
 import { keep, saveMap, savedMap } from './db.js';
@@ -25,7 +26,7 @@ import { collect, collectEnd, collectLeave, collectTap, collectTick } from './co
 import { change, changeEnd, changeTap } from './change.js';
 import { pinStart, pinEnd, pinning, pinTap, pinTick, minePage, signs, roadAt, roadCard } from './ask.js';
 import { popUp, popOff, popPlace, fixesPage, markLine } from './pop.js';
-import { bizList, bizCard, bizForm, placeBiz, addPlace, rowsBox, linesOf, badge, placeName, askEntrance, hoursBox, hoursIn } from './biz.js';
+import { bizList, bizCard, bizForm, placeBiz, addPlace, rowsBox, linesOf, badge, kindGrid, placeName, askEntrance, hoursBox, hoursIn } from './biz.js';
 import { roadShow, roadEdit, roadPin, splitBlock } from './areas.js';
 import { alike, mergePair, undoMerge } from './names.js';
 import { panelSet, panelDraw, panelOff, panelOn, toFront } from './panel.js';
@@ -49,7 +50,7 @@ const modeName = m => { const w = mods.find(x => modesOf(x).includes(m)) ?? mods
 let picker = null; // the houses someone is choosing for a module
 const shopCat = () => M.cats.find(c => c.icon === 'shop');
 // A business that is the whole place gives its colour to the area.
-const catOf = u => u?.whole && !(u.hush && M.guest()) ? { id: u.c, name: KIND[u.whole][0], icon: KIND[u.whole][1], color: KIND[u.whole][2] } : M.cats.find(c => c.id === u?.c);
+const catOf = u => u?.whole && !(u.hush && M.guest()) ? { id: u.c, name: kindOf(u.whole)[0], icon: kindOf(u.whole)[1], color: kindOf(u.whole)[2], kind: u.whole } : M.cats.find(c => c.id === u?.c);
 
 /* ---------- lived in, under construction, empty plot ---------- */
 let marking = null, keyShut = false, keyOpen = false, turn = Promise.resolve(); // marking: { mark, block }
@@ -86,7 +87,7 @@ M.fill = (s, u) => {
   if (M.hits.has(u.id)) return '#c3d6e2';
   if (picker) return picker.can(u.id) ? '#fff3d6' : null;
   const f = now()?.fill; if (f) return f(u, s);
-  if (M.layer === 'google' && !filter) return null; const c = catOf(u); if (filter && u.b?.length && filter === shopCat()?.id) return c?.color ?? shopCat().color; const own = c?.color && c.color !== '#ffffff' && (!filter || filter === c.id) ? c.color : filter && c?.id === filter ? '#eef1f3' : null;
+  if (M.layer === 'google' && !filter) return null; if (M.only) return u.b?.some(b => b.t === M.only && !(b.p && M.guest())) ? kindOf(M.only)[2] : null; const c = catOf(u); if (filter && u.b?.length && filter === shopCat()?.id) return c?.color ?? shopCat().color; const own = c?.color && c.color !== '#ffffff' && (!filter || filter === c.id) ? c.color : filter && c?.id === filter ? '#eef1f3' : null;
   // A mark. A mosque or a school that is in use keeps its own colour.
   return !filter && u.st && (marking || showMarks()) && (u.st !== 'live' || !own || c.icon === 'home') ? LAND[u.st] : own;
 };
@@ -110,14 +111,16 @@ const round = (ic, t, f, c = '') => h('button.rb' + c, { type: 'button', 'aria-l
 const waits9 = () => groups().reduce((a, g) => a + g.L.reduce((b, l) => b + (Number(l.n?.()) || 0), 0), 0);
 const menuBtn9 = c => h('button.rb.me9' + c, { type: 'button', 'aria-label': 'Menu', title: who() ? 'Menu' : 'Menu and sign in', onclick: () => side(true) }, who() ? av('i') : icon('user', 23), me && bdg(waits9));
 const isleBtn = (...k) => app.location && h('button.loc', { type: 'button', id: 'isle', onclick: async () => { if (document.body.classList.contains('paged')) { if (!await mayLeave()) return; clean(); await closePage(true); } isles(); } }, icon('map', 18), ...k, h('b', {}, app.location));
+// The words that find a type: its name, every word of it, and others, also in Dhivehi.
+const kinds8 = new Map(), wordsOf = t => kinds8.get(t) ?? kinds8.set(t, ['other', 'place'].includes(t) ? [] : [kindOf(t)[0], ...kindOf(t)[0].split(' '), ...kindOf(t)[4].split(' ')].map(norm).filter(Boolean)).get(t);
 function topBar() {
   let on = 0, L = []; const inp = h('input', { type: 'search', placeholder: 'House, shop or road', 'aria-label': 'Search a house, shop or road in English or Dhivehi', autocomplete: 'off', dir: 'auto', enterKeyHint: 'search' }), drop = h('.drop', { hidden: true }), clear = h('button.rb.grey', { type: 'button', hidden: true, 'aria-label': 'Clear search', onclick: () => { inp.value = ''; go(); inp.blur(); finding(false); } }, icon('x', 18));
   const finding = v => { document.body.classList.toggle('finding', v); room(); };
   const choose = async u => { drop.hidden = true; inp.blur(); finding(false); M.hits = new Set(); redraw(); if (await allow('search', u.house?.id ?? u.id)) openUnit(u, true); };
   const go = () => {
-    const near = M.where() || M.last || 1, far = u => new Set(M.units.map(x => x.i)).size > 1 && h('span.isn', {}, isleName(u.i)), q = norm(inp.value), th = /[\u0780-\u07bf]/.test(q), q2 = nodv(q), BIZ = { shop: ['shop', 'store'], cafe: ['cafe', 'café', 'coffee'], restaurant: ['restaurant', 'food'], other: [], place: [] }, score = u => { const v = base9(u); if (v < 9) return v; if (u.kO?.some(k => k.startsWith(q))) return 1.5; if (u.kO?.some(k => k.includes(q))) return 1.7; return u.biz && !th && q.length > 2 && BIZ[u.biz.t].some(k => k.startsWith(q)) ? 3 : 9; }, base9 = u => th ? u.kD.startsWith(q) ? 0 : u.kD.includes(q) ? 1 : q2 && u.kN.includes(q2) ? 2 : 9 : u.kE.startsWith(q) ? 0 : u.kE.includes(q) ? 1 : u.n && u.n === inp.value.trim() ? 2 : 9;
+    const near = M.where() || M.last || 1, far = u => new Set(M.units.map(x => x.i)).size > 1 && h('span.isn', {}, isleName(u.i)), q = norm(inp.value), th = /[\u0780-\u07bf]/.test(q), q2 = nodv(q), score = u => { const v = base9(u); if (v < 9) return v; if (u.kO?.some(k => k.startsWith(q))) return 1.5; if (u.kO?.some(k => k.includes(q))) return 1.7; return u.biz && q.length > 2 && wordsOf(u.biz.t).some(k => k.startsWith(q)) ? 3 : 9; }, base9 = u => th ? u.kD.startsWith(q) ? 0 : u.kD.includes(q) ? 1 : q2 && u.kN.includes(q2) ? 2 : 9 : u.kE.startsWith(q) ? 0 : u.kE.includes(q) ? 1 : u.n && u.n === inp.value.trim() ? 2 : 9;
     L = q ? [...M.units.filter(u => u.h && !(u.loose && M.guest())), ...[...M.biz.values()].filter(e => !(e.biz.p && M.guest()))].map(u => [score(u), u]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || (b[1].i === near) - (a[1].i === near) || title(a[1]).localeCompare(title(b[1]))).map(x => x[1]) : []; on = 0; M.hits = new Set(capped('search') ? [] : L.map(u => u.house?.id ?? u.id)); const R = q ? M.roads.filter(r => th ? r.kD.includes(q) || q2 && r.kN.includes(q2) : r.kE.includes(q)).sort((a, b) => (th ? b.kD.startsWith(q) - a.kD.startsWith(q) : b.kE.startsWith(q) - a.kE.startsWith(q)) || (a.en ?? '').localeCompare(b.en ?? '')) : []; clear.hidden = !inp.value && !document.body.classList.contains('finding'); drop.hidden = !q; redraw();
-    const also = u => { const i = th ? -1 : 0; if (i + base9(u) > 8 || base9(u) > 8) { const k = u.kO?.findIndex(x => x.includes(q)) ?? -1; if (k > -1) return h('small', {}, 'Also called ', h('bdi', {}, (u.biz ?? u).o[k])); } return u.biz ? h('small', {}, KIND[u.biz.t][0], placeName(u.house) && placeName(u.house) !== title(u) && [' in ', h('bdi', {}, placeName(u.house))]) : null; };
+    const also = u => { const i = th ? -1 : 0; if (i + base9(u) > 8 || base9(u) > 8) { const k = u.kO?.findIndex(x => x.includes(q)) ?? -1; if (k > -1) return h('small', {}, 'Also called ', h('bdi', {}, (u.biz ?? u).o[k])); } return u.biz ? h('small', {}, kindOf(u.biz.t)[0], placeName(u.house) && placeName(u.house) !== title(u) && [' in ', h('bdi', {}, placeName(u.house))]) : null; };
     put(drop, L.length + R.length ? [L.slice(0, 40).map((u, i) => h('button.res' + (i ? '' : '.on'), { type: 'button', onclick: () => choose(u) }, u.biz ? badge(u.biz.t) : bubble(u, 40, 19), h('div', {}, h('b', { dir: 'auto' }, title(u)), also(u) ? also(u) : u.en && u.dv ? h('span.dv', {}, u.dv) : u.n && h('small', {}, `Plot ${u.n}`)), far(u), icon('next', 17))), L.length > 40 && h('p.none', {}, capped('search') ? `${L.length - 40} more. Type more letters.` : `${L.length - 40} more are lit up on the map.`), R.slice(0, 8).map((r, i) => h('button.res' + (i || L.length ? '' : '.on'), { type: 'button', onclick: async () => { drop.hidden = true; inp.blur(); finding(false); M.hits = new Set(); redraw(); if (await allow('search', 'r' + r.id)) goRoad(r); } }, h('i.bub', { style: 'width:40px;height:40px;background:#dfe7ec' }, icon('way', 19)), h('div', {}, h('b', { dir: 'auto' }, r.en || r.dv), h('small', {}, r.en && r.dv ? ['Road, ', h('bdi', {}, r.dv)] : 'Road')), far(r), icon('next', 17)))] : h('p.none', {}, 'No house found. Try fewer letters.'));
   };
   inp.addEventListener('input', () => { if (norm(inp.value).length > 1) hook.did('search'); go(); }); inp.addEventListener('focus', () => { if (inp.readOnly) return; finding(true); clear.hidden = false; if (norm(inp.value)) drop.hidden = false; });
@@ -131,11 +134,13 @@ function topBar() {
 }
 /* ---------- the categories ---------- */
 // One button. A tap opens the list, the cross shows everything again.
-function catBtn(C, top) {
-  const c = C.find(x => x.id === filter), dot = x => h('i.cdot', { style: `background:${x.color}` }, icon(x.icon, 16)), set = k => { filter = k; redraw(); chips(); $('cats')?.focus({ preventScroll: true }); };
+// Under the categories of the houses stand the types of the businesses that are on the map, with their pictures.
+const sift = k => { filter = k; M.only = typeof k === 'string' ? k.slice(5) : null; };
+function catBtn(C, K, top) {
+  const c = M.only ? { name: kindOf(M.only)[0], kind: M.only } : C.find(x => x.id === filter), dot = x => x.kind ? h('i.cdot.kd9', {}, badge(x.kind, 24)) : h('i.cdot', { style: `background:${x.color}` }, icon(x.icon, 16)), set = k => { sift(k); redraw(); chips(); $('cats')?.focus({ preventScroll: true }); };
   const open = () => {
     if ($('lay')?.classList.contains('cat8')) return closeMenu(); closeMenu(); const line = (x, kids) => h('button.r' + ((x?.id ?? null) === filter ? '.on' : ''), { type: 'button', 'aria-pressed': String((x?.id ?? null) === filter), onclick: () => { closeMenu(); set(x?.id ?? null); } }, kids);
-    const e = h('.isl.cat8', { id: 'lay', role: 'group', 'aria-label': 'Choose a category', onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); $('cats')?.focus(); } } }, line(null, [h('i.cdot', { style: 'background:#e4eaee' }, icon('map', 16)), h('div', {}, 'Show all')]), C.map(x => line(x, [dot(x), h('div', {}, x.name)]))); 
+    const e = h('.isl.cat8', { id: 'lay', role: 'group', 'aria-label': 'Choose a category', onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); $('cats')?.focus(); } } }, line(null, [h('i.cdot', { style: 'background:#e4eaee' }, icon('map', 16)), h('div', {}, 'Show all')]), C.map(x => line(x, [dot(x), h('div', {}, x.name)])), K.length > 0 && kindGrid(K, M.only, k => { closeMenu(); set('kind:' + k); })); if (K.length) e.classList.add('wd8');
     document.body.append(e); under9(e, $('cats')); $('cats').setAttribute('aria-expanded', 'true'); e.querySelector('button').focus({ preventScroll: true });
   };
   return h(top ? 'button.loc' : 'button.chip', { type: 'button', id: 'cats', class: (top ? c || wide() ? 'loc' : 'rb' : 'chip') + (c ? ' on' : ''), 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': c ? `${c.name}. Choose a category` : 'Choose a category', title: top && !c && !wide() ? 'Categories' : null, onclick: e => e.target.closest('.x9') ? (closeMenu(), set(null)) : open() }, c ? [dot(c), h('b', {}, c.name), h('span.x9', { title: 'Show all' }, icon('x', 16))] : top && !wide() ? icon('shop', 21) : [top && icon('shop', 18), h('b', {}, 'Categories'), icon('chev', 16)]);
@@ -164,14 +169,14 @@ function whoMenu(at) {
 const my9 = () => mySettings(who(), offline, passwordPage, !!acct);
 const goRoad = async r => { await shut(true); base(); roadShow(r); };
 const go2 = async f => { if (await mayLeave()) { clean(); await f(); } };
-const bubble = (u, s = 52, i = 24) => { const c = catOf(u), e = h('i.bub', { style: `width:${s}px;height:${s}px;background:${c && c.color !== '#ffffff' ? c.color : '#e4eaee'}` }, icon(c?.icon ?? 'home', i)); return e; };
+const bubble = (u, s = 52, i = 24) => { const c = catOf(u); if (c?.kind) return badge(c.kind, s); const e = h('i.bub', { style: `width:${s}px;height:${s}px;background:${c && c.color !== '#ffffff' ? c.color : '#e4eaee'}` }, icon(c?.icon ?? 'home', i)); return e; };
 function chips() {
   const at = $('chips'); if (!at) return; const chip = (kids, on, click, a = {}) => h('button.chip' + (on ? '.on' : ''), { type: 'button', onclick: click, 'aria-pressed': String(!!on), ...a }, kids);
   put($('cats9')); legend(); if (M.preview) return put(at); if (marking) return put(at, h('button.chip.md', { type: 'button', 'aria-label': 'Stop marking', onclick: endMarks }, icon('home', 18), 'Mark houses', icon('x', 16))); if (picker) return put(at, h('button.chip.md', { type: 'button', 'aria-label': 'Stop choosing', onclick: () => stopPicker() }, icon('list', 18), h('bdi', {}, picker.title), icon('x', 16)));
   const m9 = mode !== 'view' && now(), n9 = m9 && modeName(m9), leave = m9 && h('button.chip.md', { type: 'button', 'aria-label': `Leave ${n9}`, onclick: () => setMode('view') }, icon(m9.icon, 18), n9, icon('x', 16));
   if (m9?.chips) return put(at, !m9.panel && leave, m9.chips());
-  const used = new Set(M.units.map(u => u.c)), C = M.cats.filter(c => used.has(c.id) || M.biz.size && c === shopCat());
-  const ed = mode === 'edit' && can('edit'), inTop = mode === 'view' || mode === 'edit', pickCat = C.length > 0 && !choosing && catBtn(C, inTop); if (inTop && pickCat) put($('cats9'), pickCat);
+  const here = new Set([...M.biz.values()].filter(e => !(e.biz.p && M.guest())).map(e => e.biz.t)); if (M.only && !here.has(M.only)) { sift(null); redraw(); } const used = new Set(M.units.map(u => u.c)), C = M.cats.filter(c => used.has(c.id) || M.biz.size && c === shopCat());
+  const ed = mode === 'edit' && can('edit'), inTop = mode === 'view' || mode === 'edit', K = TYPES.filter(k => here.has(k)), pickCat = C.length + K.length > 0 && !choosing && catBtn(C, K, inTop); if (inTop && pickCat) put($('cats9'), pickCat);
   put(at, leave, ed && !choosing && chip([icon('pin', 18), 'Add a place'], false, async () => { if (await mayLeave()) { clean(); addPlace(); } }), ed && !choosing && chip([icon('home', 18), 'Mark houses'], false, startMarks), ed && chip([icon('join', 18), 'Select areas'], choosing, () => choosing ? endChoose() : startChoose()), ed && !choosing && chip([icon('way', 18), 'Name a road'], false, async () => { if (await mayLeave()) { clean(); roadPin(); } }), !inTop && pickCat, ed && h('.legend', {}, h('i.dot'), 'No name yet'));
 }
 
@@ -201,7 +206,7 @@ const markSide = () => { const p = document.body.classList.contains('paged'); fo
 async function setMode(k) {
   closeMenu();
   if (k === mode && !document.body.classList.contains('paged')) return; if (G.busy) return toast('Finish what you are doing on the map first.'); pinEnd(); if (!await mayLeave()) return; clean(); if (choosing) endChoose(true); endMarks(); const m = modes().find(x => x.id === k); if (!m) return;
-  if (!await collectLeave()) return; leave(); collectEnd(); changeEnd(); panelOff(); mode = k; hub = null; pageAt = null; if (wide()) side(); autoFol = !!m.follow; if (!alone(k)) store.set('mode', k); filter = null; M.dots = k === 'edit' && can('edit'); put($('page')); document.body.classList.remove('paged'); await shut(true); markSide(); chips(); redraw();
+  if (!await collectLeave()) return; leave(); collectEnd(); changeEnd(); panelOff(); mode = k; hub = null; pageAt = null; if (wide()) side(); autoFol = !!m.follow; if (!alone(k)) store.set('mode', k); sift(null); M.dots = k === 'edit' && can('edit'); put($('page')); document.body.classList.remove('paged'); await shut(true); markSide(); chips(); redraw();
   if (alone(k)) { if (!wide()) side(false); return k === 'place' ? enter() : k === 'change' ? change() : collect(); }
   if (m.follow && M.me && app.autoFollow() && !isTurning()) along(); base();
   if (m.enter) try { await m.enter(); } catch (e) { toast(e.message); } if (mode === k) { chips(); redraw(); app.base(); }
@@ -437,7 +442,7 @@ const linked = () => /^\/h\/([pb]\d+)/.exec(location.pathname)?.[1] ?? /^#([pb]\
 let hasTerms = false; const start9 = async () => { await welcome(); if (!$('cover').firstChild) locAsk(); };
 async function boot() {
   clearTimeout(wait9); wait9 = 0;
-  picking = null; choosing = whole = false; panelOff(); dropPicker(); clean(); wayEnd(); pinEnd(); leave(); collectEnd(); changeEnd(); popOff(); locOff(); resetLayers(); newPhotos = newFixes = newNames = 0; M.preview = false; document.querySelectorAll('.pick,.ask').forEach(e => e.remove()); for (const i of ['top', 'dock', 'chips', 'tool', 'sheet', 'page', 'side']) put($(i)); $('sheet').className = ''; $('side').className = ''; hub = null; badges = []; mods.length = 0; loc = null; $('veil').hidden = true; document.body.className = ''; pick(null); M.picks = null; M.hits = new Set(); filter = null; offline = false;
+  picking = null; choosing = whole = false; panelOff(); dropPicker(); clean(); wayEnd(); pinEnd(); leave(); collectEnd(); changeEnd(); popOff(); locOff(); resetLayers(); newPhotos = newFixes = newNames = 0; M.preview = false; document.querySelectorAll('.pick,.ask').forEach(e => e.remove()); for (const i of ['top', 'dock', 'chips', 'tool', 'sheet', 'page', 'side']) put($(i)); $('sheet').className = ''; $('side').className = ''; hub = null; badges = []; mods.length = 0; loc = null; $('veil').hidden = true; document.body.className = ''; pick(null); M.picks = null; M.hits = new Set(); sift(null); offline = false;
   let kept = null, s; const saved9 = copy9 ? Promise.resolve(copy9) : savedMap().then(c => { if (c?.b) try { c.m = unpack(c.b); } catch { return null; } return c; }), early9 = saved9.then(c => c?.tag ? null : apiMap(null, true).catch(() => null)); /* nothing saved: the map is asked for at once */ try { s = await api('GET', 'state' + (ipad ? '?t=1' : ''), null, { silent: true }); }
   catch (e) { const k = await keep.get('me'), m = await saved9; if (e.status) return cover('LaamuMaps', e.message, btn('Try again', null, boot)); if (!k || !m || m.user !== k.username) return noNet(); s = { user: k }; offline = true; Object.assign(s, await keptMods()); kept = m.old ? JSON.parse(m.old) : m.m ?? unpack(m.b); }
   me = s.user ?? null; acct = s.account ?? null; joins = !!s.join; setLimits(s.caps, s.offer, joins ? () => registerPage() : null); setNames(s.menu); app.location = s.location ?? ''; isPublic = !!s.public; gate = s.search !== 'open'; canFix = !!s.fix; G.needLoc = s.loc !== false; G.off = new Set(me ? [] : s.off ?? []); M.turn = G.ok('turn'); hasTerms = !!s.first; G.counts = !!s.count; visitIs(s.first); countIf(() => !offline && s.count && (me ? !me.mustChange : isPublic && accepted())); look0 = s.signin ?? look0; if (who()?.prefs?.size) store.set('size', who().prefs.size); applySize();
