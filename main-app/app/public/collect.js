@@ -4,7 +4,7 @@
 import { lifted, $, h, put, icon, api, toast, card, item, sw, row, tag, btn, ask, safe, page, closePage, num, when, store } from './ui.js';
 import { openAt, openRoad, easy, M, view, kick, toScreen, toMap, show, boxOf, leading, wider } from './map.js';
 import { okPlace, distance, fromLl, toLl, metresPerUnit } from './geo.js';
-import { G } from './layers.js';
+import { G, closeMenu } from './layers.js';
 import { come, unfollow } from './turn.js';
 import { sift, known, sides, plotNear } from './drive.js';
 import { roadPin } from './areas.js';
@@ -27,6 +27,7 @@ const awake = async on => { try { if (on) { const l = await navigator.wakeLock?.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && X?.step === 'drive') awake(true); });
 
 export async function collect() {
+  closeMenu();
   X = { step: 'home', T: [], C: null, id: null, road: ROAD, now: null, why: null, sel: null, was: [], new: false }; document.body.classList.add('placing'); document.body.append(h('', { id: 'pbar' }), h('', { id: 'pbot' })); M.under = under; M.paintOver = over; M.grab = grab;
   const T = kept(); if (T) { X.T = T; X.m = gone(T); if (okPlace(P())) { X.K = T.map(kind); wideNow(); } X.step = 'pause'; X.old = true; } screen(); if (okPlace(P()) && able()) exact(heard); await reload();
 }
@@ -185,7 +186,7 @@ let last9 = null; const roadNear = q => { const u = metresPerUnit(P()); if (last
 const wide9 = () => X.wide ?? (X.kind === 'new' ? ROAD : null);
 function screen() {
   if (!X || !$('pbar')) return; const s = X.step; if (!!M.easy !== (s === 'drive')) easy(s === 'drive'); const f = X.now, no = !okPlace(P()), way = !no && (s === 'drive' || s === 'pause'), bar = $('pbar'), T = way ? banner() : [...HEAD[s] ?? HEAD.home]; if (s === 'edit' && !X.new) T[0] = `Block ${X.id}`; if (way) T.shift(); const look = way ? banner()[0] : '';
-  const k1 = s + X.id + X.new + way; if (bar.dataset.k !== k1) { bar.dataset.k = k1; put(bar, h('div', {}, way && h('em', { 'aria-live': 'polite' }), h('b', { dir: 'auto' }), h('small', {})), !way && h('span.gp', { hidden: s === 'edit' }), h('button.rb.grey', { type: 'button', 'aria-label': s === 'edit' || s === 'road' ? 'Back' : 'Leave Collect map data', onclick: () => s === 'road' ? home() : s === 'edit' ? back() : G.app.mode('view') }, icon(s === 'edit' || s === 'road' ? 'left' : 'x', way ? 21 : 18))); }
+  const k1 = s + X.id + X.new + way; if (bar.dataset.k !== k1) { closeMenu(); bar.dataset.k = k1; put(bar, h('div', {}, way && h('em', { 'aria-live': 'polite' }), h('b', { dir: 'auto' }), h('small', {})), !way && h('span.gp', { hidden: s === 'edit' }), h('button.rb.grey', { type: 'button', 'aria-label': s === 'edit' || s === 'road' ? 'Back' : 'Leave Collect map data', onclick: () => s === 'road' ? home() : s === 'edit' ? back() : G.app.mode('view') }, icon(s === 'edit' || s === 'road' ? 'left' : 'x', way ? 21 : 18))); }
   bar.className = way ? 'drv ' + look : ''; const set = (q, t) => { const e = bar.querySelector(q); if (e && e.textContent !== t) e.textContent = t; }; if (way) set('em', T.shift()); set('b', T[0]); set('small', T[1]);
   if (!way) { const gp = bar.querySelector('.gp'); gp.className = 'gp ' + (f?.acc <= 15 ? 'ok' : 'wn'); put(gp, icon('target', 15), f ? `GPS ${num(Math.round(f.acc))} m` : 'GPS...'); gp.hidden = s === 'edit' || s === 'road' || no || !able(); }
   const say = (t, kind = 'good') => h('.sv.' + kind, {}, h('i', {}, icon(kind === 'good' ? 'way' : 'warn', 20)), h('span', {}, t)), lost = s === 'drive' && X.lost, k2 = JSON.stringify(s === 'drive' ? [k1, no] : [k1, no, X.why, f?.acc > 25, X.back, X.old, L.length, X.sel, X.was.length > 0, X.road, X.busy, lost, X.T.length > 7, X.kind, X.wide, R.length, D.length, ask9, s === 'road' && [X.r.w, X.r.all, X.r.spot]]); const bot = $('pbot');

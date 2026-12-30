@@ -124,6 +124,8 @@ export async function open(opts) {
   if (!had.has('027')) await tx(async t => { await t(fs.readFileSync(here('027.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('027')"); if (before) nothingLost(before, await countAll(t)); });
   // 2.20.0: a right for every button, and single ticks for one person.
   if (!had.has('028')) await tx(async t => { await t(fs.readFileSync(here('028.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('028')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.22.0: people stay signed in, and limits for devices.
+  if (!had.has('029')) await tx(async t => { await t(fs.readFileSync(here('029.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('029')"); if (before) nothingLost(before, await countAll(t)); });
   // 2.23.0: drawings bend to the points and drives.
   if (!had.has('030')) await tx(async t => { await t(fs.readFileSync(here('030.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('030')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };

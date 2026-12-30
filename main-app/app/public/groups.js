@@ -1,10 +1,11 @@
 // People and rights: the people, and the groups the owner makes. A group has a name, islands, ticks and people.
 // The server checks everything again (groups.js there). This file only shows it, and says before Save what somebody keeps and loses.
-import { h, put, icon, toast, api, safe, ask, form, input, select, card, item, tag, btn, page, clean } from './ui.js';
+import { h, put, icon, toast, api, safe, ask, form, input, select, card, item, tag, btn, page, clean, sw } from './ui.js';
 import { M } from './map.js';
 import { app, mods } from './mods.js';
 import { called, inMenu } from './menu.js';
 import { ticks } from './ticks.js';
+import { ONE, devs, over, rows, used, step as steps } from './devices.js';
 const wide = () => innerWidth >= 900, ALL = 'All islands', low = s => s[0].toLowerCase() + s.slice(1), up = s => s[0].toUpperCase() + s.slice(1), many = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const title = r => r.t ?? r.name, list = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' and ' + L.at(-1);
 
@@ -12,10 +13,12 @@ const title = r => r.t ?? r.name, list = L => L.length < 2 ? L.join('') : L.slic
 let D = null, tab = 'people';
 const load = async () => {
   for (let i = 0; i < 40 && !M.islands.length; i++) await new Promise(r => setTimeout(r, 150)); // a slow phone: the map brings the islands
-  const [U, R, G] = await Promise.all([api('GET', 'users'), api('GET', 'rights'), api('GET', 'groups')]), on = R.filter(g => !g.off), all = on.flatMap(g => g.rights);
+  const [U, R, G0] = await Promise.all([api('GET', 'users'), api('GET', 'rights'), api('GET', 'groups')]), on = R.filter(g => !g.off), all = on.flatMap(g => g.rights);
+  // Groups that only hold limits have no islands and no ticks. They stand apart, so nothing of the rights looks at them.
+  const G = G0.filter(g => g.kind !== 'limits'), X = G0.filter(g => g.kind === 'limits');
   // The most used islands first: where a group is already, then as on the map.
   const I = [...M.islands].sort((a, b) => G.filter(g => g.isles?.includes(b.id)).length - G.filter(g => g.isles?.includes(a.id)).length);
-  D = { U, G, on, all, by: new Map(all.map(r => [r.key, r])), I, T: ticks(all), ids: M.islands.map(i => i.id) }; menu(on); return D;
+  D = { U, G, X, on, all, by: new Map(all.map(r => [r.key, r])), I, T: ticks(all), ids: M.islands.map(i => i.id) }; menu(on); return D;
 };
 // The rights as they stand in the menu: under each group its buttons, with the names and pictures of the menu, and under a button what works inside it.
 // A right without "menu" and "under" (a module that does not follow kit 1.9.0 yet) is a line of its own.
@@ -29,6 +32,9 @@ function menu(on) {
     return { id: g.id, name: main && g.id !== 'main' ? g.name : called(g.id === 'main' ? 'map' : g.id, { name: g.name }).name, B };
   }).filter(g => g.B.length);
 }
+// How many devices this person may use: own limit, otherwise the highest of the groups, otherwise 0 for no limit.
+const most = (own, L) => own ?? Math.max(0, ...L.map(g => g.limit ?? 0)), groupsOf = (u, but) => [...D.G, ...D.X].filter(g => g.id !== but && (g.kind === 'limits' ? u.limitGroups : u.groups).includes(g.id)), limit = u => most(u.limit, groupsOf(u));
+const radio = (t, s, on, set, off, end) => h('label.it', {}, h('div', {}, h('b', {}, t), s && h('small', {}, s)), end, h('input.ck9.rd8', { type: 'radio', name: 'r8' + (off?.n ?? ''), checked: on, disabled: !!off?.lock, 'aria-label': t, onchange: set }));
 const isle = i => D.I.find(x => x.id === i)?.name ?? 'An island', isles = L => L === null ? ALL : L.length > 4 ? `${L.slice(0, 3).map(isle).join(', ')} and ${L.length - 3} more` : L.map(isle).join(', ');
 // Where every right counts. null is all islands, as on the server.
 const grants = (own, G) => { const m = new Map(), add = (r, s) => { const w = m.get(r); if (!D.by.has(r) || w === null) return; m.set(r, s === null ? null : new Set([...w ?? [], ...s])); }; for (const r of own) add(r, null); for (const g of G) for (const r of g.rights) if (g.isles === null || !D.by.get(r)?.whole) add(r, g.isles); return m; };
@@ -67,7 +73,7 @@ const touch = f => f?.dispatchEvent(new Event('input'));
 /* ---------- the page ---------- */
 export const people = safe(async () => { await load(); show(); });
 function show(t = tab) {
-  tab = t; const n = D.G.length, P = page('People and rights', `${many(D.U.length, 'person', 'people')}, ${n ? many(n, 'group', 'groups') : 'no groups yet'}`,
+  tab = t; const n = D.G.length, all = n + D.X.length, P = page('People and rights', `${many(D.U.length, 'person', 'people')}, ${all ? many(all, 'group', 'groups') : 'no groups yet'}`,
     h('.seg.sg9', { role: 'tablist' }, [['people', 'People'], ['groups', 'Groups']].map(([k, s]) => h('button' + (k === t ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(k === t), onclick: async () => { if (k !== tab && await leave()) show(k); } }, s))), t === 'people' ? peopleTab() : wide() && n ? table() : groupsTab());
   if (t === 'groups' && wide() && n) { P.classList.add('wide9'); saver(P, P.querySelector('form')); }
 }
@@ -79,8 +85,9 @@ function peopleTab() {
   return [!U.some(u => u.groups.length) && h('.note.warn', {}, icon('people', 21), h('span', {}, h('b', {}, 'Nobody is in a group yet. '), 'Their rights count on all islands, as before.')), U.length > 6 && h('.find', {}, icon('search', 18), h('input', { type: 'search', placeholder: 'Search a person', 'aria-label': 'Search a person', oninput: e => { words = e.target.value.trim().toLowerCase(); draw(); } })), box, btn('Add a person', 'plus', () => person(null), '.soft')];
 }
 const everyone = () => h('.it', {}, h('i.gi', {}, icon('user', 20)), h('div', {}, h('b', {}, 'Everyone, not signed in'), h('small', {}, 'Never sees house details, on any island')), icon('lock', 19));
+const limits = () => D.X.length > 0 && [h('h3', {}, 'Only the device limit'), card(D.X.map(g => h('button.it', { type: 'button', onclick: async () => { if (await leave()) group(g); } }, h('i.t-blue', {}, icon('mobile', 20)), h('div', {}, h('b', { dir: 'auto' }, g.name), h('small', {}, `${many(g.limit, 'device', 'devices')} for each person. ${many(g.people.length, 'person', 'people')}`)), icon('next', 17))))];
 function groupsTab() {
-  return [!D.G.length && h('.note', {}, icon('people', 21), h('span', {}, 'A group is for people who do the same work. You choose its islands, and what they may see and do there.')), D.G.length > 0 && card(D.G.map(g => h('button.it', { type: 'button', onclick: () => group(g) }, pic(g), h('div', {}, h('b', { dir: 'auto' }, g.name), h('small', {}, `${isles(g.isles)}. ${many(g.people.length, 'person', 'people')}`)), icon('next', 17)))), btn('Add a group', 'plus', () => group(null), '.soft'), h('.gap'), card(everyone())];
+  return [!D.G.length && !D.X.length && h('.note', {}, icon('people', 21), h('span', {}, 'A group is for people who do the same work. You choose its islands, and what they may see and do there.')), D.G.length > 0 && card(D.G.map(g => h('button.it', { type: 'button', onclick: () => group(g) }, pic(g), h('div', {}, h('b', { dir: 'auto' }, g.name), h('small', {}, `${isles(g.isles)}. ${many(g.people.length, 'person', 'people')}${g.limit ? `. ${many(g.limit, 'device', 'devices')} each` : ''}`)), icon('next', 17)))), limits(), btn('Add a group', 'plus', () => group(null), '.soft'), h('.gap'), card(everyone())];
 }
 
 /* ---------- all ticks on one page, for a computer ---------- */
@@ -94,18 +101,23 @@ function table() {
     h('.card.tb9', {}, h('table', {}, h('thead', {}, h('tr', {}, h('td'), h('th.ev9', { scope: 'col' }, 'Everyone, not signed in', h('small', {}, 'All open islands')), H.map(({ g }) => h('th', { scope: 'col' }, h('button', { type: 'button', title: 'Open this group', onclick: async () => { if (await leave()) group(g); } }, h('b', { dir: 'auto' }, g.name), h('small', {}, isles(g.isles)), h('small', {}, many(g.people.length, 'person', 'people'))))))),
       h('tbody', {}, h('tr', {}, h('th', { scope: 'row' }, 'House names, roads, directions'), h('td.ev9', {}, yes()), H.map(() => h('td', {}, yes()))), D.menu.map(g => [head(g.name), rows(g)])))),
     h('p.sub.lk8', {}, h('span.lk9', {}, icon('lock', 15)), 'Always closed. Nobody can open this for people who are not signed in.'));
-  return [f, btn('Add a group', 'plus', () => leave().then(y => y && group(null)), '.soft')];
+  return [f, limits(), btn('Add a group', 'plus', () => leave().then(y => y && group(null)), '.soft')];
 }
 // Whoever changes their own rights gets a new start.
 const done = async () => { clean(); const was = JSON.stringify([app.me().rights, app.me().at]), me = (await api('GET', 'state').catch(() => null))?.me; if (me && JSON.stringify([me.rights, me.at]) !== was) return app.boot(); await people(); toast('Saved'); };
 
 /* ---------- one group ---------- */
 function group(g) {
-  const v = { isles: g ? g.isles && [...g.isles] : [], have: new Set(g?.rights ?? []), people: [...g?.people ?? []] }, lock = !!g && !mine(grants([], [g])), chips = h('.chs9'), see = h('div'), who = h('div'), note = h('div'); let more = false, adding = false, words = '';
+  const v = { kind: g?.kind ?? 'rights', max: g?.limit ?? null, isles: g ? g.isles && [...g.isles] : [], have: new Set(g?.rights ?? []), people: [...g?.people ?? []] }, lock = !!g && !mine(grants([], [g])), chips = h('.chs9'), see = h('div'), who = h('div'), note = h('div'), dev = h('div'), what = h('div'), place9 = h('div', {}, h('h3', {}, 'On these islands'), chips, note, see, free9()), only = () => v.kind === 'limits'; let more = false, adding = false, words = '';
   const now = () => ({ id: g?.id ?? 0, isles: v.isles, rights: [...v.have] });
   const may = r => !lock && !(r.whole && v.isles !== null) && (v.isles === null ? app.can(r.key, 'all') : v.isles.every(i => app.can(r.key, i)));
   const tick = r => { const lock9 = r.whole && v.isles !== null; return { on: v.have.has(r.key), off: !may(r), lock: lock9, text: lock9 ? ONLY : hint(r), set: on => { step(v.have, r.key, on, k => v.isles === null || !D.by.get(k).whole); draw(); f.querySelector(`[data-r="${r.key}"]`)?.focus({ preventScroll: true }); } }; };
+  const drawKind = () => { put(what, !g && [h('h3', {}, 'What is this group for?'), h('.card.dvl9', {}, radio('Rights and devices', 'You choose islands and ticks too', !only(), () => { v.kind = 'rights'; v.max = null; draw(); }), radio('Only the device limit', 'Rights stay as they are', only(), () => { v.kind = 'limits'; v.max ??= 1; draw(); }))]); place9.hidden = only(); };
+  const drawDev = () => { const n = v.people.length, set = x => { v.max = x; touch(f); drawDev(); drawWho(); }, line = () => h('.it', {}, h('div', {}, h('b', {}, 'Devices for each person')), steps(v.max, set, lock)); put(dev, h('h3', {}, 'Devices'), h('.card.dvl9', {}, !only() && sw('Limit the devices', 'Phones and computers signed in at once', v.max > 0, on => { v.max = on ? 2 : null; drawDev(); drawWho(); }, { disabled: lock }), v.max > 0 && line()), v.max > 0 && [h('.note.good', {}, icon('people', 21), h('span', {}, `${n ? `Counts for the ${n === 1 ? 'person' : `${n} people`} here, except those with their own limit.` : 'Counts for everyone in this group, except those with their own limit.'}`)), h('p.sub', {}, ONE)]); };
+  // What this group makes of someone's devices.
+  const devs9 = u => { const was = limit(u), max = most(u.limit, [...groupsOf(u, g?.id), { limit: v.max }]), gone = over(u.devices, max); return [h('small', {}, only() && !was && u.limit == null && !g?.people.includes(u.id) ? 'No limit until now' : devs(u.devices.length, max) + (u.limit != null ? u.limit ? '. Own limit' : '. Own rule: no limit' : '')), gone.length > 0 && h('small.gn8', {}, `Signed out when you save: ${gone.map(d => `${d.kind}, ${low(used(d.used))}`).join('. ')}`)]; };
   const draw = () => {
+    drawKind(); drawDev(); if (only()) return drawWho();
     const chip = (t, on, f) => h('button.ch9' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), disabled: lock, onclick: () => { f(); touch(chips.closest('form')); draw(); } }, on && icon('check', 15), t), L = D.I.filter((x, i) => more || i < 4 || v.isles?.includes(x.id)), n = D.I.length - L.length;
     put(chips, chip(ALL, v.isles === null, () => { v.isles = v.isles === null ? [] : null; if (v.isles) for (const r of D.all) if (r.whole) step(v.have, r.key, false); }), L.map(x => chip(x.name, !!v.isles?.includes(x.id), () => { if (v.isles === null) { v.isles = []; for (const r of D.all) if (r.whole) step(v.have, r.key, false); } v.isles = v.isles.includes(x.id) ? v.isles.filter(i => i !== x.id) : [...v.isles, x.id]; })), n > 0 && h('button.ch9', { type: 'button', onclick: () => { more = true; draw(); } }, `${n} more`));
     put(note, h('.note.good', {}, icon(v.isles === null ? 'globe' : 'lock', 21), h('span', {}, v.isles === null ? 'The ticks count on every island, also on islands you add later.' : 'On all other islands they see only what everyone sees.')));
@@ -115,21 +127,21 @@ function group(g) {
   const drawWho = () => {
     const P = v.people.map(id => D.U.find(u => u.id === id)).filter(Boolean), sub = u => { const o = u.groups.filter(i => i !== g?.id).map(i => D.G.find(x => x.id === i)?.name).filter(Boolean); return o.length ? 'Also in ' + list(o) : 'Only this group'; };
     const free = D.U.filter(u => u.active && !v.people.includes(u.id) && mine(of(u)) && u.username.toLowerCase().includes(words));
-    put(who, P.length > 0 && card(P.map(u => h('.it', {}, av(u), h('div', {}, h('b', {}, u.username), h('small', {}, sub(u)), !g?.people.includes(u.id) && (L => L.length ? L.map(t => h('small.ls9', {}, t)) : u.own && u.rights.length > 0 && h('small', {}, 'Keeps all rights they have now'))(lost(u))), !lock && x9(`Take ${u.username} out`, () => { v.people = v.people.filter(i => i !== u.id); touch(f); drawWho(); })))),
-      P.some(u => u.own && u.rights.length) && h('.note.good', {}, icon('lock', 21), h('span', {}, 'The old rights end here. Only the ticks of the group count.')),
-      adding ? card(D.U.length > 6 && h('.find.fi9', {}, icon('search', 18), h('input', { type: 'search', placeholder: 'Search a person', 'aria-label': 'Search a person', value: words, oninput: e => { e.stopPropagation(); words = e.target.value.trim().toLowerCase(); drawWho(); const i = who.querySelector('input'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } })), free.map(u => h('button.it', { type: 'button', onclick: () => { v.people.push(u.id); words = ''; touch(f); drawWho(); } }, av(u), h('div', {}, h('b', {}, u.username), h('small', {}, boss(u) ? 'All rights, all islands' : u.own ? u.rights.length ? 'Own rights, all islands' : 'Map and search' : u.groups.map(i => D.G.find(x => x.id === i)?.name).join(', ') || 'No group')), icon('plus', 18))), !free.length && h('p.none', {}, 'Nobody else to add.')) : !lock && btn('Add people', 'plus', () => { adding = true; drawWho(); }, '.soft'));
+    put(who, P.length > 0 && card(P.map(u => h('.it', {}, av(u), h('div', {}, h('b', {}, u.username), devs9(u), !only() && h('small', {}, sub(u)), !only() && !g?.people.includes(u.id) && (L => L.length ? L.map(t => h('small.ls9', {}, t)) : u.own && u.rights.length > 0 && h('small', {}, 'Keeps all rights they have now'))(lost(u))), !lock && x9(`Take ${u.username} out`, () => { v.people = v.people.filter(i => i !== u.id); touch(f); drawDev(); drawWho(); })))),
+      !only() && P.some(u => u.own && u.rights.length) && h('.note.good', {}, icon('lock', 21), h('span', {}, 'The old rights end here. Only the ticks of the group count.')),
+      adding ? card(D.U.length > 6 && h('.find.fi9', {}, icon('search', 18), h('input', { type: 'search', placeholder: 'Search a person', 'aria-label': 'Search a person', value: words, oninput: e => { e.stopPropagation(); words = e.target.value.trim().toLowerCase(); drawWho(); const i = who.querySelector('input'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } })), free.map(u => h('button.it', { type: 'button', onclick: () => { v.people.push(u.id); words = ''; touch(f); drawDev(); drawWho(); } }, av(u), h('div', {}, h('b', {}, u.username), h('small', {}, boss(u) ? 'All rights, all islands' : u.own ? u.rights.length ? 'Own rights, all islands' : 'Map and search' : u.groups.map(i => D.G.find(x => x.id === i)?.name).join(', ') || 'No group')), icon('plus', 18))), !free.length && h('p.none', {}, 'Nobody else to add.')) : !lock && btn('Add people', 'plus', () => { adding = true; drawWho(); }, '.soft'));
   };
   const f = form(g ? 'Save' : 'Add', async d => {
-    const b = { name: d.get('name'), isles: v.isles, rights: [...v.have], people: v.people }; if (!v.have.size && !await ask('Save without a tick?', 'The people of this group see only what everyone sees.', 'Save')) return;
+    const b = { name: d.get('name'), ...only() ? { kind: 'limits' } : { isles: v.isles, rights: [...v.have] }, limit: v.max, people: v.people }; if (!only() && !v.have.size && !await ask('Save without a tick?', 'The people of this group see only what everyone sees.', 'Save')) return;
     await api(g ? 'PUT' : 'POST', g ? 'groups/' + g.id : 'groups', b); tab = 'groups'; await done();
-  }, lock && h('.note.warn', {}, icon('lock', 21), h('span', {}, 'This group has rights that you do not have, so you cannot change it.')), input('Name of the group', 'name', g?.name, { required: true, maxLength: 40, disabled: lock, placeholder: 'For example: Fonadhoo office' }), h('h3', {}, 'On these islands'), chips, note, see, free9(), h('h3', {}, 'People in this group'), who,
-    g && !lock && btn('Remove this group', null, safe(async () => { const P = D.U.filter(u => v.people.includes(u.id) && u.groups.length < 2); if (await ask(`Remove ${g.name}?`, P.length ? `${list(P.map(u => u.username))} will see only what everyone sees, until you put them in another group.` : 'Nobody loses anything.', 'Remove', 'Cancel', true)) { await api('PUT', 'groups/' + g.id, { remove: true }); tab = 'groups'; await done(); } }), '.soft.redt'));
-  draw(); saver(page(g ? g.name : 'New group', { back: () => { tab = 'groups'; show(); }, sub: g ? many(g.people.length, 'person', 'people') : 'You choose the name, the islands and the ticks' }, f), f); if (lock) document.querySelector('.svb').remove();
+  }, lock && h('.note.warn', {}, icon('lock', 21), h('span', {}, 'This group has rights that you do not have, so you cannot change it.')), what, input('Name of the group', 'name', g?.name, { required: true, maxLength: 40, disabled: lock, placeholder: 'For example: Fonadhoo office' }), dev, place9, h('h3', {}, 'People in this group'), who,
+    g && !lock && btn('Remove this group', null, safe(async () => { const P = only() ? [] : D.U.filter(u => v.people.includes(u.id) && u.groups.length < 2); if (await ask(`Remove ${g.name}?`, only() ? 'Its limit ends. Everyone keeps their rights.' : P.length ? `${list(P.map(u => u.username))} will see only what everyone sees, until you put them in another group.` : 'Nobody loses anything.', 'Remove', 'Cancel', true)) { await api('PUT', 'groups/' + g.id, { remove: true }); tab = 'groups'; await done(); } }), '.soft.redt'));
+  draw(); saver(page(g ? g.name : 'New group', { back: () => { tab = 'groups'; show(); }, sub: g ? many(g.people.length, 'person', 'people') + (only() ? '. Only the device limit' : '') : 'You choose what it is for, and who is in it' }, f), f); if (lock) document.querySelector('.svb').remove();
 }
 
 /* ---------- one person ---------- */
 function person(u) {
-  const { U, G } = D, start = u ? of(u) : new Map(), had = u?.groups ?? [], have = new Set(u?.own ? u.rights : []), lock = !!u && !mine(start), top = h('div'), below = h('div'), own = h('div'), single = h('div'), who = () => u?.username ?? 'this person'; let L = [...had], open = !had.length;
+  const { U, G } = D, start = u ? of(u) : new Map(), had = u?.groups ?? [], have = new Set(u?.own ? u.rights : []), lock = !!u && !mine(start), dev = h('div'), top = h('div'), below = h('div'), own = h('div'), single = h('div'), who = () => u?.username ?? 'this person'; let L = [...had], open = !had.length;
   const giv = g => !lock && mine(grants([], [g]));
   /* own rights, as before there were groups: on all islands */
   const others = U.filter(x => x !== u && x.active && x.own && x.rights.length), ticks9 = h('div'), drawOwn = () => put(ticks9, cards(r => ({ on: have.has(r.key), off: lock || !app.can(r.key, 'all'), text: hint(r), set: on => { step(have, r.key, on); drawOwn(); f.querySelector(`[data-r="${r.key}"]`)?.focus({ preventScroll: true }); } }), r => have.has(r)));
@@ -153,6 +165,15 @@ function person(u) {
     put(single, h('h3', { dir: 'auto' }, u ? `Rights of ${name}` : 'Rights of this person'), I.length > 1 ? few ? h('.sg9.is9', { role: 'tablist' }, I.map(x => h('button' + (x.id === at ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(x.id === at), onclick: () => { at = x.id; drawSingle(); } }, x.name))) : h('.chs9', {}, S.map(x => h('button.ch9' + (x.id === at ? '.on' : ''), { type: 'button', 'aria-pressed': String(x.id === at), onclick: () => { at = x.id; drawSingle(); } }, x.name)), S.length < I.length && h('button.ch9', { type: 'button', onclick: () => { more = true; drawSingle(); } }, `${I.length - S.length} more`)) : h('p.sub', {}, `On ${I[0].name}`),
       rows.some(Boolean) ? rows : h('p.none', {}, 'Only what everyone sees.'), free9(), btn(all9 ? 'Show only what they have' : 'Show all buttons', null, () => { all9 = !all9; drawSingle(); }, '.soft'), diffs().some(c => ok(c.isle)) && !lock && btn('Same as the group again', 'undo', () => { C.clear(); touch(f); drawSingle(); }, '.soft'));
   }
+  /* how many devices, and the ones that are signed in */
+  let lim = u?.limit ?? null, X = [...u?.limitGroups ?? []], own9 = u?.limit || 2, few9 = true; const signed = u?.devices ?? [];
+  function drawDev() {
+    const grp = most(null, [...In(), ...D.X.filter(g => X.includes(g.id))]), max = lim ?? grp, set = n => { lim = n; if (n) own9 = n; touch(f); drawDev(); }, off = { lock, n: 'd' }, gone = over(signed, max), S = few9 ? signed.slice(0, 5) : signed;
+    put(dev, h('h3', {}, 'How many devices'), h('.card.dvl9', {}, radio('Same as the group', grp ? many(grp, 'device', 'devices') : 'No limit set', lim === null, () => set(null), off), radio('Own limit', null, lim > 0, () => set(own9), off, steps(lim || own9, set, lock)), radio('No limit', null, lim === 0, () => set(0), off)), h('p.sub', {}, ONE),
+      u && [h('h3', {}, 'Signed in now, ' + (max ? `${signed.length} of ${max}` : signed.length)), signed.length ? rows(S, lock ? null : id => out({ id }), gone) : h('p.none', {}, 'On no device.'), S.length < signed.length && btn(`${signed.length - S.length} more`, null, () => { few9 = false; drawDev(); }, '.soft'), !lock && signed.some(d => !d.here) && btn(signed.some(d => d.here) ? 'Sign out all other devices' : 'Sign out all devices', null, safe(async () => { if (await ask(`Sign out ${signed.some(d => d.here) ? 'all other devices' : 'all devices'} of ${u.username}?`, 'They show only what everyone sees, until someone signs in there again.', 'Sign out', 'Cancel', true)) await out({ all: true }); }), '.soft.redt')],
+      D.X.length > 0 && [h('h3', {}, 'Groups for the device limit'), card(D.X.map(g => h('label.it.pk9', {}, h('i.t-blue', {}, icon('mobile', 20)), h('div', {}, h('b', { dir: 'auto' }, g.name), h('small', {}, many(g.limit, 'device', 'devices'))), h('input.ck9', { type: 'checkbox', checked: X.includes(g.id), disabled: lock, 'aria-label': g.name, onchange: () => { X = X.includes(g.id) ? X.filter(i => i !== g.id) : [...X, g.id]; drawDev(); } }))))]);
+  }
+  const out = async b => { const r = await api('POST', `users/${u.id}/out`, b); signed.splice(0, signed.length, ...r.devices); drawDev(); toast('Signed out'); };
   /* groups */
   const flip = g => { L = L.includes(g.id) ? L.filter(i => i !== g.id) : [...L, g.id]; touch(f); draw(); }, info = g => [pic(g), h('div', {}, h('b', { dir: 'auto' }, g.name), h('small', {}, isles(g.isles)))];
   const pick = P => card(P.map(g => h('label.it.pk9', {}, info(g), h('input.ck9', { type: 'checkbox', checked: L.includes(g.id), disabled: !giv(g), 'aria-label': g.name, onchange: () => flip(g) }))));
@@ -163,11 +184,11 @@ function person(u) {
       : [h('h3', {}, 'Groups'), P.length ? card(P.map(g => h('.it', {}, info(g), giv(g) && x9(`Take out of ${g.name}`, () => flip(g))))) : h('.note.warn', {}, icon('eye', 21), h('span', {}, 'In no group. They see only what everyone sees. The rights from before the groups do not come back.')), Out.length > 0 && !lock && (open ? pick(Out) : btn('Add to a group', 'plus', () => { open = true; draw(); }, '.soft'))]);
     const X = u && start.size && !(L.length === had.length && L.every(i => had.includes(i))) ? changes(start, L.length ? next : new Map()) : [];
     put(below, X.length > 0 && [h('h3', {}, `What changes for ${u.username}`), card(X.map(([i, t, c]) => h('.it.cg9', {}, h('span.' + c, {}, icon(i, 20)), h('div', {}, h('b', {}, t)))))], u?.own && u.rights.length > 0 && L.length > 0 && h('.note.good', {}, icon('lock', 21), h('span', {}, 'The old rights end here. Only the ticks of the group count.')));
-    own.hidden = L.length > 0; own.hidden ? put(ticks9) : drawOwn(); drawSingle();
+    own.hidden = L.length > 0; own.hidden ? put(ticks9) : drawOwn(); drawSingle(); drawDev();
   }
   const f = form(u ? 'Save' : 'Create account', async d => {
-    const I = here(In()), g = L.length || had.length ? { groups: L, ...(L.length && { changes: diffs().filter(c => I.some(i => i.id === c.isle)) }) } : {}, r = L.length ? {} : { rights: [...have] }; await api(u ? 'PUT' : 'POST', u ? 'users/' + u.id : 'users', { username: d.get('username'), password: d.get('password'), active: d.get('active') !== 'no', ...g, ...r }); tab = 'people'; if (u?.username === app.me().username) { clean(); return app.boot(); } await done();
-  }, !u && [input('Username', 'username', '', { required: true, autocapitalize: 'none' }), input('First password', 'password', '', { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 })], top, below, single, own,
+    const I = here(In()), g = L.length || had.length ? { groups: L, ...(L.length && { changes: diffs().filter(c => I.some(i => i.id === c.isle)) }) } : {}, r = L.length ? {} : { rights: [...have] }; await api(u ? 'PUT' : 'POST', u ? 'users/' + u.id : 'users', { username: d.get('username'), password: d.get('password'), active: d.get('active') !== 'no', limit: lim, limitGroups: X, ...g, ...r }); tab = 'people'; if (u?.username === app.me().username) { clean(); return app.boot(); } await done();
+  }, !u && [input('Username', 'username', '', { required: true, autocapitalize: 'none' }), input('First password', 'password', '', { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 })], dev, top, below, single, own,
     u && [h('h3', {}, 'Account'), select('Account', 'active', [['yes', 'On'], ['no', 'Turned off']], u.active ? 'yes' : 'no'), input('New password (leave empty to keep the old one)', 'password', '', { type: 'password', autocomplete: 'new-password', minLength: 8 })]);
   draw(); saver(page(u ? u.username : 'New account', { back: () => { tab = 'people'; show(); }, sub: u ? !u.active ? 'Turned off' : boss(u) ? 'All rights, all islands' : had.map(i => G.find(g => g.id === i)?.name).filter(Boolean).join(', ') || 'No group' : 'The person chooses their own password at the first sign-in' }, lock && h('.note.warn', {}, icon('lock', 21), h('span', {}, 'This person has rights that you do not have, so you cannot change this account.')), f), f); if (lock) document.querySelector('.svb').remove();
 }
