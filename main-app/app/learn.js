@@ -10,6 +10,7 @@ import { placeNow, nudge, putPlace, bend } from './islands.js';
 import { middles, partsOf, placePart, spots, netOf, use, unuse, floor } from './warp.js';
 import { OPEN } from './public/openmap.js';
 import { suggested } from './rides.js';
+import { rulesOf } from './steps.js';
 const CURRENT = '(SELECT id FROM map_versions WHERE is_current)', json = JSON.stringify, r1 = v => Math.round(v * 10) / 10;
 export const RULE = { drives: 10, days: 5, each: 2, off: .8, most: 3, again: 2, whole: 1.5, roads: 8, gain: 25 }; // off, most and whole are metres
 export const ruleOf = w => w ? { ...RULE, drives: 4, days: 2 } : RULE;
@@ -151,7 +152,7 @@ export function firmly(W, B, f, u) {
   if (f.roads.length < ALONE.roads || off(f) < ALONE.off || off(f) > RULE.most || f.firm < FIRM || f.firm - f.firmOther < CLEAR) return false;
   const more = W.good.filter(h => h !== f && h.gain >= CROWD.gain && off(h) >= RULE.off); return more.length <= CROWD.most && !more.some(h => away(B[h.i].b) < CROWD.near);
 }
-export function learnRoutes({ on, need, q, tx, log, changed, setting, host }) {
+export function learnRoutes({ on, need, q, tx, log, changed, setting, host, rev }) {
   const tell = (t, e, d) => host.tell(t, e, d);
   // The parts of the drawings of other islands. This takes some seconds, so it is only done again when something changed.
   let kept = { k: null, L: [] }; const lines = P => { const [a0, b0] = OPEN.from, u = metresPerUnit(P); return OPEN.streets.map(s => { const L = []; let x = 0, y = 0; for (let i = 0; i < s.p.length; i += 2) { x += s.p[i]; y += s.p[i + 1]; L.push(fromLl(P, a0 + y / 1e6, b0 + x / 1e6).map(v => v * u)); } return L; }); };
@@ -192,7 +193,8 @@ export function learnRoutes({ on, need, q, tx, log, changed, setting, host }) {
     for (const w of new Set(o.parts.filter(p => p.how === 'go').map(p => p.w))) { const G = o.parts.filter(p => p.w === w && p.how === 'go'), last = M.find(m => m.w === w && m.shape && m.undone_at && !m.free); if (last && !o.D.some(d => d.day > dayOf(last.undone_at))) continue; const all = o.parts.filter(p => p.w === w), whole = G.length === all.length; L.push({ kind: 'shape', key: `s${w}`, w, name: N.get(w), title: `${N.get(w)} does not fit the roads`, say: G.length === 1 ? `${whole ? 'It' : 'One part of it'} should be ${saysOf(G[0], north).join(', ')}.` : `${G.length} parts of it should move, each on its own.`, parts: G.length > 1 ? G.map(g => ({ houses: g.ids.length, say: saysOf(g, north).join(', ') })) : undefined, off: r1(Math.max(...G.map(g => g.off))), most: Math.max(...G.map(g => g.most)), drives: Math.max(...G.map(g => g.drives)), days: Math.max(...G.map(g => g.days)), rest: whole ? undefined : 'The other parts stay where they are until more was driven there.', ...show(all.flatMap(g => g.S), all.flatMap(g => g.how === 'go' ? g.S.map(p => p.map(q => use(g.T, g.m, ...q))) : g.S)), box: box(G.flatMap(g => [...g.S, ...g.S.map(p => p.map(q => use(g.T, g.m, ...q)))])) }); }
     for (const W of o.W.filter(wholeOff)) { const S = o.B.filter(b => !b.w).flatMap(b => b.S.map(s => s.p.map(p => p.map(v => v * u)))); L.push({ kind: 'whole', key: 'w', w: 0, name: 'Fonadhoo', title: 'The map of Fonadhoo lies a little beside its place', say: `It should be ${saysOf({ T: [1, 0, 0, 1, ...W.T], most: 9 }, north).join(', ')}.`, off: r1(Math.hypot(...W.T)), drives: W.drives, days: W.days, ...show(S, S.map(p => p.map(q => [q[0] + W.T[0], q[1] + W.T[1]]))), box: box(S) }); }
     for (const x of J.filter(x => x.how === 'go').slice(0, 12)) { const T = x.dir.map(v => v * x.by), b = x.b.b.map(v => v * u), near = o.B.flatMap(c => c === x.b || apart(c.b, x.b.b, 45 / u) ? [] : c.S.map(s => s.p.map(p => p.map(v => v * u)))), S = x.b.S.map(s => s.p.map(p => p.map(v => v * u))); L.push({ kind: 'block', key: `b${x.b.ids[0]}`, id: x.b.ids[0], w: x.b.w ?? 0, name: o.name(x.b), title: `${o.name(x.b)} lies ${r1(x.off)} m beside its place`, say: `It should be moved ${r1(x.by)} m to the ${wayTo(T, north)}.`, off: r1(x.off), drives: x.drives, days: x.days, ...show([...S, ...near], [...S.map(p => p.map(q => [q[0] + T[0], q[1] + T[1]])), ...near]), box: [b[0] - 12, b[1] - 12, b[2] + 12, b[3] + 12] }); }
-    const no = await setting('drives_no') ?? {}; return L.filter(a => !(no[a.key] >= o.D[0].id)); };
+    const no = await setting('drives_no') ?? {}; const Z = await rulesOf(t); for (const a of L) { a.step = a.kind === 'block' ? 'blocks' : 'points'; a.isle = a.w ? Z.of.get(a.w) : 1; a.checked = Z.state(a.isle, a.step) === 'ok'; }
+    return L.filter(a => !(no[a.key] >= o.D[0].id) && Z.state(a.isle, a.step) !== 'none'); };
   const wayTo = (T, north) => { const x = Math.cos(north) * T[0] - Math.sin(north) * T[1], y = Math.sin(north) * T[0] + Math.cos(north) * T[1]; return ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][(Math.round(Math.atan2(y, x) / Math.PI * 4) + 8) % 8]; };
   // One thing that the drives say is done. user: who said yes, null when it moves by itself.
   async function apply(t, o, a, J, v, user) {
@@ -206,9 +208,9 @@ export function learnRoutes({ on, need, q, tx, log, changed, setting, host }) {
   }
   // Drawings where small corrections are made without asking. What someone put back once only moves again after a yes, and so does everything that is larger.
   async function alone() {
-    if (!(await q('SELECT 1 FROM drawings WHERE auto LIMIT 1')).length) return auto9 = false, 0; auto9 = true; let left = null;
+    if (!(await rulesOf(q)).any) return auto9 = false, 0; auto9 = true; let left = null;
     const n = await tx(async t => {
-      await t('SELECT pg_advisory_xact_lock(1915)'); const own = new Set((await t('SELECT id FROM drawings WHERE auto')).map(d => d.id)), o = await look(t); if (!okPlace(o.P)) return auto9 = false, 0; const v = await live(t), M = await moves(t), J = judge(o, M, v), all = await asks(t, o, M, J), A = all.filter(a => own.has(a.w)), done = []; let n = 0; left = all.length;
+      await t('SELECT pg_advisory_xact_lock(1915)'); const Z = await rulesOf(t), o = await look(t); if (!okPlace(o.P)) return auto9 = false, 0; const v = await live(t), M = await moves(t), J = judge(o, M, v), all = await asks(t, o, M, J), A = all.filter(a => Z.may(a.w, a.step)), done = []; let n = 0; left = all.length;
       for (const a of A) if (a.kind === 'shape' && a.most <= ALONE.most && a.drives >= ALONE.drives && a.days >= ALONE.days && !M.some(m => m.w === a.w && m.shape && m.undone_at)) { await apply(t, o, a, J, v, null); n++; }
       // A part with an open question has none about its blocks, see judge().
       for (const a of A) { if (a.kind !== 'block') continue; const x = J.find(x => x.how === 'go' && x.b.ids[0] === a.id); if (x.back || !x.firm || x.drives < ALONE.drives || x.days < ALONE.days || done.some(b => !apart(b, x.b.b, ALONE.side / o.u))) continue; await apply(t, o, a, J, v, null); done.push(x.b.b); n++; }
@@ -229,26 +231,34 @@ export function learnRoutes({ on, need, q, tx, log, changed, setting, host }) {
     const last = M.find(m => !m.undone_at && (m.w || m.version === v || !m.houses));
     const A = okPlace(o.P) ? await asks(q, o, M, J) : [], W9 = J.filter(x => x.how !== 'go'), PART = { few: p => `${p.drives} of ${ruleOf(1).drives} drives, ${p.days} of ${ruleOf(1).days} days.`, some: p => `${Math.round(p.seen * 100)}% of its roads were driven. Drive more of them.`, both: () => 'Drive its roads in both directions.', unsure: () => 'It does not fit, but the drives do not say clearly where it belongs. Drive more of its roads.', near: () => 'It would lie on the part beside it. Drive that part too.', ok: () => 'It fits.' }; open9 = A.length;
     return { ask: A, roads: okPlace(o.P) ? await suggested(q, o.P, lines(o.P), setting) : [], parts: o.parts.filter(p => PART[p.how]).map((p, i) => ({ name: N.get(p.w), how: p.how, plots: p.ids.length, say: PART[p.how](p), ...at(p.ids) })), drives: o.D.length, days: new Set(o.D.map(d => d.day)).size, rule: RULE, rule2: ruleOf(1), moved: [...G.values()], wait: W9.slice(0, WAIT).map(x => ({ name: o.name(x.b), off: r1(x.off), how: x.how, say: said(x), id: x.how === 'stay' ? x.last.id : undefined, ...at(x.b.ids) })), more: Math.max(0, W9.length - WAIT),
-      self: M.filter(m => m.auto && !m.undone_at && (m.w || m.version === v)).slice(0, 80).map(m => ({ id: m.id, name: m.name, island: N.get(m.w), metres: r1(m.metres), when: m.at, drives: m.drives, shape: !!m.shape, ...at(m.houses ?? (m.shape ?? []).flatMap(p => p.ids)) })), alone: (await q('SELECT 1 FROM drawings WHERE auto LIMIT 1')).length > 0, rule3: ALONE,
+      self: M.filter(m => m.auto && !m.undone_at && (m.w || m.version === v)).slice(0, 80).map(m => ({ id: m.id, name: m.name, island: N.get(m.w), metres: r1(m.metres), when: m.at, drives: m.drives, shape: !!m.shape, ...at(m.houses ?? (m.shape ?? []).flatMap(p => p.ids)) })), alone: (await rulesOf(q)).any, rule3: ALONE,
       last: last ? { id: last.id, name: last.name, metres: r1(last.metres), block: !!last.houses, shape: !!last.shape } : null, widths: o.R.filter(r => o.B[r.A].w === o.B[r.B].w).length, oneway: [...one.values()], bare, speed: await setting('drive_speed') ?? null };
   });
   // Yes to a question, or not now: then it comes back when there are 3 more drives.
-  on('POST', 'drives/answer', 'collect', ({ user, body }) => tx(async t => {
-    await t('SELECT pg_advisory_xact_lock(1915)'); const o = await look(t), v = await live(t), M = await moves(t), J = judge(o, M, v), a = (okPlace(o.P) ? await asks(t, o, M, J) : []).find(a => a.key === body.key); need(a, 'This question is no longer open. Look at the list again.', 409);
+  const answer = async (t, user, body, may) => {
+    await t('SELECT pg_advisory_xact_lock(1915)'); const o = await look(t), v = await live(t), M = await moves(t), J = judge(o, M, v), a = (okPlace(o.P) ? await asks(t, o, M, J) : []).find(a => a.key === body.key); need(a, 'This question is no longer open. Look at the list again.', 409); may?.(a);
     if (body.yes !== true) { const no = { ...await setting('drives_no'), [a.key]: o.D[0].id + 2 }; await t("INSERT INTO settings VALUES('drives_no',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [json(no)]); return {}; }
     await apply(t, o, a, J, v, user); return { metres: a.off };
-  }).then(r => { changed(); after(); return r; }));
-  on('PUT', 'drives/moves/(\\d{1,9})', 'collect', ({ user, m, body }) => tx(async t => {
-    await t('SELECT pg_advisory_xact_lock(1915)'); const [r] = await t(MOVES + ' WHERE m.id=$1', [m[1]]), M9 = await moves(t); need(r, 'This move was not found.', 404);
+  };
+  on('POST', 'drives/answer', 'collect', ({ user, body }) => tx(t => answer(t, user, body)).then(r => { changed(); after(); return r; }));
+  // One move goes back, with everything on it.
+  const undo = async (t, user, id, body = { back: true }) => {
+    await t('SELECT pg_advisory_xact_lock(1915)'); const [r] = await t(MOVES + ' WHERE m.id=$1', [id]), M9 = await moves(t); need(r, 'This move was not found.', 404);
     if (body.free === true) { need(r.undone_at, 'Bad request.'); await t('UPDATE map_moves SET free=true WHERE id=$1', [r.id]); await log(t, user, 'Block may move again', r.name); return {}; }
     need(body.back === true, 'Bad request.'); need(!r.undone_at, 'This move was already undone.', 409);
-    if (r.houses) { need(r.w || r.version === await live(t), 'Another map file came after this move, so it is no longer there.', 409); const P = await placeNow(t); await nudge(t, tell, { w: r.w, ids: r.houses, d: [-r.dx, -r.dy], own: true, unit: okPlace(P) ? metresPerUnit(P) : .45, user }); }
+    if (r.houses) { need(r.w || r.version === await live(t), 'Another map file came after this move, so it is no longer there.', 409); need(!(await t("SELECT 1 FROM map_edits e WHERE e.at>$1 AND EXISTS(SELECT 1 FROM jsonb_array_elements(e.names) n WHERE n->>'id'=ANY($2)) LIMIT 1", [r.at, r.houses])).length && (await t(`SELECT count(*)::int n FROM plot_shapes WHERE map_version_id=${CURRENT} AND address_id=ANY($1)`, [r.houses]))[0].n === r.houses.length, `${r.name} was changed by hand after this move, so it cannot go back by itself.`, 409); const P = await placeNow(t); await nudge(t, tell, { w: r.w, ids: r.houses, d: [-r.dx, -r.dy], own: true, unit: okPlace(P) ? metresPerUnit(P) : .45, user }); }
     // Every move and every undo keeps the drawing from before too, at its own time. Those are no files.
     else if (r.shape) { need(!M9.some(m => m.id > r.id && m.w === r.w && !m.undone_at), 'Undo the later moves of this drawing first.', 409); need(!(await t('SELECT 1 FROM drawing_versions v JOIN map_moves m ON m.id=$1 WHERE v.drawing_id=m.drawing_id AND v.added_at>m.at AND NOT EXISTS(SELECT 1 FROM map_moves x WHERE x.drawing_id=v.drawing_id AND v.added_at IN (x.at,x.undone_at)) LIMIT 1', [r.id])).length, 'The drawing was changed with a file after this move. Look at its older drawings.', 409); const [d] = await t('SELECT q FROM drawings WHERE id=$1', [r.w]); await bend(t, tell, { w: r.w, parts: r.shape.map(p => onMap9(p, d.q)), back: true, user }); }
     else await putPlace(t, tell, r.w, null, user, r.after, r.before, need);
     await t('UPDATE map_moves SET undone_at=now(),free=false WHERE id=$1', [r.id]); await log(t, user, 'Move undone', `${r.name}, ${r1(r.metres)} m`); return {};
-  }).then(r => { changed(); after(); return r; }));
+  };
+  on('PUT', 'drives/moves/(\\d{1,9})', 'collect', ({ user, m, body }) => tx(t => undo(t, user, m[1], body)).then(r => { changed(); after(); return r; }));
+  // For the steps of the islands: what is asked now, and how many blocks have enough drives. Worked out once until something changes.
+  let seen9 = null; const state = async () => { await busy; const k = `${rev()} ${(await q('SELECT max(id) n FROM drives'))[0].n}`; if (seen9?.k !== k) seen9 = { k, p: (async () => {
+    const o = await look(q), B = new Map(); if (!okPlace(o.P)) return { asks: [], blocks: B, near: () => [], o }; const M = await moves(q), A = await asks(q, o, M, judge(o, M, await live(q))); open9 = A.length;
+    const ok = new Map(); for (const W of o.W) for (const f of o.R) if (f.ok && o.B[f.A].w === W.w && o.B[f.B].w === W.w) for (const i of [f.A, f.B]) ok.set(i, (ok.get(i) ?? 0) + 1); for (const b of o.B) if (b.small) { const w = b.w ?? 0; if (!B.has(w)) B.set(w, { all: 0, enough: 0 }); B.get(w).all++; if ((ok.get(b.i) ?? 0) >= 2) B.get(w).enough++; } return { asks: A, blocks: B, o };
+  })().catch(e => { seen9 = null; throw e; }) }; return seen9.p; };
   // How fast people really drive, for the minutes in directions. Standing still for long does not count.
   const pace = async t => { let m = 0, s = 0; for (const { track: T } of await t('SELECT track FROM drives ORDER BY id DESC LIMIT 60')) for (let i = 1; i < T.length; i++) { const dt = T[i][2] - T[i - 1][2]; if (!(dt > 0 && dt <= 40)) continue; m += distance(T[i - 1][0], T[i - 1][1], T[i][0], T[i][1]); s += dt; } if (m < 3000) return; const v = Math.round(m / s * 60); if (v >= 100 && v <= 1000) await t("INSERT INTO settings VALUES('drive_speed',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [json(v)]); };
-  return { after, pace, open: () => open9, self: () => self };
+  return { after, pace, state, answer, undo, open: () => open9, self: () => self };
 }

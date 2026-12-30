@@ -126,6 +126,8 @@ export async function open(opts) {
   if (!had.has('028')) await tx(async t => { await t(fs.readFileSync(here('028.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('028')"); if (before) nothingLost(before, await countAll(t)); });
   // 2.22.0: people stay signed in, and limits for devices.
   if (!had.has('029')) await tx(async t => { await t(fs.readFileSync(here('029.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('029')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.24.0: steps for each island, and a list of the changes of roads.
+  if (!had.has('031')) await tx(async t => { await t(fs.readFileSync(here('031.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('031')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 
