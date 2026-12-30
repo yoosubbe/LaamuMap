@@ -38,5 +38,5 @@ Read `HANDOVER.md` first. It holds the decisions, the design, the data and what 
 - Plain JavaScript modules, no framework, no build step. Text goes in with `h()`, never as HTML.
 - A type of business is one line in `public/kinds.js` (its order is the order on the sheet `kinds.webp`, its last word is its first level on the map), a new SQL file for `businesses_type_check`, and `python3 tools/icons.py <project files>/business-icons/icons` for the picture.
 - `public/sw.js` gets its list of files from the server, so a new file in `public/` is saved on phones by itself.
-- Database changes are a new numbered file (next: `036.sql`) plus its line in `db.js`. Never change an old one.
+- Database changes are a new numbered file (next: `037.sql`) plus its line in `db.js`. Never change an old one.
 - One ZIP must work on Windows (Node 24) and on Debian 13 (Node 20).

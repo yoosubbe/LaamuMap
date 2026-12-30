@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.28.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.29.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -499,6 +499,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.26.0 | Free accounts, and limits for a day: searches, directions, houses opened. Nothing changes until he chooses it in Settings, Public map |
 | 2.27.0 | The computer: one bar on top with everything in it. 35 types of businesses with 3D pictures |
 | 2.28.0 | Icons come with the zoom, by level of importance. A studio. The logo of a place as its icon |
+| 2.29.0 | A logo has two sizes, zoomed out and zoomed in |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -534,6 +535,14 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.29.0: two sizes for a logo
+His words (30 December 2026): "no size slider works only when the map is zoomed to a level where it can see all the icons", "or set the zoom out size slider and zoom in size slider", and "i like that" to "Shall I build that for the next update?".
+- `036.sql`: `businesses.logo_far`, default 1. `logo_size` stays and is the size close by. Logos that are there already keep their close size and are like the other icons from far.
+- `logoSize(far, near, k)` in `map.js`: far size up to zoom .55 (`OUT9`), close size from zoom 2 (`IN9`), smooth in between.
+- `sizeOnMap` in `logo.js` has two sliders, and moving one flies the map to that zoom (`pinGo` in `ask.js`). Button "Use these sizes".
+- The map answer has a new `f` (far size) beside `z`, only when it is not 1 and only for places that person gets already. The form sends `far`; a page opened before the update does not send it, then it stays.
+- Test: `levels.py` (now 124 checks).
 
 ## Built in 2.28.0: icons by zoom, levels, a studio, logos
 His words (30 December 2026): "i want some icons to stay on the map like how google map shows", "can i add level as i go?", "yes", "also allow me to rearrange it", studio "3 is goos", "i also need to add a custom icon for some places, for an example their logo", "i want to be able to edit logos size on the map too". Pictures and speed numbers: `icons-by-zoom/` in the project files.
