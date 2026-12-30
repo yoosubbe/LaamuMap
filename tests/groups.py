@@ -1,5 +1,6 @@
 # Groups with rights by island (2.13.0). On a map with Fonadhoo and Gan. Everything filled in here is invented. It prints no names of houses.
 # Each piece of invented data has its own word per island, and every address of the server is asked by everyone: nobody may get a word of an island where they have no tick.
+from PIL import Image
 import base64,datetime,glob,io,json,os,re,requests,sys,uuid,zipfile
 B=os.environ.get('FM_URL','http://localhost:8080')+'/api/';bad=n0=0;R0=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
 def ok(n,c,x=''):
@@ -39,6 +40,7 @@ for k,i in I.items():
   r=a.post(B+'lines',json=line);assert r.ok,r.text;D[k]=dict(h=s['id'],h2=L[1]['id'],h3=L[2]['id'],m=ids[0],m2=ids[1],r=rid,v=vid,p=pid,l=r.json()['id'],c=c,line=line,s=s)
   r=a.post(B+'x/cables/points',json=dict(w='dp',k='fiber',n=w['line']+'P',x=c[0],y=c[1]));assert r.ok,r.text;D[k]['pt']=r.json()['id']
   r=a.post(B+'businesses',json=dict(house=s['id'],en=w['shop'],type='shop',x=c[0],y=c[1],public=False));assert r.ok,r.text;D[k]['b']=r.json()['id']
+  im=io.BytesIO();Image.new('RGB',(96,96),(40*len(D),90,120)).save(im,'JPEG');r=a.put(B+f"businesses/{D[k]['b']}",json=dict(house=s['id'],en=w['shop'],type='shop',x=c[0],y=c[1],public=False,logo=base64.b64encode(im.getvalue()).decode()));assert r.ok,r.text;D[k]['lg']=next(q['g'] for q in a.get(B+'map').json()['biz'] if q['id']==D[k]['b'])
   r=v.post(B+'corrections',json=dict(kind='name',address=s['id'],en='Zother name',note=w['fix']));assert r.ok,r.text;D[k]['w']=s.get('w')
   D[k]['f']=max(x['id'] for x in a.get(B+'corrections').json());D[k]['road']=next(x['id'] for x in m['roads'] if (x.get('i') or 1)==i)
 
@@ -76,7 +78,7 @@ mo=now.strftime('%Y-%m')
 def urls(p,pre):
   o=[]
   for k in I:
-    d=D[k];A={'steps/(\\\\d{1,9})':[f'steps/{I[k]}'],'steps/(\\\\d{1,9})/changes':[f'steps/{I[k]}/changes'],'fit/(\\\\d{1,9})':[f'fit/{0 if k=="F" else 1}'],'edit/(\\\\d+)':[f'edit/{I[k]}'],'edit/(\\\\d+)/houses':[f"edit/{I[k]}/houses?ids={d['h']},{Lo[k]['id']}"],'address/(p\\\\d+)':[f"address/{x}" for x in(d['h'],Lo[k]['id'])],'way/(p\\\\d+)':['way/'+d['h']],'meters/(\\\\d+)':[f"meters/{d['m']}",f"meters/{d['m2']}"],'photos/([0-9a-f-]{36})':['photos/'+d['p']],'readings/([0-9a-f-]{36})/photo':[f"readings/{d['r']}/photo"],'readings/visits/([0-9a-f-]{36})/photo':[f"readings/visits/{d['v']}/photo"],'readings/visits/([0-9a-f-]{36})/look':[f"readings/visits/{d['v']}/look"],'lists/(\\\\d+)':[f"lists/{P[n][1]}?m={mo}" for n in('fread','gread')],'lists/named.xlsx':[f"lists/named.xlsx?m={mo}&own={x}&name=&u={P[n][1]}" for n in('fread','gread') for x in(0,1)],'map.svg':['map.svg',f"map.svg?island={I['G']}",'map.svg?island=all']}
+    d=D[k];A={'steps/(\\\\d{1,9})':[f'steps/{I[k]}'],'steps/(\\\\d{1,9})/changes':[f'steps/{I[k]}/changes'],'fit/(\\\\d{1,9})':[f'fit/{0 if k=="F" else 1}'],'edit/(\\\\d+)':[f'edit/{I[k]}'],'edit/(\\\\d+)/houses':[f"edit/{I[k]}/houses?ids={d['h']},{Lo[k]['id']}"],'address/(p\\\\d+)':[f"address/{x}" for x in(d['h'],Lo[k]['id'])],'way/(p\\\\d+)':['way/'+d['h']],'meters/(\\\\d+)':[f"meters/{d['m']}",f"meters/{d['m2']}"],'photos/([0-9a-f-]{36})':['photos/'+d['p']],'logo/([0-9a-f]{16})':['logo/'+d['lg']],'readings/([0-9a-f-]{36})/photo':[f"readings/{d['r']}/photo"],'readings/visits/([0-9a-f-]{36})/photo':[f"readings/visits/{d['v']}/photo"],'readings/visits/([0-9a-f-]{36})/look':[f"readings/visits/{d['v']}/look"],'lists/(\\\\d+)':[f"lists/{P[n][1]}?m={mo}" for n in('fread','gread')],'lists/named.xlsx':[f"lists/named.xlsx?m={mo}&own={x}&name=&u={P[n][1]}" for n in('fread','gread') for x in(0,1)],'map.svg':['map.svg',f"map.svg?island={I['G']}",'map.svg?island=all']}
     o+=A.get(p) or ([] if '(' in p else [pre+p])
   return sorted(set(o))
 # Not asked: they change something, are slow, or are about nobody's data (looked at by hand).
@@ -110,6 +112,7 @@ def sweep(when='',who=None):
     for k in I:
       d=D[k];x='photo' in MAY[n][k];r=s.get(B+'photos/'+d['p']);
       if n not in('old','admin'):ok(f'{n}: house photo of {k}{when}',r.ok==x,r.status_code)
+      ok(f'{n}: logo of a hidden place of {k}{when}',s.get(B+'logo/'+d['lg']).ok==any(q['id']==d['b'] for q in s.get(B+'map').json()['biz']) and (n!='out' or not s.get(B+'logo/'+d['lg']).ok))
       x='meters' in MAY[n][k] and ('value' in MAY[n][k]);q=[s.get(B+f"readings/{d['r']}/photo"),s.get(B+f"readings/visits/{d['v']}/photo")];ok(f'{n}: photos of meters of {k}{when}',all(r.ok==x for r in q),[r.status_code for r in q])
 MAY['admin']={k:set(W[k])|{'photo'} for k in I}
 for n in('gboss','fboss','office'):

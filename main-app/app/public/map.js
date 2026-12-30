@@ -252,13 +252,14 @@ function seats(k) {
   for (const o of on) {
     const r = o.r; if (o.name || k < (work ? 1.5 : Math.max(.4, o.z + .2))) continue; if (o.mid && !o.own) o.own = false; const t = o.own ? shown8(o.u) : o.e.en || o.e.dv; if (!t) continue; const th = dv8(t), f = 11.5 * M.z * (th ? 1.15 : 1), w = wide8(t, f, th), h = f * .62, inner = o.u.cx < o.x - 3 / k ? -1 : 1;
     const side = s => [s * (r + 4), .5, s > 0 ? 'left' : 'right', s > 0 ? r + 3.1 : -r - w - 6, -h, s > 0 ? r + w + 6 : -r - 3.1, h], low = [0, r + f * .75, 'center', -w / 2 - 2, r + .5, w / 2 + 2, r + f * 1.4];
-    for (const [x, y, al, x0, y0, x1, y1] of k < 1.6 ? [low, side(1), side(-1)] : [side(inner), low, side(-inner)]) { const b = [o.X + x0, o.Y + y0, o.X + x1, o.Y + y1]; if (B.hit(b) || k >= .85 && onName(b, k, o.own && o.u)) continue; B.add(b); o.w = { t, th, f, x, y, al, box: [x0, y0, x1, y1] }; if (o.own) quiet.add(o.u); break; }
+    const near = k >= 3, S3 = k < 1.6 ? [low, side(1), side(-1)] : [side(inner), low, side(-inner)]; // close by, every name is there
+    for (const [i, [x, y, al, x0, y0, x1, y1]] of (near ? [...S3, ...S3, S3[0]] : S3).entries()) { const b = [o.X + x0, o.Y + y0, o.X + x1, o.Y + y1]; if (i < 6 && B.hit(b) || i < 3 && k >= .85 && onName(b, k, o.own && o.u)) continue; B.add(b); o.w = { t, th, f, x, y, al, box: [x0, y0, x1, y1] }; if (o.own) quiet.add(o.u); break; }
   }
   return seat8;
 }
 function onName(b, k, not) { const P = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => unturn(x / k, y / k)), X = P.map(p => p[0]), Y = P.map(p => p[1]); return houses8(Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y), u => { const t = shown8(u), n = t && u !== not && !seat8.quiet.has(u) && name8(u, t, k); return !!n && n[0] - n[2] < b[2] && n[0] + n[2] > b[0] && n[1] - n[3] < b[3] && n[1] + n[3] > b[1]; }); }
-// A name under a sign waits until there is room for both. Small names that nobody can read yet make room for all signs.
-function under8(Q, u, t, k) { if (!Q.on.length) return false; const n = name8(u, t, k); if (n) return Q.B.hit([n[0] - n[2], n[1] - n[3], n[0] + n[2], n[1] + n[3]]); const [x, y] = turn(u.cx * k, (u.cy + (u.b ? stepAside(u) : 0)) * k), w = Math.min((u.x1 - u.x0) * .38, 1.3 * t.length) * k; return Q.B.hit([x - w, y - 2 * k, x + w, y + 2 * k]); }
+// A name under a sign waits until there is room for both, and from zoom 3 it is always there. Small names that nobody can read yet make room for all signs.
+function under8(Q, u, t, k) { if (!Q.on.length || k >= 3) return false; const n = name8(u, t, k); if (n) return Q.B.hit([n[0] - n[2], n[1] - n[3], n[0] + n[2], n[1] + n[3]]); const [x, y] = turn(u.cx * k, (u.cy + (u.b ? stepAside(u) : 0)) * k), w = Math.min((u.x1 - u.x0) * .38, 1.3 * t.length) * k; return Q.B.hit([x - w, y - 2 * k, x + w, y + 2 * k]); }
 // The pictures are on one sheet, which is loaded when the first sign is drawn. Every sign is made once for its size, with its white circle and its shadow, and then only copied: that is quick on old phones too.
 let sheet9 = null; const signs9 = new Map();
 // Logos of places. A logo that has not come yet, or cannot come without internet, leaves the icon of the kind there.
