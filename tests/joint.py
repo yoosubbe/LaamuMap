@@ -1,4 +1,4 @@
-# The causeway of Fonadhoo goes on over the beach of the drawing (2.30.0). On any map with the drawing of Fonadhoo; it changes the place of the map. PIC=<folder> keeps pictures.
+# The causeway of Fonadhoo goes on over the beach of the drawing (2.29.1). On any map with the drawing of Fonadhoo; it changes the place of the map. PIC=<folder> keeps pictures.
 import os,time
 from playwright.sync_api import sync_playwright
 H=os.environ.get('FM_URL','http://localhost:8080');PIC=os.environ.get('PIC');bad=n=0

@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.29.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.29.1**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -500,6 +500,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.27.0 | The computer: one bar on top with everything in it. 35 types of businesses with 3D pictures |
 | 2.28.0 | Icons come with the zoom, by level of importance. A studio. The logo of a place as its icon |
 | 2.29.0 | A logo has two sizes, zoomed out and zoomed in |
+| 2.29.1 | The causeway joins Fonadhoo without sand across the road |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -535,6 +536,10 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Repaired in 2.29.1: the causeway joins Fonadhoo
+His words (30 December 2026, with a picture): "this should join causeway to fonadhoo".
+The beach of the Fonadhoo drawing was painted all around it, so also across the end of the causeway. It was there before 2.23.0, the bending did not cause it. `public/joint.js` works out the piece of road that goes over the beach (`mouths`: as wide as the end of the drawing on one side, as the causeway on the other; `onBeach`: where the causeway only runs beside the drawing). It is worked out from how both lie now, so it stays joined after any move, drive or new width. Nothing in the drawing or the database changes. Only Fonadhoo has a beach of its own; the other places where islands join were fine. Tests: `joint.mjs`, `joint.py`.
 
 ## Built in 2.29.0: two sizes for a logo
 His words (30 December 2026): "no size slider works only when the map is zoomed to a level where it can see all the icons", "or set the zoom out size slider and zoom in size slider", and "i like that" to "Shall I build that for the next update?".
