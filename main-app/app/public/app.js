@@ -150,7 +150,10 @@ function isles() {
 const bdg = (n, c = '') => { const e = h('em.bdg' + c, { hidden: true }); badges.push([e, n]); return e; };
 function whoMenu(at) {
   if ($('lay')?.classList.contains('who9')) return closeMenu(); closeMenu(); const line = (ic, t, f, n) => h('button.r', { type: 'button', onclick: async () => { closeMenu(); await go2(f); } }, icon(ic, 19), h('div', {}, t), n > 0 && h('em.bdg.in9', {}, n)), T = k => called(k, LINES[k]).name;
-  const e = h('.isl.who9', { id: 'lay', role: 'group', 'aria-label': me.username, onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); at?.focus(); } } }, h('b.hh', { dir: 'auto' }, me.username), line('user', 'My settings', () => mySettings(me, offline, passwordPage)), !offline && can('requests') && line('note', T('requests'), () => fixesPage(P9), newFixes), !offline && (canFix || can('edit') || can('requests')) && line('send', T('mine'), () => minePage()), !offline && can('approve') && newPhotos > 0 && line('image', T('photos'), () => photosPage(), newPhotos), line('out', 'Sign out', signOut)); document.body.append(e); e.querySelector('button').focus({ preventScroll: true });
+  const e = h('.isl.who9', { id: 'lay', role: 'group', 'aria-label': me.username, onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); at?.focus(); } } }, h('b.hh', { dir: 'auto' }, me.username), line('user', 'My settings', () => mySettings(me, offline, passwordPage)), !offline && can('requests') && line('note', T('requests'), () => fixesPage(P9), newFixes), !offline && (canFix || can('edit') || can('requests')) && line('send', T('mine'), () => minePage()), !offline && can('approve') && newPhotos > 0 && line('image', T('photos'), () => photosPage(), newPhotos), line('out', 'Sign out', signOut)); document.body.append(e);
+  // Beside the circle, above its lower edge, whatever the text size is.
+  if (wide() && at) { const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1, a = at.getBoundingClientRect(), b = $('side').getBoundingClientRect(); Object.assign(e.style, { left: (b.right + 10) / z + 'px', right: 'auto', top: 'auto', bottom: (innerHeight - Math.min(a.bottom + 4, innerHeight - 14)) / z + 'px' }); }
+  e.querySelector('button').focus({ preventScroll: true });
 }
 const goRoad = async r => { await shut(true); base(); roadShow(r); };
 const go2 = async f => { if (await mayLeave()) { clean(); await f(); } };
@@ -440,7 +443,7 @@ let late = false, started = false; const typing = () => !!document.querySelector
 hook.newer = b => { if (late) return; late = true; let was; try { was = sessionStorage.getItem('fresh'); sessionStorage.setItem('fresh', b); } catch {} if (!started && was !== b) return location.reload(); document.body.append(h('button.chip', { id: 'newv', type: 'button', onclick: async () => { if (await mayLeave()) { clean(); location.reload(); } } }, icon('up', 17), 'New version. Tap to refresh')); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && late && !typing()) location.reload(); });
 addEventListener('online', () => { if (offline) boot(); }); addEventListener('offline', () => { if (now()?.offline) toast('No internet. Your work waits on this phone.'); });
-let width = innerWidth; addEventListener('resize', () => { if ((width >= 900) !== wide() && $('side').firstChild) { topBar(); side(false, true); base(); } width = innerWidth; });
+let width = innerWidth; addEventListener('resize', () => { if ($('lay')?.classList.contains('who9')) closeMenu(); if ((width >= 900) !== wide() && $('side').firstChild) { topBar(); side(false, true); base(); } width = innerWidth; });
 addEventListener('hashchange', () => { const u = find(linked()); if (u && M.sel !== u.id) openUnit(unitOf(u), true); });
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
 boot().finally(() => { started = true; });
