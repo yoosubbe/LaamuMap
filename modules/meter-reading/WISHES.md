@@ -211,3 +211,11 @@ His words: "the meter reading person gets only his list shown, and from that he 
 - **Test mode:** a button in the menu of the module and the switch on the dashboard, for people with the right `meter-reading.test` (the update gives it to who has the settings). Readers only see that it is on. The update switches it on once.
 - **Dashboard:** a reader sees only the own numbers, and the server sends nothing else. The manager (the rights of `seesAll`) sees all readers or one of them. While test mode is on it shows the test readings and says so.
 - Samples: `reader-dashboard/` in the project files, with `source/dash.js`.
+
+## 20. My reading list, and an Excel for each person (30 December 2026): waiting for "build"
+His words: "each person should download their meter reading as an excel list, and add a button to view my reading list, a filter should be there for done, half done, to confirm, and no access etc"
+
+- **A button "My reading list"** in the menu of the module, under Reading, for everyone who reads. It opens the page that is there now behind the list button of Reading, from the closest to the farthest house. A new button is a new right with a tick (kit, section 15): the update gives it to everyone with `read`.
+- **Filters:** All, To read, Half done, To confirm, No access, Done. **Half done** is a house with more than one meter on the list, where one is read and another is not. It is about houses, the others count meters. There each house shows all its meters, with the state of each.
+- **Download as Excel** on the same page: only the own list, never another person's. It takes what the filter shows, so "No access" gives a list of only those. Columns: house, Dhivehi name, meter, meter number, sub number, last month, this month, used, state, date, reason and comment. In test mode the test readings, and the name of the file says so. It needs internet. Readings that still wait on the phone are not in it, and the page says so.
+- Samples: `my-reading-list/` in the project files.
