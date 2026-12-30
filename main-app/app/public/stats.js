@@ -1,6 +1,6 @@
 // Statistics: who opens the map, how long people stay, how much data goes over the line, and how the server is. The numbers come from stats.js and machine.js on the server.
 import { h, put, icon, api, page, seg, safe, card, row, select } from './ui.js';
-const SPANS = [['1', 'Today'], ['7', '7 days'], ['30', '30 days'], ['365', 'Year']], TABS = [['all', 'Overview'], ['dev', 'Devices'], ['time', 'Time'], ['net', 'Internet'], ['srv', 'Server']], A = '#2f6f9f', B = '#d9822b', G = '#1f9d6b', K = '#a8690f', L9 = '#435d70';
+const SPANS = [['1', 'Today'], ['7', '7 days'], ['30', '30 days'], ['365', 'Year']], TABS = [['all', 'Overview'], ['isl', 'Islands'], ['dev', 'Devices'], ['time', 'Time'], ['net', 'Internet'], ['srv', 'Server']], A = '#2f6f9f', B = '#d9822b', G = '#1f9d6b', K = '#a8690f', L9 = '#435d70';
 let p = '30', tab = 'all', who = 'all', most = 20, D = null, timer = null, asked = 0; const wide = () => innerWidth >= 900;
 
 /* ---------- words ---------- */
@@ -84,6 +84,15 @@ const kindBox = (...more) => { const a = D.count.all, L = FAM.map(([t, c, k]) =>
 const backBox = () => { const C = D.count; return [h('.qnb9', {}, big(n(C.fresh), 'new'), big(n(C.all - C.fresh), 'came back')), D.since && h('p.sub', {}, `${n(C.ever)} ${C.ever === 1 ? 'device has' : 'devices have'} used the map since ${date(D.since, { day: 'numeric', month: 'short', year: 'numeric' })}.`)]; };
 const knownBox = () => box('New and known devices', null, h('.qkn9', {}, h('div', {}, big(n(D.count.fresh), 'new'), big(n(D.count.all - D.count.fresh), 'came back')), !short() && h('div', {}, lines(axis().map(x => ({ t: x.t })), [{ d: over('dev'), c: A }], 62, { small: true, f: v => `${n(v)} devices`, top: 'Devices each day' }), h('small', {}, `devices each day, today ${n(D.each.find(e => e.day === D.to)?.n ?? 0)}`))), D.since && h('p.sub', {}, `${n(D.count.ever)} ${D.count.ever === 1 ? 'device has' : 'devices have'} used the map since ${date(D.since, { day: 'numeric', month: 'short', year: 'numeric' })}.`));
 const avgBox = () => h('section.card.qsb9', {}, h('.qav9', {}, h('div', {}, h('small', {}, 'Average time of a visit'), big(long(T9()), null, '.l')), !short() && h('small', {}, `minutes, ${each()}`)), !short() ? lines(axis(), [{ d: avgs(), c: A }], 116, { f: one, z: mins, top: 'Average time of a visit' }) : h('p.sub', {}, `${X.T.t >= 36e3 ? `${n(X.T.t / 3600)} hours` : long(X.T.t)} in all, everyone added up`));
+// The islands. A number below 5 is not said, so that it never points to one person.
+const isl9 = (t, side, L, f, say) => box(t, side, L.length ? bars(L, f) : none(say));
+const isleBoxes = () => {
+  const I = D.isles, up = (a, b) => b[1] - a[1], num9 = o => o.few ? o.few / 2 : o.n, few = new Set(), at = I.at.map(o => { if (o.few) few.add(o.name); return [o.name, num9(o)]; }).sort(up), rest = [['Elsewhere', num9(I.else), '#c3ccd2'], ['Not known', I.unknown, '#c3ccd2']].filter(r => r[1]); if (I.else.few) few.add('Elsewhere');
+  const where = [...at, ...rest], M9 = Math.max(1, ...where.map(r => r[1]));
+  return [box('Where the devices are', spanName(), where.length ? where.map(([t, v, c]) => h('.qbr9', {}, h('div', {}, h('span', {}, t), h('b', {}, few.has(t) ? 'under 5' : n(v))), h('i', { style: `width:${v / M9 * 100}%;background:${c ?? A}` }))) : none('No device yet'), h('p.sub', {}, 'Only the island is kept, never the place. "Not known": location is off.')),
+    isl9('Which map people look at', 'visits', I.look.map(o => [o.name, o.visits]).sort(up), n, 'Nothing counted yet'), isl9('Time on each map', 'average visit', I.look.map(o => [o.name, o.visits ? o.secs / o.visits : 0]).sort(up), long, 'Nothing counted yet')];
+};
+const isleNote = () => D.isles.since && D.isles.since > D.from && D.isles.since > (D.since ?? '') && h('p.sub', {}, `Islands are counted since ${date(D.isles.since, { day: 'numeric', month: 'long', year: 'numeric' })}. A visitor counts after accepting the new terms.`);
 const sideBox = () => box('Visitors and staff', 'average visit', bars([['Visitors', X.T.v ? X.T.vt / X.T.v : 0], ['Signed in', X.T.s ? X.T.st / X.T.s : 0, B]], long));
 const doBox = () => box('What people do', 'of all visits', bars([['house', 'Opened a house or shop'], ['search', 'Searched'], ['way', 'Show direction'], ['share', 'Shared a place']].map(([k, t]) => [t, sum(D.visits, k)]), v => share(v, X.T.n)));
 
@@ -134,17 +143,18 @@ const device = safe(async id => {
 
 /* ---------- the page ---------- */
 let root = null; const top9 = () => root.closest('#page')?.scrollTo(0, 0);
-const file = (t, of) => h('a.btn.soft.qxl9', { href: `/api/stats.xlsx?p=${p}${of ? '&of=devices' : ''}`, download: '' }, icon('dn', 17), t);
+const file = (t, of) => h('a.btn.soft.qxl9', { href: `/api/stats.xlsx?p=${p}${of ? '&of=' + (of === true ? 'devices' : of) : ''}`, download: '' }, icon('dn', 17), t);
 function body() {
   reckon(); const T = X.T, V = over('v', (v, o) => v + o.s), a = T.days > 1 ? `${one(T.n / T.days)} a day` : 'so far', H = v => T.days > 1 ? `${one(v / T.days)} a day` : 'so far', card9 = (ic, t, v, s, c) => h('section.card.qsb9', {}, h('.qlb9', {}, icon(ic, 17), t), big(v, null, '.l'), h('small', {}, s), c);
   const notes = [!D.on && h('.note.warn', {}, icon('warn', 21), h('span', {}, 'Counting is off. Turn it on in Settings, Public map.')), D.on && D.since && D.since > D.from && h('.note', {}, h('span', {}, `Counting started on ${date(D.since, { day: 'numeric', month: 'long', year: 'numeric' })}. Nothing from before is known.`))];
   if (wide()) return [notes, h('.qw39', {}, hero(true), card9('clock', 'Average time of a visit', long(T9()), `visitors ${long(T.v ? T.vt / T.v : 0)}, signed in ${long(T.s ? T.st / T.s : 0)}`, !short() && lines(axis(), [{ d: avgs(), c: A }], 108, { f: one, z: mins, top: 'Average time' })), card9('eye', 'Visits', n(T.n), `${a}, ${n(T.hits)} hits, ${share(T.failed, T.hits)} failed`, !short() && lines(axis(), [{ d: V, c: A }], 108, { z: v => `${n(v)} visits`, top: 'Visits' }))),
-    h('.qw39', {}, visitsBox(), lengthBox(), kindBox(backBox())), h('.qsr9', {}, h('h2', {}, 'Server'), srvGood(), h('span', {}, `last 24 hours, on without a stop for ${since9()}`)), h('.qw49', {}, ['cpu', 'mem', 'disk', 'load'].map(k => srvCard(k, 108))), h('.qw39', {}, netBox(150), sentBox(172), weekBox()), h('.qw39', {}, doBox(), usesBox(), speedBox()), h('.qw39', {}, cutBox(), !short() && pieceChart(172), guardBox()), devTable()];
+    h('.qw39', {}, visitsBox(), lengthBox(), kindBox(backBox())), h('.qsr9', {}, h('h2', {}, 'Islands'), file('Islands, Excel', 'islands')), isleNote(), h('.qw39', {}, isleBoxes()), h('.qsr9', {}, h('h2', {}, 'Server'), srvGood(), h('span', {}, `last 24 hours, on without a stop for ${since9()}`)), h('.qw49', {}, ['cpu', 'mem', 'disk', 'load'].map(k => srvCard(k, 108))), h('.qw39', {}, netBox(150), sentBox(172), weekBox()), h('.qw39', {}, doBox(), usesBox(), speedBox()), h('.qw39', {}, cutBox(), !short() && pieceChart(172), guardBox()), devTable()];
   return [notes, tab === 'all' ? [hero(), h('.qg29', {}, spark('clock', 'Average time', long(T9()), 'for one visit', avgs(), mins), spark('eye', 'Visits', n(T.n), a, V, v => `${n(v)} visits`)), live(), visitsBox(), srvLine()]
+    : tab === 'isl' ? [isleBoxes(), isleNote()]
     : tab === 'dev' ? [kindBox(), knownBox(), devList()]
     : tab === 'time' ? [avgBox(), lengthBox(), sideBox(), weekBox(), doBox()]
     : tab === 'net' ? [h('.qg29', {}, tile('dn', 'Sent', data(T.up), 'from server to devices'), tile('up', 'Received', data(T.down), 'photos and what people send')), netBox(150), !short() && sentBox(150), speedBox(), h('.qg29', {}, tile('chart', 'Hits', n(T.hits), H(T.hits)), tile('warn', 'Failed hits', share(T.failed, T.hits), `${n(T.failed)} of them`)), usesBox(), cutBox(), !short() && pieceChart(150), guardBox()]
-    : [fine(), srvCard('cpu', 104), srvCard('mem', 104), h('.qg29', {}, srvHalf('disk'), srvHalf('load', 44)), h('p.sub', {}, METER().load.say)], tab !== 'srv' && h('.qxs9', {}, file(tab === 'dev' ? 'Devices, Excel' : 'Days, Excel', tab === 'dev'))];
+    : [fine(), srvCard('cpu', 104), srvCard('mem', 104), h('.qg29', {}, srvHalf('disk'), srvHalf('load', 44)), h('p.sub', {}, METER().load.say)], tab !== 'srv' && h('.qxs9', {}, tab === 'isl' ? file('Islands, Excel', 'islands') : file(tab === 'dev' ? 'Devices, Excel' : 'Days, Excel', tab === 'dev'))];
 }
 function draw() {
   if (!root?.isConnected) return; const pick = async v => { p = v; most = 20; await load(); }, w = wide();

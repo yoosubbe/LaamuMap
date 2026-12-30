@@ -293,6 +293,7 @@ input.in:not(.big),.find1 input,.find input,textarea.in,select.in,#pop .in{font-
 @media print{html,body{background:#fff!important}body>*{display:none!important}body::after{content:'LaamuMaps cannot be printed.';display:block;padding:40px;font:600 18px sans-serif;color:#26343f}}
 .qpc9{display:grid;grid-template-columns:repeat(3,auto);gap:10px 14px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.qpc9.two{grid-template-columns:1fr 1fr;border:0;margin:4px 0 0;padding:0}.qpc9 small{display:block;color:var(--mt);font-size:13px}.qpc9 b{font-size:19px;font-variant-numeric:tabular-nums}
 
+.qsg9{overflow-x:auto;scrollbar-width:none}.qsg9 .seg{display:flex;min-width:max-content}.qsg9 .seg button{flex:1 1 auto;padding:0 5px;white-space:nowrap}.qsr9 .qxl9{flex:none;width:auto;margin:0 0 0 auto;padding:0 18px;min-height:44px}.qsr9 h2{white-space:nowrap}
 /* ---------- the picture and text of a link ---------- */
 .lkp9{background:#e7efe3;border-radius:18px;padding:14px 12px;margin-bottom:12px}
 .lkp9>div{background:#fff;border-radius:14px;padding:5px;max-width:320px;box-shadow:0 1px 2px #0002}

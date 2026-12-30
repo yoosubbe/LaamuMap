@@ -1,6 +1,6 @@
 // Where the person stands, shown on the drawing. The position never leaves the phone, except when someone with the right
-// measures a point for the map itself, and for the rides of visitors who accepted that (visit.js).
-import { $, h, put, icon, toast, store, btn } from './ui.js';
+// measures a point for the map itself, and for the rides of visitors who accepted that (visit.js). Statistics gets only which island (hook.isle).
+import { $, h, put, icon, toast, store, btn, hook } from './ui.js';
 import { M, view, kick, flyTo, toScreen, setMe, leading, atStart, NEAR } from './map.js';
 import { okPlace, fromLl, metresPerUnit, distance } from './geo.js';
 import { G } from './layers.js';
@@ -45,6 +45,13 @@ document.addEventListener('visibilitychange', () => { if (!want) return; if (doc
 export function exact(listen) { precise = !!listen; tell = listen ?? null; if (listen) { store.set('loc', 'yes'); off = 0; if (want) { rest = null; watch(); if (fix) listen(fix); } else startIt(); } else G.tmp = null; }
 export const again = () => { if (want && document.visibilityState === 'visible') navigator.geolocation.getCurrentPosition(got, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }); };
 
+// For Statistics (count.js): the island where this phone is, 0 when it is none of them, null when that is not known. It never starts the GPS and never asks.
+hook.isle = () => {
+  if (!want || !fix || fix.acc > 500 || !okPlace(G.place) || !M.islands.length) return null; const [x, y] = fromLl(G.place, fix.lat, fix.lng); let b = 0, d = 500 / metresPerUnit(G.place);
+  for (const i of M.islands) { const e = i.c ? inside(i.c, x, y) ? 0 : Math.min(...i.c.map(p => Math.hypot(p[0] - x, p[1] - y))) : i.box ? Math.hypot(Math.max(i.box.x0 - x, 0, x - i.box.x1), Math.max(i.box.y0 - y, 0, y - i.box.y1)) : 1e12; if (e < d) { d = e; b = i.id; } } return b;
+};
+const inside = (P, x, y) => { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [c, e] = P[j]; if (b > y !== e > y && x < (c - a) * (y - b) / (e - b) + a) r = !r; } return r; };
+
 /* ---------- the blue dot ---------- */
 const place = () => okPlace(G.tmp) ? G.tmp : okPlace(G.place) ? G.place : null;
 export const onMap = f => { const p = place(); return p && f ? fromLl(p, f.lat, f.lng) : null; };
@@ -84,7 +91,7 @@ export const locate = async () => { off = 0; store.set('locoff', ''); (await sta
 export const locPause = () => { if (want) return pause(); off = 0; store.set('locoff', ''); wantCentre = true; locate(); };
 const must = () => !G.app.me() && G.needLoc !== false, signIn = () => !G.app.me() && h('button.link', { type: 'button', onclick: () => { close(); G.app.signIn(); } }, 'Sign in instead');
 // The phone asks its own question after this one. No page can skip that.
-function question() { box('Show where you are?', h('p', {}, 'The map shows your place, so you find houses faster. ', rides() ? 'When you ride, it also helps to correct the roads. Nobody sees where you are.' : 'Your location stays on your phone. Nobody else can see it.'), btn('Allow location', 'check', wait), !must() && btn('Not now', null, () => { off = 1; wantCentre = false; close(); }, '.soft'), must() && signIn()); }
+function question() { box('Show where you are?', h('p', {}, 'The map shows your place, so you find houses faster. ', rides() ? 'When you ride, it also helps to correct the roads. Nobody sees where you are.' : G.counts ? 'Nobody sees where you are. The map only counts on which island phones are.' : 'Your location stays on your phone. Nobody else can see it.'), btn('Allow location', 'check', wait), !must() && btn('Not now', null, () => { off = 1; wantCentre = false; close(); }, '.soft'), must() && signIn()); }
 function wait() {
   const d = box('Looking for your place', h('p', {}, 'If the phone asks, choose "Allow".')), end = () => { clearTimeout(t); if (tell === hear) tell = null; if (d.isConnected) d.remove(); }, hear = (p, e) => { if (p || e.code !== 1) return end(); end(); refused(); }, t = setTimeout(end, 45000); tell = hear; wantCentre = true; go();
 }

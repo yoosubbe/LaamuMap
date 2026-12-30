@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.18.0**, with Meter reading 1.11.0 and Cables 1.3.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.19.0**, with Meter reading 1.11.0 and Cables 1.3.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -487,6 +487,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.10.0 | The new layout. One new map of Gan in place of the three wards, with a green shore, white joined roads and its own coast. Extra details for admins. Names to check. Module kit 1.6.0. With Meter reading 1.10.0 |
 | 2.10.1 | English names of Gan compared with the map of 2023 of the Maldives Bureau of Statistics |
 | 2.10.2 | Fix: the row of categories slides on an iPhone |
+| 2.19.0 | Statistics by island: where the devices are, which map people look at, time on each map. New terms |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -522,6 +523,14 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.19.0: islands in Statistics
+His words (30 December 2026): "can you get devices loction and include in the dashboard, so i can see which island uses the map more and stuff". He chose "Build all four".
+- **Where the devices are:** the phone works out its island itself (`hook.isle` in `where.js`, up to 500 m from the shore) and sends only the number of the island, only when location is on already. It never asks for it. 0 = Elsewhere, nothing = Not known. The server keeps only the last island of a device (`devices.isle`, `027.sql`), no list of where it has been. Below 5 devices it says "under 5", and the server does not send the number. The device list does not show it: never add it there.
+- **Which map people look at, and how long:** `count.js` looks every 5 seconds which island is in the middle of the screen. It counts from 10 seconds in a visit on. `isle_days` has only counts for each day.
+- **Terms:** "Your visits" says it (`VISITS` in `stats.js`; `OLD` has what it said before, `ISLES` comes in when he wrote an own part). `firstVisit` counts 2 higher while counting is on, so every visitor accepts once more, and nothing is counted before that. When something new is counted: change the words, put the old ones into `OLD`, and raise that number again.
+- People who are signed in are counted too, as before.
+- Test: `tests/islestats.py`.
 
 ## Built in 2.18.0: Settings in groups, the link, the long road
 He chose "Build all four" on 30 December 2026 (the fourth, islands on the dashboard, is 2.19.0).
@@ -799,7 +808,6 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 Nothing now.
 
 ## Offered, waiting for his answer
-- **Islands on the dashboard.** His words (30 December 2026): "can you get devices loction and include in the dashboard, so i can see which island uses the map more and stuff". Only the name of the island, never the place itself, and only when the person allowed the location for the map; others "Not known", outside the islands "Elsewhere". Also which island's map people look at. The terms change first, and nobody is counted before they accept the new text. Few people on one island: think of the device list. Sample shown, he chose "Build all four" on 30 December 2026. Notes: `settings-and-islands/BUILD-NOTES.md` in the project files. Next: 2.19.0.
 - **He wrote "build" to all of these on 29 December 2026. One update each, in this order:** groups with rights by island (built, 2.13.0), faster loading (built, 2.14.0), the statistics dashboard (built, 2.15.0), protection against copying and printing (built, 2.16.0), the editing tool "Edit the map" (built, 2.17.0). The order was changed on 29 December because the app loaded slowly and he asked for the dashboard twice. Notes and pictures: `rights-by-group/`, `edit-the-map/`, `statistics/` in the project files (`BUILD-NOTES.md` in each).
 - **No copying of the map.** Built (2.16.0). (Dark mode "Dusk" was before it; "cancel dark mode for now", 29 December 2026. Notes: `dark-mode/` in the project files.)
 - **Top and bottom buttons on the phone. NOTE ONLY, he said "dont start to build yet, take notes"** (30 December 2026, 00:06 his time). His words: "change these icons places, catogery icon in a circle would look good whre sign in person is". His marked picture: "Categories" becomes a round button with only an icon, top right, where the account circle is now; the account circle goes to the left end of the search bar, where the menu button (four squares) is now. Open question: where the menu button goes. Suggested to him, not answered: a tap on the account circle opens one menu with the account in it. More notes may come.

@@ -4,16 +4,18 @@
 import { okPlace, distance, fromLl, toLl, metresPerUnit } from './public/geo.js';
 import { even, thin } from './public/measure.js';
 import { placeNow } from './islands.js';
-import { VISITS, counting } from './stats.js';
+import { VISITS, ISLES, OLD, counting } from './stats.js';
 const r6 = v => Math.round(v * 1e6) / 1e6, MOST = 6000;
 // The texts as the app has them. A person can change them in Settings, Public map, First visit.
 export const TEXT = { title: 'LaamuMaps', about: 'When you ride with the map open and location on, your ride is used to correct the roads on the map.\n\nYour name and phone are not saved with it.',
   terms: 'The map\nIt helps you find places. It can have mistakes, so follow the road and the signs.\n\nYour place\nYour phone asks you before the map can see it.\n\nYour rides\nUsed only to correct the map. The start and the end of a ride are left out. Your name, phone and the time are not saved with it.\n\nWhat you send us\nA correction or a name you send is checked, and can then be shown on the map.' };
 const OFF = 'By using this map you agree to the terms of use.';
 // The terms with the part about counting visits, also when somebody wrote own terms, and without it when nothing is counted.
-const withVisits = (t, on) => { const L = t.split(/\n\s*\n/).filter(p => p.trim() !== VISITS); if (on && !L.some(p => /^your visits\b/i.test(p.trim()))) { const i = L.findIndex(p => /^your rides\b/i.test(p.trim())); L.splice(i < 0 ? L.length : i + 1, 0, VISITS); } return L.join('\n\n'); };
-// Counting came later, so while it is on everyone reads and accepts the terms once more.
-export const firstVisit = async setting => { const f = await setting('first_visit') ?? {}, rides = f.rides !== false; return { v: (f.v ?? 1) + (await counting(setting) ? 1 : 0), title: f.title || TEXT.title, about: f.about || (rides ? TEXT.about : OFF), rides }; };
+const withVisits = (t, on) => { const L = t.split(/\n\s*\n/).filter(p => ![VISITS, ISLES, ...OLD].includes(p.trim())), at = r => L.findIndex(p => r.test(p.trim())), v = at(/^your visits\b/i); if (on && v < 0) { const i = at(/^your rides\b/i); L.splice(i < 0 ? L.length : i + 1, 0, VISITS); }
+  // Somebody wrote an own part about visits: the islands (2.19.0) are said too.
+  else if (on && !/\bislands?\b/i.test(L[v])) L.splice(v + 1, 0, ISLES); return L.join('\n\n'); };
+// Counting came later (2.15.0), and then the islands (2.19.0), so while it is on everyone reads and accepts the terms once more each time. Before that nothing of it is counted.
+export const firstVisit = async setting => { const f = await setting('first_visit') ?? {}, rides = f.rides !== false; return { v: (f.v ?? 1) + (await counting(setting) ? 2 : 0), title: f.title || TEXT.title, about: f.about || (rides ? TEXT.about : OFF), rides }; };
 
 export function rideRoutes({ on, need, str, q, tx, log, save, setting, calm, ipOf, changed }) {
   on('GET', 'terms', null, async ({ req }) => { calm(req, 300); const f = await setting('first_visit') ?? {}; return { terms: withVisits(f.terms || TEXT.terms, await counting(setting)), rides: f.rides !== false }; });
