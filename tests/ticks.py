@@ -71,7 +71,7 @@ with sync_playwright() as p:
 
   # ---------- single ticks of one person ----------
   G=group('Two islands '+T,[1,GAN],['read','meter-reading.mylist','house','meter-reading.list','meter-reading.edit']);x='single'+T;i=new(x,groups=[G]);usr=lambda:next(u for u in a.get(B+'users').json() if u['id']==i);put=lambda C,**k:a.put(B+f'users/{i}',json=dict(changes=C,**k));me=lambda:S(x).get(B+'state').json()['user']
-  at=lambda r,m=None:(lambda m:[] if r not in m['rights'] else m['at'].get(r,'all'))(m or me());D=lambda w,isle,g:dict(what=w,isle=isle,give=g)
+  at=lambda r,m=None:(lambda m:[] if r not in m["rights"] else (lambda x:x if x=="all" else sorted(x))(m["at"].get(r,"all")))(m or me());D=lambda w,isle,g:dict(what=w,isle=isle,give=g)
   ok('as the group',at('read')==[1,GAN] and at('addmeters')==[])
   r=put([D('meter-reading.mylist',1,False),D('addmeters',1,True)]);ok('one off, one on, on Fonadhoo only',r.ok,r.text);m=me();ok('they win over the group',at('meter-reading.mylist',m)==[GAN] and at('addmeters',m)==[1] and at('read',m)==[1,GAN] and at('meters',m)==[1,GAN],m['at']);ok('the page says them',{(c['what'],c['isle'],c['give']) for c in usr()['changes']}=={('meter-reading.mylist',1,False),('addmeters',1,True)},usr())
   put([D('meter-reading.list',1,False)]);m=me();ok('without a button, what works inside it goes too',at('meter-reading.list',m)==[GAN] and at('meter-reading.edit',m)==[GAN] and at('read',m)==[1,GAN] and at('addmeters',m)==[],m['at'])
