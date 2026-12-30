@@ -19,6 +19,9 @@ export function drawLines() { M.nets = G.ok('layers') ? call('lines') : []; if (
 /* ---------- the layer menu ---------- */
 export const hasMenu = () => G.ok('layers') && (ready() || items().length > 0 || app.marks?.has() || hasExtra() || G.google && can('position', 'all'));
 export const menuBtn = () => { const b = $('layb'); if (b) { b.hidden = !hasMenu(); b.classList.toggle('on', M.layer !== 'my' || M.nets.length > 0); } };
+// A small menu closes when something else is pressed. Its own button opens and closes it itself.
+const opener = e => e.classList.contains('who9') ? '#side .who9' : e.classList.contains('cat8') ? '#cats' : e.classList.contains('isl') ? '#isle' : '#layb';
+for (const k of ['pointerdown', 'click']) addEventListener(k, x => { const e = $('lay'); if (e && !e.contains(x.target) && !x.target.closest?.(opener(e))) closeMenu(); }, true);
 export const closeMenu = () => { if ($('lay')) { $('lay').remove(); $('layb')?.setAttribute('aria-expanded', 'false'); } };
 export function menu() {
   if ($('lay')) return closeMenu(); const e = h('', { id: 'lay', role: 'group', 'aria-label': 'Map layers', onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); $('layb')?.focus(); } } }); document.body.append(e); $('layb')?.setAttribute('aria-expanded', 'true');
