@@ -9,7 +9,7 @@ def sql(s):
 def S(u,p='own-pass-99'):
   s=requests.Session();s.headers['X-App']='1';r=s.post(B+'login',json=dict(username=u,password=p));assert r.ok,r.text;return s
 a=S('admin01','admin-pass-1');T=str(uuid.uuid4().int)[:5];M=a.get(B+'map').json();ID={i['name']:i['id'] for i in M['islands']};I=ID['Isdhoo'];K=ID['Kalaidhoo'];G=ID['Gan']
-sql('DELETE FROM drives');sql('DELETE FROM driven_roads');sql('DELETE FROM map_moves');sql('DELETE FROM island_steps');sql('UPDATE locations SET auto=NULL');sql("DELETE FROM settings WHERE key='drives_no'")
+sql('DELETE FROM drives');sql('DELETE FROM driven_roads');sql('DELETE FROM map_moves');sql('DELETE FROM island_steps');sql('UPDATE locations SET auto=NULL');sql('UPDATE drawings SET fit=false');sql("DELETE FROM settings WHERE key='drives_no'")
 def st(i=I):return next(x for x in a.get(B+'steps').json()['isles'] if x['id']==i)
 def ch(i=I):return a.get(B+f'steps/{i}/changes').json()
 def put(i=I,s=a,**k):return s.put(B+f'steps/{i}',json=k)
@@ -21,13 +21,15 @@ ok('at the start nobody checked anything',all(not x['steps'] and x['changes']==0
 def mid(i):c=json.loads(sql(f'SELECT coast FROM locations WHERE id={i}'));return [sum(p[k] for p in c)/len(c) for k in(0,1)]
 def way(i,dy=0,off=0,rev=False):
   la,lo=mid(i);m=1/110580;L=[[la+(dy+off)*m,lo+(x-150)*m] for x in range(0,301,10)];return L[::-1] if rev else L
+import time
+slow=[]
 def drive(i,dy=0,off=0,rev=False,new=False):
-  t=way(i,dy,off,rev);r=a.post(B+'drives',json=dict(track=[[*p,n*2] for n,p in enumerate(t)],roads=[dict(p=t,w=6,seen=True)] if new else [],found={}));assert r.ok,r.text;return r.json()
+  t=way(i,dy,off,rev);t0=time.time();r=a.post(B+'drives',json=dict(track=[[*p,n*2] for n,p in enumerate(t)],roads=[dict(p=t,w=6,seen=True)] if new else [],found={}));assert r.ok,r.text;slow.append(time.time()-t0);return r.json()
 def lat(r):return (sum(p[0] for p in r['p'])/len(r['p'])-mid(I)[0])*110580
 drive(I,new=True);ok('a new road is no change',ch()==[],ch())
 for r in(False,True,False,True):drive(I,off=4,rev=r)
 L=ch();ok('the road changed by itself and is in the list, once for this day',len(L)==1 and L[0]['kind']=='road' and L[0]['auto'] and 1<L[0]['metres']<5,L);ok('counted for its island only',st()['changes']==1 and st(K)['changes']==0)
-R=road()[0];ok('undo one',back([L[0]['key']],one=True).ok and ch()==[]);R1=road()[0];ok('the road is back and waits',abs(lat(R1))<.6 and R1['held'],R1);ok('a second time: no',back([L[0]['key']],one=True).status_code==409)
+R=road()[0];r=back([L[0]['key']],one=True);ok('undo one',r.ok and ch()==[],r.text);R1=road()[0];ok('the road is back and waits',abs(lat(R1))<.6 and R1['held'],R1);ok('a second time: no',back([L[0]['key']],one=True).status_code==409)
 drive(I,off=4);drive(I,off=4,rev=True);ok('it does not change by itself again',abs(lat(road()[0]))<.6 and ch()==[]);Q=[x for x in asks() if x['isle']==I];ok('it asks',len(Q)==1 and Q[0]['kind']=='road' and Q[0]['step']=='roads' and not Q[0]['checked'] and 'moved up to' in Q[0]['say'],Q)
 k=Q[0]['key'];ok('Leave it',a.post(B+'steps/answer',json=dict(key=k)).ok and not asks());drive(I,off=4);ok('not after one more drive',not asks());drive(I,off=4,rev=True);ok('but after two',len(asks())==1);ok('Approve',a.post(B+'steps/answer',json=dict(key=k,yes=True)).ok and not asks() and lat(road()[0])>2.5,road());L=ch();ok('with the yes in the list',len(L)==1 and not L[0]['auto'] and L[0]['by']=='admin01',L)
 # checked, not started, and the switch
@@ -74,4 +76,4 @@ with sync_playwright() as p:
   g.locator('.it',has_text='Roads').first.click();ok('a step',has('How sure is it?') and has('Checked by you'));sh('st6');g.get_by_text('Show the roads').click();g.wait_for_timeout(1200);sh('st7');g.get_by_text('Back to the list').click();g.get_by_role('radio',name='Not started').click();g.wait_for_timeout(1500);ok('chosen',st()['steps']['roads']['state']=='none' and not has('Checked by you'));g.get_by_role('radio',name='Checked').click();g.wait_for_timeout(1500);bk();g.wait_for_timeout(1500)
   drive(I,off=20);g.get_by_role('button',name='Look').first.click() if g.get_by_role('button',name='Look').count() else g.locator('.it',has_text='for your yes').first.click();g.wait_for_timeout(2500);ok('waiting',has('Waiting for your yes') and g.locator('.nowt svg').count()>0);sh('st8');g.get_by_role('button',name='Approve').first.click();g.wait_for_timeout(3000);ok('approved',has('Nothing waits for you') and len(ch())==3,ch())
   ok('no errors in the pages',not E,E);b.close()
-print(n0-bad,'of',n0,'ok');sys.exit(bad>0)
+print('saving a drive took at most',round(max(slow),1),'s, mostly',round(sorted(slow)[len(slow)//2],1));print(n0-bad,'of',n0,'ok');sys.exit(bad>0)

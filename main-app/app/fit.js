@@ -95,7 +95,13 @@ export function fitRoutes({ on, need, q, tx, log, changed, setting, host }) {
   const all = async user => { for (const d of await q('SELECT id FROM drawings ORDER BY id')) await run(d.id, user); await run(null, null); };
   // After a drive: every drawing it went over. Nobody waits long for it.
   const wait = p => Promise.race([p, new Promise(r => setTimeout(r, 4000, null))]);
-  const after = track => { moved = 0; return wait(queue(async () => { const near = []; for (const d of await q('SELECT id,place,width::float w,height::float h FROM drawings')) if (okPlace(d.place)) { const k = 100 / metresPerUnit(d.place); if (!track || track.some(p => { const [x, y] = fromLl(d.place, p[0], p[1]); return x > -k && y > -k && x < d.w + k && y < d.h + k; })) near.push(d.id); } for (const id of near) await run(id, null); if (!track || !near.length) await run(null, null); })); };
+  // Drives that come while a bend is being worked out wait together for one more, not each for its own.
+  let want = [], next = null;
+  const under = async T => { const L = [], on = (d, k) => T.some(t => t.some(p => { const [x, y] = fromLl(d.place, p[0], p[1]); return x > -k && y > -k && x < d.w + k && y < d.h + k; })); for (const d of await q('SELECT id,place,fit,width::float w,height::float h FROM drawings')) if (okPlace(d.place) && (T.includes(null) || on(d, 100 / metresPerUnit(d.place)))) L.push(d); return L; };
+  const after = async track => {
+    moved = 0; want.push(track ?? null); const p = next ??= queue(async () => { const T = want; next = null; want = []; const L = await under(T); for (const d of L) await run(d.id, null); if (T.includes(null) || !L.length) await run(null, null); });
+    const Z = await rulesOf(q); return (await under([track ?? null])).some(d => d.fit && Z.bend(d.id) === 'free') ? wait(p) : null; // nothing can move: nobody waits
+  };
   // Everything that was there before this version, once.
   const first = () => queue(async () => {
     if (await setting('fit_first') || !okPlace(await placeNow(q))) return;

@@ -540,7 +540,8 @@ His words (30 December 2026): "make sure the app is adjuting blocks as it gets e
 - **Changes by itself:** blocks, parts, bends and roads of an island in one list. Undo one, 1 to 4 steps, or back to any moment: one transaction, newest first, all or nothing. The page sends what it showed; if the list changed meanwhile, nothing happens. A block that was changed by hand after the move is refused with that reason.
 - "What is missing" counts the roads of the open map inside the shore that were not driven both ways, and shows them on the map.
 - Different from the pictures: the switch of an island does not say "Only the step it works on now", because he chose that blocks go on without waiting for Points and Roads.
-- Tests: `steps.py`, `bendstep.mjs`.
+- **Also, from his video** ("fix this issue"): the account menu on the computer stood behind the bar and stayed open over a panel. A small menu (`#lay`: account, islands, categories, layers) now closes when anything else is pressed (`opener` in `layers.js`), and the account menu is placed beside the circle by its real position. Test: `smallmenus.py`.
+- Tests: `steps.py`, `bendstep.mjs`, `smallmenus.py`.
 
 ## Built in 2.23.0: drawings bend to points and drives
 His words (30 December 2026): "i want the app to adjust the drawing of mine to make it accurate, skew move, resize etc. but don't delete anything, i want my drawings to be marked as red line in blue color, that means it's not accurate, it can get faded as it gets acuracy. the points i set on the maps are exactly where i was standing", "the app can use the existing datas to fix where i have already drove and marked", "it needs not only gan map, it will need to fix all the other islands like this". Sample: `fit-to-points/1 Your drawing bends to your drive.jpg`.
