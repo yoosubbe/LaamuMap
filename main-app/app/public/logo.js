@@ -1,7 +1,7 @@
 // The logo of a place as its icon: choosing the part that shows, and how big it is on the map.
 import { h, icon, btn } from './ui.js';
-import { M, redraw } from './map.js';
-import { pinStart, pinEnd } from './ask.js';
+import { M, view, redraw, OUT9, IN9 } from './map.js';
+import { pinStart, pinEnd, pinGo } from './ask.js';
 const N = 192, line = R => R.style.setProperty('--v', (R.value - R.min) / (R.max - R.min) * 100 + '%'); // the line of a slider is dark up to its button
 // The logo is moved and zoomed behind a round window. Gives a small square picture, or null.
 export async function cutLogo(file) {
@@ -27,8 +27,14 @@ function look(c, w, H) {
   // A white logo without a colour behind it gets the colour of the app, otherwise nobody would see it.
   return { bg: { color: clear || !solid ? n && light > n * .7 ? '#435d70' : '#ffffff' : `rgb(${k[0]},${k[1]},${k[2]})`, solid: solid || !clear }, inner: x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : [0, 0, w, H] };
 }
-// o: { of, t, g, s, x, y, en }. The place stands on the map as it will be, and a slider makes the logo bigger or smaller.
+// o: { of, t, g, s, far, x, y, en }. The place stands on the map as it will be. One slider is its size from far, the other close by, and the map goes there by itself.
 export function sizeOnMap(o, done) {
-  let out = null; M.trial = { ...o, id: 'trial', cx: o.x, cy: o.y, en: o.en, biz: {} }; const say = h('b', {}), R = h('input.rng', { type: 'range', min: .8, max: 2, step: .1, value: o.s, 'aria-label': 'Size of the logo', oninput: () => set(+R.value) }), set = s => { M.trial.s = s; R.setAttribute('aria-valuetext', say.textContent = s === 1 ? 'Like the other icons' : s < 1 ? 'A little smaller' : s >= 2 ? 'As big as it can be' : `${Math.round(s * 100 - 100)}% bigger`); line(R); redraw(); }; set(o.s);
-  pinStart('spot', null, { title: 'How big should it be?', sub: 'Move the slider. Zoom the map to see it from far and near.', noPin: true, at: [o.x, o.y], k: 1.6, gone: () => { M.trial = null; redraw(); }, end: () => done(out), body: () => [h('div', {}, say, h('small', {}, 'A bigger logo keeps smaller icons beside it away until you zoom in.')), h('.lgz9', {}, icon('minus', 18), R, icon('plus', 18)), btn('Use this size', 'check', () => { out = M.trial.s; pinEnd(); done(out); })] });
+  let out = null, sent = 0; const T = M.trial = { ...o, id: 'trial', far: o.far ?? 1, cx: o.x, cy: o.y, en: o.en, biz: {} };
+  const row = (key, name, to, there) => {
+    const say = h('small', {}), R = h('input.rng', { type: 'range', min: .8, max: 2, step: .1, value: T[key], 'aria-label': 'Size of the logo, ' + name.toLowerCase(), oninput: () => { set(+R.value); if (!there() && performance.now() - sent > 900) { sent = performance.now(); pinGo([o.x, o.y], to); } } });
+    const set = s => { T[key] = s; R.setAttribute('aria-valuetext', say.textContent = s === 1 ? 'Like the other icons' : s < 1 ? 'A little smaller' : s >= 2 ? 'As big as it can be' : `${Math.round(s * 100 - 100)}% bigger`); line(R); redraw(); }; set(T[key]);
+    return [h('.lgn9', {}, h('b', {}, name), say), h('.lgz9', {}, icon('minus', 18), R, icon('plus', 18))];
+  };
+  const K = [row('far', 'Zoomed out', OUT9, () => view.k <= OUT9 * 1.02), row('s', 'Zoomed in', IN9 * 1.1, () => view.k >= IN9 * .98)];
+  pinStart('spot', null, { title: 'How big should it be?', sub: 'One size for far away, one for close by. The map zooms by itself.', noPin: true, at: [o.x, o.y], k: IN9 * 1.1, gone: () => { M.trial = null; redraw(); }, end: () => done(out), body: () => [...K, btn('Use these sizes', 'check', () => { out = { size: T.s, far: T.far }; pinEnd(); done(out); })] });
 }

@@ -137,6 +137,8 @@ export async function open(opts) {
   if (!had.has('034')) await tx(async t => { await t(fs.readFileSync(here('034.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('034')"); if (before) nothingLost(before, await countAll(t)); });
   // Every place can have its own level on the map.
   if (!had.has('035')) await tx(async t => { await t(fs.readFileSync(here('035.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('035')"); if (before) nothingLost(before, await countAll(t)); });
+  // A logo has a size for far away and one for close by.
+  if (!had.has('036')) await tx(async t => { await t(fs.readFileSync(here('036.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('036')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

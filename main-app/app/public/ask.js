@@ -36,6 +36,7 @@ export function pinStart(kind, u, o) {
   P.pics = photoAdder(() => P && G.app.room()); if (kind === 'door') select(u.id); if (kind === 'spot') { if (u) select(u.id); body(); if (o.at) go(o.at, Math.max(view.k, o.k ?? 2)); return kick(); } body(); if (kind === 'assign') { const n = o.near; go(n ? [n.cx, n.cy] : toMap(innerWidth / 2, innerHeight / 2), Math.max(view.k, 1.8)); } else if (u) go(u.d ?? [u.cx, u.cy], Math.max(view.k, kind === 'door' ? 3 : 1.8)); else go(toMap(innerWidth / 2, innerHeight / 2), Math.max(view.k, 1.6)); kick();
 }
 const go = (p, k) => { const a = spot(), dx = (a[0] - innerWidth / 2) / k, dy = (a[1] - innerHeight / 2) / k, c = Math.cos(M.ang?.() ?? 0), s = Math.sin(M.ang?.() ?? 0); flyTo({ x: p[0] - (c * dx + s * dy), y: p[1] - (c * dy - s * dx), k }); };
+export const pinGo = go;
 export function atMe() { if (!P) return; if (M.me) { const o = M.me.to ?? M.me; go([o.x, o.y], Math.max(view.k, 2.6)); return; } if (!running()) locate(); toast('Looking for your place'); let n = 0; clearInterval(P.t); P.t = setInterval(() => { if (!P || ++n > 60) return clearInterval(P?.t); if (M.me) { clearInterval(P.t); atMe(); } }, 400); }
 const chips = (L, now, set) => h('.c9', {}, L.map(([k, t]) => h('button' + (k === now ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === now), onclick: () => { set(k); body(); } }, t)));
 function body() {

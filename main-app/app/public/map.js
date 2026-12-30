@@ -235,12 +235,14 @@ let near8 = null; function houses8(x0, y0, x1, y1, f) {
 const shown8 = u => u.en || u.dv || !(u.hush && M.guest()) && u.as || '';
 // Where every sign and its name stands at this zoom. It is worked out for the whole map and not for the screen, so nothing changes while the map moves.
 let seat8 = null;
+// A logo has one size from far and one close by, where all icons are on the map. In between it grows slowly.
+export const OUT9 = .55, IN9 = 2, logoSize = (f, n, k) => { const t = Math.min(1, Math.max(0, Math.log(k / OUT9) / Math.log(IN9 / OUT9))); return (f ?? 1) + ((n ?? 1) - (f ?? 1)) * t * t * (3 - 2 * t); };
 function seats(k) {
   const all = !!M.only, work = !all && !!M.work(), hid = M.guest(), far = !all && !M.where(), key = [k, C, S, hid, work, far, M.only, M.onlyCat, M.z, M.layer, !!M.trial].join(); if (seat8?.key === key && seat8.biz === M.biz && seat8.units === M.units) return seat8;
   const L = [], on = [], T = M.trial, quiet = new Set(), B = boxes8(), r = work ? old8(k) : size8(k); seat8 = { key, biz: M.biz, units: M.units, r, on, quiet, B }; if ((far || work && k <= .8) && !T) return seat8;
   // A logo that somebody makes bigger or smaller right now (logo.js).
-  if (T) L.push({ e: T, u: T, t: T.t, g: T.g, s: T.s, z: -1, n: 0, x: T.x, y: T.y });
-  if (M.onlyCat == null) for (const e of M.biz.values()) { const b = e.biz, mid = b.x == null; if (T && b.id === T.of || b.p && hid || all && b.t !== M.only || mid && (work || !b.w)) continue; const z = levelFor(M.icons, b.t, b.l).k; if (all || work || k >= z) L.push({ e, u: e.house, t: b.t, g: b.g, s: b.g && b.z, z, n: +b.id, mid, own: b.w && !e.house.en && !e.house.dv, x: mid ? e.house.cx : b.x, y: mid ? e.house.cy : b.y }); }
+  if (T) L.push({ e: T, u: T, t: T.t, g: T.g, s: logoSize(T.far, T.s, k), z: -1, n: 0, x: T.x, y: T.y });
+  if (M.onlyCat == null) for (const e of M.biz.values()) { const b = e.biz, mid = b.x == null; if (T && b.id === T.of || b.p && hid || all && b.t !== M.only || mid && (work || !b.w)) continue; const z = levelFor(M.icons, b.t, b.l).k; if (all || work || k >= z) L.push({ e, u: e.house, t: b.t, g: b.g, s: b.g && logoSize(b.f, b.z, k), z, n: +b.id, mid, own: b.w && !e.house.en && !e.house.dv, x: mid ? e.house.cx : b.x, y: mid ? e.house.cy : b.y }); }
   if (!all && !work) { const K = new Map(M.cats.map(c => [c.id, HOUSEKIND[c.icon]])); for (const u of M.units) { const t = u.c != null && (M.onlyCat == null || u.c === M.onlyCat) && (u.en || u.dv) && !(u.whole && !(u.hush && hid)) && K.get(u.c); if (!t) continue; const z = levelFor(M.icons, t).k; if (M.onlyCat != null || k >= z) L.push({ e: u, u, t: t === 'sports' && /\bpark\b|garden/i.test(u.en ?? '') ? 'plants' : t, z, n: 0, mid: true, own: true, x: u.cx, y: u.cy }); } }
   // Close by, nothing is left out any more: two signs on one spot are both there, one over the other.
   const free = all || work || k >= Math.min(3, top() * .6); L.sort((a, b) => a.z - b.z || a.n - b.n || (a.u.id < b.u.id ? -1 : 1));
@@ -284,7 +286,7 @@ function signsOn(c, d, P, L, vis, dark) {
 }
 // The signs of the house that is open. The one that was looked for is there at every zoom.
 function signsOf(Z, a) {
-  const Q = seats(view.k), h = Z.house ?? Z, L = Q.on.filter(o => o.u === h); if (Z.biz && !(Z.biz.p && M.guest()) && !L.some(o => o.e === Z) && (Z.biz.x != null || Z.biz.w)) L.push({ e: Z, u: h, t: Z.biz.t, g: Z.biz.g, r: Q.r * (Z.biz.z ?? 1), x: Z.cx, y: Z.cy, X: turn(Z.cx * view.k, Z.cy * view.k)[0], Y: turn(Z.cx * view.k, Z.cy * view.k)[1] }); if (!L.length) return; g.globalAlpha = a; signsOn(g, D, toScreen, L, null, true); g.globalAlpha = 1;
+  const Q = seats(view.k), h = Z.house ?? Z, L = Q.on.filter(o => o.u === h); if (Z.biz && !(Z.biz.p && M.guest()) && !L.some(o => o.e === Z) && (Z.biz.x != null || Z.biz.w)) L.push({ e: Z, u: h, t: Z.biz.t, g: Z.biz.g, r: Q.r * (Z.biz.g ? logoSize(Z.biz.f, Z.biz.z, view.k) : 1), x: Z.cx, y: Z.cy, X: turn(Z.cx * view.k, Z.cy * view.k)[0], Y: turn(Z.cx * view.k, Z.cy * view.k)[1] }); if (!L.length) return; g.globalAlpha = a; signsOn(g, D, toScreen, L, null, true); g.globalAlpha = 1;
 }
 // The sign or its name that is under the finger. Only one that is on the map now can be tapped. It gives a business, or the house of a mosque or a school.
 export const bizAt = (x, y) => {
