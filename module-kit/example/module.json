@@ -3,12 +3,12 @@
   "name": "Example",
   "icon": "star",
   "about": "Marks houses with a star. Copy this folder to start a new module",
-  "version": "1.0.0",
-  "kit": "1.7.0",
-  "needs": "2.13.0",
+  "version": "1.1.0",
+  "kit": "1.9.0",
+  "needs": "2.20.0",
   "see": "example.see",
   "rights": [
-    { "key": "example.see", "name": "See stars", "text": "Which houses have a star" },
-    { "key": "example.mark", "name": "Give stars", "text": "Add and remove stars", "needs": ["example.see"] }
+    { "key": "example.see", "name": "See stars", "text": "Which houses have a star", "menu": "all", "icon": "list" },
+    { "key": "example.mark", "name": "Give stars", "text": "Add and remove stars", "menu": "example", "icon": "star", "needs": ["example.see"] }
   ]
 }

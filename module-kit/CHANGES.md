@@ -6,6 +6,15 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.9.0
+Made together with LaamuMaps 2.20.0: a tick for every button of the menu. All of it is in section 15.
+- **A right says which button it opens** (`menu`) or under which it stands (`under`). `brings`, `hidden` and `icon` are new too. A module without them still works: its rights stand in a list of their own below its name.
+- **`split_right('{old}', 'new')`** in SQL gives a new right to everyone who had the old one.
+- **Single ticks of one person** win over the groups. `can` and `may` know it.
+- **A page can say `comes` and `why`** when it shows itself only sometimes.
+- The main app's rights `edit`, `photos` and `map` were split, see section 15. If your module asks for `map` or `edit`, look if it still means the right thing.
+- `node module-kit/check.mjs` looks if `under`, `needs` and `brings` name rights that exist.
+
 ## 1.8.0
 Made together with LaamuMaps 2.18.0: Settings in groups, similar things together.
 - **`settings` can say where a line belongs:** `at: 'people'`, `'look'`, `'public'`, `'map'` or `'houses'` puts it into that group of the app. Without `at` it stands in the group of the module, as before. Use `at` only when someone would look for it there. What people see without signing in belongs to `'public'`. A module that uses `at` writes `"kit": "1.8.0"` and `"needs": "2.18.0"`.
