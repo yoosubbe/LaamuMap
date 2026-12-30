@@ -39,7 +39,7 @@ export function stepRoutes({ on, need, q, tx, log, changed, learn, fit }) {
     if (okPlace(P)) { const u = metresPerUnit(P), m = p => fromLl(P, ...p).map(v => r1(v * u)), I = await ROADS.isles(q), nm = await ROADS.names(q), blocks = X.o.B.flatMap(b => b.S);
       for (const r of await wishes(q)) { const i = I(r.points); if (!can(user, 'map', i) || Z.road(i) === 'no') continue; const a = r.points.map(m), b = r.wish.p.map(m), all = [...a, ...b], bx = [0, 1].map(k => Math.min(...all.map(p => p[k])) - 15).concat([0, 1].map(k => Math.max(...all.map(p => p[k])) + 15)), n = nm(r.points), W = r.wish.dw;
         O.push({ key: `r${r.id}`, kind: 'road', isle: i, step: 'roads', checked: Z.state(i, 'roads') === 'ok', title: n ?? 'A road without a name', say: [r.wish.m >= 1 && `It should be moved up to ${r1(r.wish.m)} m.`, W && `It should be ${Math.abs(W)} m ${W > 0 ? 'wider' : 'smaller'}.`].filter(Boolean).join(' '), drives: r.wish.n, line: true, now: [a], then: [b], near: blocks.filter(s => s.b[0] * u < bx[2] && s.b[2] * u > bx[0] && s.b[1] * u < bx[3] && s.b[3] * u > bx[1]).slice(0, 400).map(s => s.p.map(p => p.map(v => r1(v * u)))), box: bx }); } }
-    for (const { w, ...a } of await fit.asks(Z)) { const i = Z.of.get(w); if (can(user, 'map', i)) O.push({ ...a, kind: 'bent', isle: i, step: Z.state(i, 'points') === 'ok' ? 'points' : 'drawing', checked: true }); }
+    for (const { w, ...a } of await fit.asks(Z)) { const i = Z.of.get(w); if (can(user, 'map', i)) O.push({ ...a, kind: 'bent', isle: i, step: a.room || Z.state(i, 'points') === 'ok' ? 'points' : 'drawing', checked: !a.room }); }
     return { asks: O, blocks: B };
   });
   // The roads of an island: how much of them was driven. From the open map, which has all roads.

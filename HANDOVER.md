@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.24.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.25.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -494,6 +494,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.22.0 | People stay signed in until 90 days without use. Limits for devices, for a group or one person. Everyone sees their devices and can sign one out |
 | 2.23.0 | Drawings bend to his points and drives, on every island. Blue broken lines where nobody confirmed a block yet. Came inside 2.24.0 |
 | 2.24.0 | Steps for each island, one list of everything that changed by itself, going back |
+| 2.25.0 | A block moves by itself only onto empty land. Waiting for approval: the corrected version beside all earlier ones |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -529,6 +530,14 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.25.0: empty land, and versions to approve
+His words (30 December 2026): "if there is empty area for the blocks to move, the app can move it, but keep a record of it, it can show the corrected version and earlier versions in the waiting for approval tab". Sample approved with "yes like this".
+- A block with empty land moves by itself. "Waiting for approval" (Settings, Islands) then shows the corrected version and all earlier ones. Approve keeps it (`map_moves.approved_at`, `approved_by`). Go back, or tap an earlier version and "Use this one", undoes the newer moves with the same undo as the list of changes.
+- A block that would lie on another block or in the sea stays, and the page asks: "Leave it" or "Move it" (orange: what is in the way). The roads around it stay open: the move fades out beside it (`calm` in `room.js`).
+- More than 15 square metres count, and 5 m over the shore line do not. A block that lies more than a quarter "in the sea" already is on land that was filled up later: the shore is not asked there (Maabaidhoo has one).
+- Moves made before this update that nobody confirmed also wait there, with their versions.
+- Tests: `room.mjs`, `versions.mjs`, `versionsui.py`. `shape.mjs` now accepts a question about a single block after the drawing got its shape (1.8 m, from the noise in the invented drives; it was so before 2.24.0 too).
 
 ## Built in 2.24.0: steps for each island
 His words (30 December 2026): "make sure the app is adjuting blocks as it gets enough data for the places i allowed, can you keep a settings or something like that for me to chose between no drawing, map drawn, points not marked, roads are unsure or not adjusted with actual data etc.. so once i check every step. so it can focus on the next step but keep all the other checked steps open for corrections, i will approve the changes of checked once, i will need to see the automatic changes an be able to revert back 3 or for steps", then "build" to the pictures in `map-steps/` of the project files. 2.23.0 was never published alone, both came as 2.24.0.
