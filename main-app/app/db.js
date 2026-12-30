@@ -134,6 +134,7 @@ export async function open(opts) {
   if (!had.has('033')) await tx(async t => { await t(fs.readFileSync(here('033.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('033')"); if (before) nothingLost(before, await countAll(t)); });
   // Free accounts, and what somebody may use in one day.
   if (!had.has('032')) await tx(async t => { await t(fs.readFileSync(here('032.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('032')"); if (before) nothingLost(before, await countAll(t)); });
+  if (!had.has('034')) await tx(async t => { await t(fs.readFileSync(here('034.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('034')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

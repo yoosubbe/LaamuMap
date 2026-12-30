@@ -1,5 +1,6 @@
 // Businesses in a house: the list on the house, the window of one business, the form, and the pin that shows where it is.
 import { h, put, icon, api, toast, form, input, select, card, sw, btn, page, closePage, clean, safe, ask, seg, share, mayLeave } from './ui.js';
+import { TYPES, GROUPS, CELL, COLS, cellOf, kindOf } from './kinds.js';
 import { M, find, title, KIND, partsOf, unitOf, hit, kick, toMap, toScreen } from './map.js';
 import { able } from './where.js';
 import { okPlace } from './geo.js';
@@ -10,7 +11,10 @@ import { within } from './cut.js';
 // The own name of the house, when it has one.
 export const placeName = u => u.en || u.dv || (u.n ? `Plot ${u.n}` : '');
 const A = () => G.app, bad = m => { throw Error(m); }, bdi = t => h('bdi', {}, t);
-export const badge = (t, s = 40) => h('i.bub', { style: `width:${s}px;height:${s}px;background:${KIND[t][2]};border-radius:${s * .32}px` }, icon(KIND[t][1], s * .5));
+// The picture of a type.
+const ROWS = Math.ceil(TYPES.length / COLS); export const badge = (t, s = 40) => { const [x, y] = cellOf(t); return h('i.kp9', { 'aria-hidden': 'true', style: `width:${s}px;height:${s}px;background-size:${COLS * s}px ${ROWS * s}px;background-position:${-x * s}px ${-y * s}px` }); };
+// The types in their groups, to choose one. L: only these.
+export const kindGrid = (L, now, pick, s = 44) => GROUPS.map(g => [g, L.filter(k => KIND[k][3] === g)]).filter(x => x[1].length).map(([g, G9]) => [h('.gh', {}, g), h('.kg9', {}, G9.map(k => h('button' + (k === now ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === now), onclick: () => pick(k) }, badge(k, s), KIND[k][0])))]);
 
 /* ---------- lines that modules give, such as meters ---------- */
 export const linesOf = (u, a, b) => a && A().me() ? call('rows', u, a, b).filter(x => x && (x.rows?.length || x.add)) : [];
@@ -25,13 +29,13 @@ const state = b => { const o = openNow(b); return o ? o.on ? [', ', h('span.on9'
 // "plain" is the list as everyone sees it.
 export function bizList(u, a, plain) {
   const L0 = a?.biz ?? (u.b ?? []).map(b => ({ id: b.id, en: b.en, dv: b.dv, type: b.t, public: !b.p })), ed = !plain && A().can('edit', u) && !A().offline(), L = plain ? L0.filter(b => b.public !== false) : L0, add = ed && !u.loose && !u.biz; if (!L.length && !add) return null;
-  return h('.rws', {}, L.length > 0 && h('.gh', {}, u.place ? 'In this place' : 'In this house'), h('.card', {}, L.map(b => h('button.it', { type: 'button', onclick: () => { const e = find('b' + b.id); if (ed) A().leaving(() => bizForm(u, b, a)); else A().open(e, false); } }, badge(b.type, 36), h('div', {}, h('b', { dir: 'auto' }, b.en || b.dv), h('small', {}, KIND[b.type][0], state(b), b.public === false && ', not public')), icon('next', 17))), add && h('button.it.add9', { type: 'button', onclick: () => A().leaving(() => placeBiz(u)) }, h('i.gi', {}, icon('plus', 19)), h('div', {}, h('b', {}, 'Add a business')))));
+  return h('.rws', {}, L.length > 0 && h('.gh', {}, u.place ? 'In this place' : 'In this house'), h('.card', {}, L.map(b => h('button.it', { type: 'button', onclick: () => { const e = find('b' + b.id); if (ed) A().leaving(() => bizForm(u, b, a)); else A().open(e, false); } }, badge(b.type, 36), h('div', {}, h('b', { dir: 'auto' }, b.en || b.dv), h('small', {}, kindOf(b.type)[0], state(b), b.public === false && ', not public')), icon('next', 17))), add && h('button.it.add9', { type: 'button', onclick: () => A().leaving(() => placeBiz(u)) }, h('i.gi', {}, icon('plus', 19)), h('div', {}, h('b', {}, 'Add a business')))));
 }
 
 /* ---------- the window of one business ---------- */
 export function bizCard(e, a) {
   const b = a?.biz?.find(x => x.id === e.biz.id), t = b?.type ?? e.biz.t, q = (ic, n, on) => h('button.qa', { type: 'button', onclick: on }, h('i', {}, icon(ic, 21)), n), also = b?.also ?? e.biz.o ?? [], home = e.house;
-  return [h('.hd', {}, badge(t, 46), h('div', {}, h('h2', { dir: 'auto' }, title(e)), e.en && e.dv && h('.dv', {}, e.dv), h('p.sub', {}, `${KIND[t][0]}`, placeName(home) && placeName(home) !== title(e) && [' in ', bdi(placeName(home))]), also.length > 0 && h('p.sub', {}, 'Also called ', bdi(also.join(', ')))), h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onclick: () => A().shut() }, icon('x', 17))),
+  return [h('.hd', {}, badge(t, 46), h('div', {}, h('h2', { dir: 'auto' }, title(e)), e.en && e.dv && h('.dv', {}, e.dv), h('p.sub', {}, kindOf(t)[0], placeName(home) && placeName(home) !== title(e) && [' in ', bdi(placeName(home))]), also.length > 0 && h('p.sub', {}, 'Also called ', bdi(also.join(', ')))), h('button.rb.grey', { type: 'button', 'aria-label': 'Close', onclick: () => A().shut() }, icon('x', 17))),
     b && shopBox(b), h('.act', {}, G.ok('way') && btn('Show direction', 'nav', () => A().way(e)), h('button.sq', { type: 'button', 'aria-label': 'Share', title: 'Share', onclick: () => share(title(e), e.id) }, icon('share', 20), !G.ok('way') && 'Share')),
     h('.qs', {}, b?.phone && h('a.qa', { href: 'tel:' + b.phone.replace(/[^\d+]/g, '') }, h('i', {}, icon('phone', 21)), 'Call'), (home.en || home.dv) && q('home', home.place ? 'The place' : 'The house', () => A().open(home, false)))];
 }
@@ -66,7 +70,7 @@ export const hoursBox = (t, n, v) => { const [x, y] = v && v !== 'closed' ? v.sp
 export const hoursIn = (f, n, t) => f.get(n) === 'closed' ? 'closed' : f.get(n) !== 'times' ? '' : (f.get(n + '1') && f.get(n + '2') || bad(`Write both times for ${t}.`)) && `${f.get(n + '1')}-${f.get(n + '2')}`;
 export function bizForm(u, b, a, at) {
   if (u?.alone || u?.house?.alone) u = null; // it stands by itself
-  const v = { type: 'shop', public: true, also: [], ...b, ...at }; let type = v.type, move = null; const kinds = h('.c9'), draw = () => put(kinds, Object.entries(KIND).map(([k, [n, ic]]) => h('button' + (k === type ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === type), onclick: () => { type = k; draw(); } }, icon(ic, 17), n))); draw();
+  const v = { type: 'shop', public: true, also: [], ...b, ...at }; let type = v.type, move = null, wide9 = !b; const kinds = h('.kf9'), draw = to => { put(kinds, h('button.it', { type: 'button', 'aria-expanded': String(wide9), onclick: () => { wide9 = !wide9; draw(true); } }, badge(type, 44), h('div', {}, h('b', {}, kindOf(type)[0]), h('small', {}, wide9 ? 'Choose what it is' : 'Tap to change')), icon('chev', 18)), wide9 && kindGrid(TYPES, type, k => { type = k; wide9 = false; draw(true); })); if (to) kinds.firstChild.focus({ preventScroll: true }); }; draw();
   const show = id => { const e = find('b' + id); if (e) e.house?.alone ? A().open(e, true, true) : A().open(e.house ?? e, true); }, hint = t => h('p.hint', {}, t);
   const f = form(b ? 'Save' : u ? 'Add the business' : 'Add the place', async f => {
     const o = { en: f.get('en'), dv: f.get('dv'), also: f.get('also'), type, phone: f.get('phone'), week: hoursIn(f, 'w', 'Saturday to Thursday'), friday: hoursIn(f, 'f', 'Friday'), note: f.get('note'), public: !!f.get('public'), whole: !!v.whole, x: v.x, y: v.y }; let house = u?.id; if (!o.en.trim() && !o.dv.trim()) bad(u ? 'Write the name of the business.' : 'Write the name of the place.');

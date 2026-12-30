@@ -2,8 +2,9 @@
 import { $, drawing, lifted } from './ui.js';
 import { within, onEdge } from './cut.js';
 import { metresPerUnit, fromLl } from './geo.js';
+import { KIND, CELL, cellOf, kindOf } from './kinds.js';
 import { beside, closest, openShape, ownShore } from './measure.js';
-export const M = { shapes: [], driven: [], words: [], byId: new Map(), places: new Map(), loose: new Map(), biz: new Map(), roads: [], units: [], cats: [], sel: null, picks: null, hits: new Set(), fill: () => null, fade: null, guest: () => false, dots: false, preview: false, layer: 'my', place: null, islands: [], maxZoom: 20, nets: [], line: null, z: 1 };
+export const M = { shapes: [], driven: [], words: [], byId: new Map(), places: new Map(), loose: new Map(), biz: new Map(), roads: [], units: [], cats: [], sel: null, picks: null, hits: new Set(), only: null, fill: () => null, fade: null, guest: () => false, dots: false, preview: false, layer: 'my', place: null, islands: [], maxZoom: 20, nets: [], line: null, z: 1 };
 const cv = $('map'), g = cv.getContext('2d'); let off = document.createElement('canvas'), o = off.getContext('2d'), off2 = null;
 let W = 0, H = 0, D = 1, lines = [], texts = new Map(), loose = [], plain = false, lim = { x0: 0, x1: 1e4, y0: 0, y1: 9e3 };
 export const view = { x: 5000, y: 5400, k: .3 };
@@ -128,8 +129,7 @@ function shore(c, vis) {
 function drivenRoads(c) { const t = c.getTransform(), k = Math.hypot(t.a, t.b), L = laidOM ? M.own : M.driven.filter(d => !d.h); if (!L.length) return; c.lineJoin = c.lineCap = 'round'; for (const [col, by] of [[LAND.line, 1.6], [LAND.road, 0]]) { c.strokeStyle = col; for (const d of L) { c.lineWidth = Math.max(d.u, 2.4 / k) + by / k; c.stroke(d.path); } } }
 // Is a spot on land that a drawing shows, also away from its plots?
 export const onLand = (x, y) => { own9 ??= document.createElement('canvas').getContext('2d'); return !!coast && own9.isPointInPath(coast, x, y, 'evenodd') || grounds.some(p => own9.isPointInPath(p, x, y, p.rule)); };
-// What a business is: its name, icon and colour.
-export const KIND = { shop: ['Shop', 'shop', '#bfe0f0'], cafe: ['Café', 'cup', '#ffd59b'], restaurant: ['Restaurant', 'food', '#ffc9a3'], other: ['Other business', 'star', '#dbe4ea'], place: ['Place', 'pin', '#f3e3ad'] };
+export { KIND };
 // The point inside an area that is farthest from its edges.
 const heart = s => { let b = [s.cx, s.cy, -1]; for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const x = s.x0 + (s.x1 - s.x0) * i / 16, y = s.y0 + (s.y1 - s.y0) * j / 16; if (!within(s.p, x, y)) continue; const d = onEdge(s.p, x, y).d - Math.hypot(x - s.cx, y - s.cy) * .16; if (d > b[2]) b = [x, y, d]; } return b; };
 const laid = l => { const q = new Path2D(); q.addPath(new Path2D(l.d), new DOMMatrix(l.m)); return q; };
@@ -148,7 +148,7 @@ export function setMap(m, preview) {
   M.roads = (m.roads ?? []).map(r => ({ ...r, i: r.i ?? 1, kE: norm(r.en), kD: norm(r.dv), kN: nodv(norm(r.dv)) })); if (!preview) M.biz = new Map(); for (const b of m.biz ?? []) {
     // One that stands by itself: its "house" is only the spot around it.
     const u = b.a ? M.places.get(b.a) ?? M.byId.get(b.a) : { id: 'b' + b.id, alone: true, i: b.i ?? 1, w: b.d ?? (b.i > 1 ? -1 : undefined), parts: [], x0: b.x - 150, x1: b.x + 150, y0: b.y - 9, y1: b.y + 9, cx: b.x, cy: b.y }; if (!u) continue; const e = { id: 'b' + b.id, biz: b, house: u, i: u.i, w: u.w, en: b.en, dv: b.dv, h: true, parts: partsOf(u), kE: norm(b.en), kD: norm(b.dv), kN: nodv(norm(b.dv)), kO: (b.o ?? []).map(norm) }; Object.assign(e, b.x == null ? { x0: u.x0, x1: u.x1, y0: u.y0, y1: u.y1, cx: u.cx, cy: u.cy } : { x0: b.x, x1: b.x, y0: b.y, y1: b.y, cx: b.x, cy: b.y });
-    M.biz.set(e.id, e); (u.b ??= []).push({ ...b, i: KIND[b.t][1] }); if (b.w) { u.whole = b.t; if (b.p) u.hush = true; if (!u.en && !u.dv) u.as ??= b.en || b.dv; }
+    M.biz.set(e.id, e); (u.b ??= []).push({ ...b, i: kindOf(b.t)[1] }); if (b.w) { u.whole = b.t; if (b.p) u.hush = true; if (!u.en && !u.dv) u.as ??= b.en || b.dv; }
   }
   for (const l of lines) if (l.cut) { const [a, b, c, d] = l.d.match(/-?[\d.]+/g).map(Number); for (const s of M.shapes) if (onEdge(s.p, (a + c) / 2, (b + d) / 2).d < 1) s.cut = heart(s); }
   // How far every island reaches, and all of them together.
@@ -204,7 +204,7 @@ function names(c, d, P, k, V, col, only) {
   }
 }
 // The name of a house makes room for the sign of a business.
-const stepAside = u => { const t = !u.place && !u.cut && texts.get(u.id)?.[0], y = t?.y ?? u.cut?.[1] ?? u.cy, x = t?.x ?? u.cut?.[0] ?? u.cx, w = (u.x1 - u.x0) * .3, L = u.b.filter(b => b.x != null && Math.abs(b.x - x) < w + 14 && Math.abs(b.y - y) < 12); if (!L.length) return 0; const m = L.reduce((a, b) => a + b.y, 0) / L.length, up = Math.min(0, m - y - 8), down = Math.max(0, m + 14 - y), ok = v => y + v > u.y0 + 4 && y + v < u.y1 - 4; return m >= y - 2 ? ok(up) || !ok(down) ? up : down : ok(down) || !ok(up) ? down : up; };
+const stepAside = u => { const t = !u.place && !u.cut && texts.get(u.id)?.[0], y = t?.y ?? u.cut?.[1] ?? u.cy, x = t?.x ?? u.cut?.[0] ?? u.cx, w = (u.x1 - u.x0) * .3, L = u.b.filter(b => b.x != null && Math.abs(b.x - x) < w + 14 && Math.abs(b.y - y) < 12); if (!L.length) return 0; const m = L.reduce((a, b) => a + b.y, 0) / L.length, up = Math.min(0, m - y - 10.5), down = Math.max(0, m + 16.5 - y), ok = v => y + v > u.y0 + 4 && y + v < u.y1 - 4; return m >= y - 2 ? ok(up) || !ok(down) ? up : down : ok(down) || !ok(up) ? down : up; };
 // Names of roads stand along the road.
 function roadNames(c, d, P, k, vis) { c.textAlign = 'center'; c.textBaseline = 'middle'; for (const r of M.roads) for (const [x, y, a] of r.s) if (vis({ x0: x - 40, x1: x + 40, y0: y - 40, y1: y + 40 })) say(c, d, r.en || r.dv, ...P(x, y), a * Math.PI / 180, Math.min(15, 6.2 * k), 0, '#4a6377', true); }
 // Extra details of a drawing: numbers of blocks and plots, dots with numbers, measures. The server sends them only to people with the right "Settings", and only when the switch is on.
@@ -214,17 +214,27 @@ function extras(c, d, P, k, vis) {
     c.font = `${w} ${kind === 'dot' ? f * .55 : f}px Figtree,sans-serif`; if (kind === 'dot') { c.beginPath(); c.arc(0, 0, Math.max(f * .5, c.measureText(t).width / 2 + 2), 0, 7); c.fillStyle = '#26343f'; c.fill(); } else { c.strokeStyle = '#ffffffd9'; c.lineWidth = Math.max(1.5, f * .2); c.lineJoin = 'round'; c.strokeText(t, 0, 0); } c.fillStyle = col; c.fillText(t, 0, 0); c.restore(); }
 }
 // The small signs of businesses. The name stands beside the sign, on the inner side of the house.
-const sized = k => Math.min(12, Math.max(7, 4.6 * k)) * Math.sqrt(M.z), signed = b => b.x != null || !b.w;
+const sized = k => Math.min(17, Math.max(9.5, 6.4 * k)) * Math.sqrt(M.z), signed = b => (b.x != null || !b.w) && (!M.only || b.t === M.only);
+// The pictures are on one sheet, which is loaded when the first sign is drawn. Every sign is made once for its size, with its white circle and its shadow, and then only copied: that is quick on old phones too.
+let sheet9 = null; const signs9 = new Map();
+function sign(t, r, d) {
+  if (!sheet9) { sheet9 = new Image(); sheet9.onload = () => { signs9.clear(); redraw(); }; sheet9.src = new URL('./kinds.webp', import.meta.url).href; }
+  const R = Math.max(1, Math.round(r * d * 2) / 2), key = t + R, old = signs9.get(key); if (old) return old; if (signs9.size > 160) signs9.clear();
+  const e = document.createElement('canvas'), n = Math.ceil(R + 6 * d), c = e.getContext('2d'); e.width = e.height = 2 * n; c.translate(n, n); c.beginPath(); c.arc(0, 0, R, 0, 7); c.fillStyle = '#fff'; c.shadowColor = '#1726325a'; c.shadowBlur = 4 * d; c.shadowOffsetY = d; c.fill(); c.shadowColor = 'transparent';
+  if (sheet9.complete && sheet9.naturalWidth) { const [x, y] = cellOf(t), s = R * 1.56; c.imageSmoothingQuality = 'high'; c.drawImage(sheet9, x * CELL, y * CELL, CELL, CELL, -s / 2, -s / 2, s, s); }
+  else { const q = R * 1.1 / 24; c.scale(q, q); c.translate(-12, -12); c.strokeStyle = '#26343f'; c.lineWidth = 2.2; c.lineCap = c.lineJoin = 'round'; c.stroke(drawing(kindOf(t)[1])); }
+  signs9.set(key, e); return e;
+}
 function shopSigns(c, d, P, k, vis, dark) {
-  for (const e of M.biz.values()) { const b = e.biz, u = e.house; if (b.p && M.guest() || !signed(b) || !vis({ x0: b.x - 30, x1: b.x + 30, y0: b.y - 9, y1: b.y + 9 })) continue; const [x, y] = P(b.x, b.y), r = sized(k), [, ic, col] = KIND[b.t]; c.save(); c.setTransform(d, 0, 0, d, x * d, y * d);
-    c.beginPath(); c.arc(0, 0, r + 1.6, 0, 7); c.fillStyle = '#fff'; c.shadowColor = '#1726325a'; c.shadowBlur = 4 * d; c.fill(); c.shadowColor = 'transparent'; c.shadowBlur = 0; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fillStyle = col; c.fill(); const q = r * 1.25 / 24; c.save(); c.scale(q, q); c.translate(-12, -12); c.strokeStyle = '#26343f'; c.lineWidth = 2.2; c.lineCap = c.lineJoin = 'round'; c.stroke(drawing(ic)); c.restore();
+  for (const e of M.biz.values()) { const b = e.biz, u = e.house; if (b.p && M.guest() || !signed(b) || !vis({ x0: b.x - 30, x1: b.x + 30, y0: b.y - 9, y1: b.y + 9 })) continue; const [x, y] = P(b.x, b.y), r = sized(k), s9 = sign(b.t, r, d); c.save(); c.setTransform(d, 0, 0, d, x * d, y * d);
+    c.drawImage(s9, -s9.width / 2 / d, -s9.height / 2 / d, s9.width / d, s9.height / d);
     const own = b.w && !u.en && !u.dv; e.lw = 0; if (k > 1.5 && !own) { const t = b.en || b.dv, th = /[\u0780-\u07bf]/.test(t); let f = Math.min(12.5, 4.5 * k) * M.z * (th ? 1.15 : 1); const F = () => c.font = `${th ? 400 : 650} ${f}px ${th ? 'Faruma,Thaana' : 'Figtree'},sans-serif`; F(); const left = P(u.cx, u.cy)[0] < x - 3, room = Math.max(40, (left ? b.x - u.x0 : u.x1 - b.x) * k - r - 8); let w = c.measureText(t).width; const wide = 2 * Math.min(b.x - u.x0, u.x1 - b.x) * k - 6, low = w > room && wide > room * 1.15, most = low ? wide : room; if (w > most) { f = Math.max(f * .62, f * most / w); F(); w = c.measureText(t).width; }
       // No room beside the sign: the name goes under it.
       c.textAlign = low ? 'center' : left ? 'right' : 'left'; c.direction = 'ltr'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = dark ? '#435d70' : '#ffffffe6'; c.lineJoin = 'round'; const X = low ? 0 : (left ? -1 : 1) * (r + 4), Y = low ? r + f * .72 : .5; c.strokeText(t, X, Y); c.fillStyle = dark ? '#fff' : '#17212a'; c.fillText(t, X, Y); e.lw = low ? 0 : (left ? -1 : 1) * (r + 4 + w); }
     c.restore(); }
 }
 // The business whose sign or name is under the finger.
-export const bizAt = (x, y) => { if (view.k < .8 || M.layer === 'google') return null; let best = null; for (const e of M.biz.values()) { if (!signed(e.biz) || e.biz.p && M.guest()) continue; const [a, b] = toScreen(e.biz.x, e.biz.y), r = sized(view.k) + 7, d = Math.hypot(x - a, y - b), on = d < r || e.lw && Math.abs(y - b) < 11 && (e.lw > 0 ? x > a && x < a + e.lw : x < a && x > a + e.lw); if (on && (!best || d < best.d)) best = { e, d }; } return best?.e ?? null; };
+export const bizAt = (x, y) => { if (view.k < .8 && !M.only || M.layer === 'google') return null; let best = null; for (const e of M.biz.values()) { if (!signed(e.biz) || e.biz.p && M.guest()) continue; const [a, b] = toScreen(e.biz.x, e.biz.y), r = sized(view.k) + 7, d = Math.hypot(x - a, y - b), on = d < r || e.lw && Math.abs(y - b) < 11 && (e.lw > 0 ? x > a && x < a + e.lw : x < a && x > a + e.lw); if (on && (!best || d < best.d)) best = { e, d }; } return best?.e ?? null; };
 // The road whose name is under the finger.
 export const roadNameAt = (x, y) => { if (view.k < .7) return null; let best = null; for (const r of M.roads) for (const [X, Y, a] of r.s) { const [p, q] = toScreen(X, Y), t = a * Math.PI / 180 + Math.atan2(S, C), u = (x - p) * Math.cos(t) + (y - q) * Math.sin(t), v = Math.abs((y - q) * Math.cos(t) - (x - p) * Math.sin(t)), w = Math.min(15, 6.2 * view.k) * .3 * (r.en || r.dv).length + 6; if (Math.abs(u) < w && v < 14 && (!best || v < best.v)) best = { r, v }; } return best?.r ?? null; };
 // The broken blue edge of blocks that nobody confirmed yet by a drive or a point. It fades as the place gets surer. Only people who work on the map get it (fit.js).
@@ -270,7 +280,7 @@ function render1() {
   if (M.nets.length) { world(o, d, w, h, view.x, view.y, k); net(o, k, M.nets); if (k > .45) sampleMarks(o, d, P, k, M.nets); }
   if (M.dots && k > .5) { o.setTransform(d, 0, 0, d, 0, 0); o.fillStyle = '#d98a00'; for (const u of V) if (u.h && !u.en && !u.dv && !u.as) { o.beginPath(); o.arc(...P(u.cx, u.cy), Math.min(3.2, 1.5 * k + 1), 0, 7); o.fill(); } }
   M.looks?.(L, T, R, B, k);
-  if (k > .8 && nm && M.biz.size && !M.preview) { o.globalAlpha = Math.min(1, (k - .8) / .2); shopSigns(o, d, P, k, vis); o.globalAlpha = 1; }
+  if ((k > .8 || M.only) && nm && M.biz.size && !M.preview) { o.globalAlpha = M.only ? 1 : Math.min(1, (k - .8) / .2); shopSigns(o, d, P, k, vis); o.globalAlpha = 1; }
   if (M.mark9) stamp(o, d, P, k, L, T, R, B);
   o.setTransform(1, 0, 0, 1, 0, 0); if (stale) { back = null; wait9 = performance.now() + 600; setTimeout(kick, 650); } stale = false; drawn = performance.now();
 }
