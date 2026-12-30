@@ -135,6 +135,8 @@ export async function open(opts) {
   // Free accounts, and what somebody may use in one day.
   if (!had.has('032')) await tx(async t => { await t(fs.readFileSync(here('032.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('032')"); if (before) nothingLost(before, await countAll(t)); });
   if (!had.has('034')) await tx(async t => { await t(fs.readFileSync(here('034.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('034')"); if (before) nothingLost(before, await countAll(t)); });
+  // Every place can have its own level on the map.
+  if (!had.has('035')) await tx(async t => { await t(fs.readFileSync(here('035.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('035')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

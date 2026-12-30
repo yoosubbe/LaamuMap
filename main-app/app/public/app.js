@@ -1,6 +1,6 @@
 // The map itself: search, houses, names, the menu, signing in. Everything else is in its own file or in a module.
 import { lifted, $, h, put, icon, toast, store, api, apiMap, hook, safe, ask, form, input, select, sw, btn, page, closePage, mayLeave, clean, share, seg, num } from './ui.js';
-import { TYPES, kindOf } from './kinds.js';
+import { TYPES, HOUSEKIND, kindOf } from './kinds.js';
 import { M, bizAt, roadNameAt, setMap, setBlue, find, unitOf, partsOf, title, norm, nodv, redraw, kick, select as pick, show, home, homeNext, isleAt, zoomBy, pad, blockOf, view, toScreen, boxOf, atFit, lineAt, start, atStart, LAND, MARK } from './map.js';
 import { app, mods, call, callEach, of, openMods, saveMods, keptMods, dropMods, sendLeft } from './mods.js';
 import { setNames, called, groupOf, keyOf, inMenu } from './menu.js';
@@ -26,7 +26,7 @@ import { collect, collectEnd, collectLeave, collectTap, collectTick } from './co
 import { change, changeEnd, changeTap } from './change.js';
 import { pinStart, pinEnd, pinning, pinTap, pinTick, minePage, signs, roadAt, roadCard } from './ask.js';
 import { popUp, popOff, popPlace, fixesPage, markLine } from './pop.js';
-import { bizList, bizCard, bizForm, placeBiz, addPlace, rowsBox, linesOf, badge, kindGrid, placeName, askEntrance, hoursBox, hoursIn } from './biz.js';
+import { bizList, bizCard, bizForm, placeBiz, addPlace, rowsBox, linesOf, badge, face, kindGrid, placeName, askEntrance, hoursBox, hoursIn } from './biz.js';
 import { roadShow, roadEdit, roadPin, splitBlock } from './areas.js';
 import { alike, mergePair, undoMerge } from './names.js';
 import { panelSet, panelDraw, panelOff, panelOn, toFront } from './panel.js';
@@ -39,6 +39,8 @@ const can = (r, at) => { if (!me?.rights.includes(r)) return false; const L = me
 // The ways to use the map. The first ones belong to the map, the others come from modules.
 // View is the same for everyone, signed in or not. What only some people may see or change is in Names and in the modes of the modules.
 const seesMore = () => !offline && can('house');
+// Where a module works, or houses are chosen, no signs of mosques and schools come over the colours.
+M.work = () => !['view', 'edit'].includes(mode) || !!picker || choosing || !!marking;
 M.guest = () => mode === 'view' && !M.preview && !picker;
 const OWN = [{ id: 'view', name: 'View', about: 'Find a house, shop or road', icon: 'eye', can: () => true }, { id: 'edit', name: 'House details', about: 'Names, shops and marks', icon: 'pen', can: seesMore }, { id: 'place', name: 'Set map position', about: 'Fit it to the real place', icon: 'pin', can: () => can('position', 'all') && !offline && able() }, { id: 'collect', name: 'Collect map data', about: 'Draw and check roads by driving', icon: 'way', can: () => can('collect', 'all') && !offline }, { id: 'change', name: 'Edit the map', about: 'Move, split, join and draw', icon: 'change', can: () => can('editmap') && !offline }];
 const alone = k => ['place', 'collect', 'change'].includes(k); // these have the whole screen
@@ -121,7 +123,7 @@ function topBar() {
     const near = M.where() || M.last || 1, far = u => new Set(M.units.map(x => x.i)).size > 1 && h('span.isn', {}, isleName(u.i)), q = norm(inp.value), th = /[\u0780-\u07bf]/.test(q), q2 = nodv(q), score = u => { const v = base9(u); if (v < 9) return v; if (u.kO?.some(k => k.startsWith(q))) return 1.5; if (u.kO?.some(k => k.includes(q))) return 1.7; return u.biz && q.length > 2 && wordsOf(u.biz.t).some(k => k.startsWith(q)) ? 3 : 9; }, base9 = u => th ? u.kD.startsWith(q) ? 0 : u.kD.includes(q) ? 1 : q2 && u.kN.includes(q2) ? 2 : 9 : u.kE.startsWith(q) ? 0 : u.kE.includes(q) ? 1 : u.n && u.n === inp.value.trim() ? 2 : 9;
     L = q ? [...M.units.filter(u => u.h && !(u.loose && M.guest())), ...[...M.biz.values()].filter(e => !(e.biz.p && M.guest()))].map(u => [score(u), u]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || (b[1].i === near) - (a[1].i === near) || title(a[1]).localeCompare(title(b[1]))).map(x => x[1]) : []; on = 0; M.hits = new Set(capped('search') ? [] : L.map(u => u.house?.id ?? u.id)); const R = q ? M.roads.filter(r => th ? r.kD.includes(q) || q2 && r.kN.includes(q2) : r.kE.includes(q)).sort((a, b) => (th ? b.kD.startsWith(q) - a.kD.startsWith(q) : b.kE.startsWith(q) - a.kE.startsWith(q)) || (a.en ?? '').localeCompare(b.en ?? '')) : []; clear.hidden = !inp.value && !document.body.classList.contains('finding'); drop.hidden = !q; redraw();
     const also = u => { const i = th ? -1 : 0; if (i + base9(u) > 8 || base9(u) > 8) { const k = u.kO?.findIndex(x => x.includes(q)) ?? -1; if (k > -1) return h('small', {}, 'Also called ', h('bdi', {}, (u.biz ?? u).o[k])); } return u.biz ? h('small', {}, kindOf(u.biz.t)[0], placeName(u.house) && placeName(u.house) !== title(u) && [' in ', h('bdi', {}, placeName(u.house))]) : null; };
-    put(drop, L.length + R.length ? [L.slice(0, 40).map((u, i) => h('button.res' + (i ? '' : '.on'), { type: 'button', onclick: () => choose(u) }, u.biz ? badge(u.biz.t) : bubble(u, 40, 19), h('div', {}, h('b', { dir: 'auto' }, title(u)), also(u) ? also(u) : u.en && u.dv ? h('span.dv', {}, u.dv) : u.n && h('small', {}, `Plot ${u.n}`)), far(u), icon('next', 17))), L.length > 40 && h('p.none', {}, capped('search') ? `${L.length - 40} more. Type more letters.` : `${L.length - 40} more are lit up on the map.`), R.slice(0, 8).map((r, i) => h('button.res' + (i || L.length ? '' : '.on'), { type: 'button', onclick: async () => { drop.hidden = true; inp.blur(); finding(false); M.hits = new Set(); redraw(); if (await allow('search', 'r' + r.id)) goRoad(r); } }, h('i.bub', { style: 'width:40px;height:40px;background:#dfe7ec' }, icon('way', 19)), h('div', {}, h('b', { dir: 'auto' }, r.en || r.dv), h('small', {}, r.en && r.dv ? ['Road, ', h('bdi', {}, r.dv)] : 'Road')), far(r), icon('next', 17)))] : h('p.none', {}, 'No house found. Try fewer letters.'));
+    put(drop, L.length + R.length ? [L.slice(0, 40).map((u, i) => h('button.res' + (i ? '' : '.on'), { type: 'button', onclick: () => choose(u) }, u.biz ? face(u.biz.t, u.biz.g) : bubble(u, 40, 19), h('div', {}, h('b', { dir: 'auto' }, title(u)), also(u) ? also(u) : u.en && u.dv ? h('span.dv', {}, u.dv) : u.n && h('small', {}, `Plot ${u.n}`)), far(u), icon('next', 17))), L.length > 40 && h('p.none', {}, capped('search') ? `${L.length - 40} more. Type more letters.` : `${L.length - 40} more are lit up on the map.`), R.slice(0, 8).map((r, i) => h('button.res' + (i || L.length ? '' : '.on'), { type: 'button', onclick: async () => { drop.hidden = true; inp.blur(); finding(false); M.hits = new Set(); redraw(); if (await allow('search', 'r' + r.id)) goRoad(r); } }, h('i.bub', { style: 'width:40px;height:40px;background:#dfe7ec' }, icon('way', 19)), h('div', {}, h('b', { dir: 'auto' }, r.en || r.dv), h('small', {}, r.en && r.dv ? ['Road, ', h('bdi', {}, r.dv)] : 'Road')), far(r), icon('next', 17)))] : h('p.none', {}, 'No house found. Try fewer letters.'));
   };
   inp.addEventListener('input', () => { if (norm(inp.value).length > 1) hook.did('search'); go(); }); inp.addEventListener('focus', () => { if (inp.readOnly) return; finding(true); clear.hidden = false; if (norm(inp.value)) drop.hidden = false; });
   inp.addEventListener('keydown', e => { const c = [...drop.querySelectorAll('.res')]; if (e.key === 'Escape') { inp.value = ''; go(); inp.blur(); finding(false); } if (!c.length) return; if (e.key === 'Enter') { e.preventDefault(); c[on].click(); } if (/^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); c[on].classList.remove('on'); on = (on + (e.key === 'ArrowDown' ? 1 : c.length - 1)) % c.length; c[on].classList.add('on'); c[on].scrollIntoView({ block: 'nearest' }); } });
@@ -135,7 +137,7 @@ function topBar() {
 /* ---------- the categories ---------- */
 // One button. A tap opens the list, the cross shows everything again.
 // Under the categories of the houses stand the types of the businesses that are on the map, with their pictures.
-const sift = k => { filter = k; M.only = typeof k === 'string' ? k.slice(5) : null; };
+const sift = k => { filter = k; M.onlyCat = typeof k === 'number' && HOUSEKIND[M.cats.find(c => c.id === k)?.icon] ? k : null; M.only = typeof k === 'string' ? k.slice(5) : null; };
 function catBtn(C, K, top) {
   const c = M.only ? { name: kindOf(M.only)[0], kind: M.only } : C.find(x => x.id === filter), dot = x => x.kind ? h('i.cdot.kd9', {}, badge(x.kind, 24)) : h('i.cdot', { style: `background:${x.color}` }, icon(x.icon, 16)), set = k => { sift(k); redraw(); chips(); $('cats')?.focus({ preventScroll: true }); };
   const open = () => {
