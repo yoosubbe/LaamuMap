@@ -16,7 +16,7 @@ export default function start(app) {
     const was = colors(await setting('reading_colors')), v = Object.fromEntries(['done', 'todo', 'confirm', 'access'].map(k => [k, body[k] === undefined ? was[k] : hex(body[k])])); v.partly = v.confirm; await saveSetting(t, 'reading_colors', v); await log(t, user, 'Reading colours changed', null, null, v); return {};
   }).then(r => { changed(); return r; }));
   // What was the colour of "Partly" is now the colour of "To confirm".
-  const colors = v => ({ access: '#f3b8a4', confirm: v?.partly ?? '#ffd873', ...v });
+  const colors = v => ({ access: '#ffdb70', confirm: v?.partly ?? '#93bdf3', ...v });
   const meters = (id, user, island) => q(`SELECT m.id::int,${can(user, 'contacts', island) ? 'm.phone,' : ''}m.kind,m.label,m.meter_number number,m.fee,m.sub,m.business::int,m.phases ph,m.ctype,${CODE_COLS},m.net,m.look,m.list_name ln,${hidden(user)} hid,(${historySql(14, user)}) h FROM meters m ${CODE} WHERE m.address_id=$1 AND m.active ORDER BY m.kind,m.id`, [id]);
   return {
     house: async ({ user, id, island }) => can(user, 'meters', island) ? { meters: await meters(id, user, island) } : null,

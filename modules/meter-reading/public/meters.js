@@ -1,7 +1,7 @@
 // The meters of a house: adding and changing them.
 import { $, h, put, icon, api, toast, form, input, sw, seg, select, item, card, btn, page, closePage, clean, mayLeave, ask, safe, shrink, title, redraw, num, norm, find, M, app } from '../../kit.js';
 import { rowText, rowEnd } from './history.js';
-import { loadMonth, shopOf, helper, lookAt, touch } from './read.js';
+import { R, loadMonth, shopOf, helper, lookAt, touch } from './read.js';
 import { nearer, finder, tabs, EDIT, DELETE } from './parts.js';
 import { pickers } from './gallery.js';
 export const kindName = m => { const k = m.kind === 'water' ? 'Water' : 'Electricity'; return !m.label || m.label.toLowerCase() === k.toLowerCase() ? k : m.kind === 'water' ? `${k}, ${m.label}` : m.label; };
@@ -67,11 +67,13 @@ function meterForm(u, L, m, { back, done, first = '', shop = null, want = null, 
 const oldTel = (a, L) => L.length ? '' : (a.details ?? []).find(d => /^contact number$/i.test(d.label))?.value ?? '';
 export async function meterCard(u) {
   const a = await api('GET', 'address/' + u.id); if (app.now() !== 'meters' || M.sel !== u.id) return; const L = a.meters ?? [], again = safe(() => meterCard(u)), home = trip === u.id, set = preset?.id === u.id ? preset : null; trip = preset = null; if (app.front() !== u.id) app.front(u.id);
-  if (home) return meterForm(u, L, null, { first: oldTel(a, L), more: '', back: () => backToRead(u), done: () => backToRead(u) });
+  if (home) return meterForm(u, L, null, { first: oldTel(a, L), more: '', back: () => backToRead(u), done: async () => { await onMyList(u, L).catch(() => {}); return backToRead(u); } });
   const go = (m, want) => meterForm(u, L, m, { first: oldTel(a, L), want, more: 'Save, next house', back: again, done: async more => { last = u.id; await loadMetered(); app.panel(); if (!more) return meterCard(u); const n = near.sort(empty(), u.id)[0]; if (!n) { toast('Every house has a meter'); return meterCard(u); } preset = { id: n.id, kind: want }; clean(); app.open(n, false); } });
   if (set) return go(null, set.kind);
   app.sheet([app.head(u, h('p.sub', {}, L.length ? many(L.length, 'meter') : 'No meters yet')), L.length > 0 && card(L.map(m => item(ic(m), named(m, u), [m.number, tel(m.phone)].filter(Boolean).join(', '), can(EDIT, u) && icon('pen', 18), can(EDIT, u) ? () => go(m) : null, ic(m)))), !can('addmeters', u) ? h('p.hn.adl', {}, 'You cannot add meters on this island.') : [h('p.hn.adl', {}, 'Add a meter'), h('.act', {}, btn('Electricity', 'bolt', () => go(null, 'electricity'), '.soft'), btn('Water', 'drop', () => go(null, 'water'), '.soft'))]]);
 }
+// The new meter goes on the own list of who found it, so they can read it right away.
+const onMyList = async (u, L) => { const had = new Set(L.map(m => Number(m.id))), a = await api('GET', 'address/' + u.id), N = (a.meters ?? []).map(m => Number(m.id)).filter(i => !had.has(i)), now = new Set(R.meters.map(m => m.id)); if (N.length && R.month) await api('PUT', 'lists/own', { month: R.month, meters: [...(R.own?.ids ?? []).filter(i => now.has(i)), ...N] }); };
 // A meter that is missing on the way: to its form in Meters, and then back to Read.
 const backToRead = async u => { clean(); await app.mode('read'); app.open(find(u.id)); };
 export const missing = safe(async u => { await app.mode('meters'); trip = u.id; app.open(find(u.id)); });

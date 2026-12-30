@@ -48,11 +48,11 @@ export function trialRoutes({ on, need, q, tx, log, dataDir, setting, saveSettin
     j.left = []; return j;
   }
 
-  on('GET', 'trial', 'settings', async ({ user }) => {
+  on('GET', 'trial', 'meter-reading.test', async ({ user }) => {
     const L = await q(`SELECT x.id,x.kind,x.value::float AS value,x.back::float AS back,x.reason,x.note,x.taken_at at,x.photo_file IS NOT NULL photo,x.no_location_reason why,u.username by,m.kind k,m.meter_number no,${name} AS name FROM meter_reading_tests x JOIN meters m ON m.id=x.meter_id LEFT JOIN addresses a ON a.id=m.address_id JOIN users u ON u.id=x.added_by WHERE x.done_at IS NULL AND ${here(user, 'meters')} ORDER BY x.taken_at DESC LIMIT 500`), [n] = await q('SELECT count(*) FILTER (WHERE done_at IS NULL)::int n,count(*)::int all FROM meter_reading_tests');
     return { on: await state(), n: n.n, any: n.all, list: L };
   });
-  on('PUT', 'trial', 'settings', async ({ user, body }) => {
+  on('PUT', 'trial', 'meter-reading.test', async ({ user, body }) => {
     if (body.remove) {
       const F = await tx(async t => { const R = await t('DELETE FROM meter_reading_tests RETURNING photo_file f'); await log(t, user, 'Test readings deleted', `${R.length}`); return R; }); for (const f of new Set(F.map(x => x.f).filter(Boolean))) fs.rmSync(path.join(dir, f), { force: true }); return { removed: F.length };
     }

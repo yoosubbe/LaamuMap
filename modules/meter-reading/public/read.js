@@ -3,32 +3,35 @@ import { $, h, put, icon, api, toast, form, input, card, item, tag, btn, page, c
 import { between, units } from './bill.js';
 import { frame } from './frame.js';
 import { GALLERY, pickers, whenTaken, dayTime } from './gallery.js';
-export const R = { month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'given', colors: {}, all: false, left: [], people: [], open: false, test: null, changed: () => {} };
+export const R = { month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'all', colors: {}, all: false, left: [], people: [], open: false, test: null, changed: () => {} };
 // Test mode is on: no real reading shows, and what is read goes to the test readings.
 export const testMark = () => R.test && h('em.tst8', {}, 'Test');
-export const listOn = () => !!R.mine, mineOf = id => !!R.by.get(id)?.some(m => m.mine);
-export const tally = () => { const L = R.mine ? R.meters.filter(m => m.mine) : R.meters; return { all: L.length, done: L.filter(isDone).length }; };
+export const mineOf = id => !!R.by.get(id)?.some(m => m.mine);
+export const tally = () => { const L = R.meters.filter(m => m.mine); return { all: L.length, done: L.filter(isDone).length }; };
 export const thisMonth = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 7);
 // Two lists can exist side by side: the one that was given, and the reader's own.
 const setLists = j => { R.test = j?.test ?? null; R.all = !!j?.all; R.left = j?.left ?? []; R.people = j?.people ?? []; const g = j?.given ?? j?.mine; R.given = g?.ids?.length ? g : null; R.own = j?.own?.length ? { by: app.me()?.username, ids: j.own } : null; R.lists = (j?.lists ?? []).map(l => ({ ...l, key: `n:${l.own}|${l.name}` })); pickList(); };
-export function pickList(k) { if (k) R.view = k; const one = R.lists.find(l => l.key === R.view); if (!one && R.view !== 'all' && !R[R.view]) R.view = R.given ? 'given' : 'own'; R.mine = one ?? (R.view === 'all' ? null : R[R.view]); if (k) arrange(); }
+const both = () => R.given && R.own ? { ids: [...new Set([...R.given.ids, ...R.own.ids])] } : null;
+// Reading is only about the person's own lists, also for someone who may see everything. Without a list there is nothing to read.
+export function pickList(k) { if (k) R.view = k; const one = R.lists.find(l => l.key === R.view); if (!one && (R.view === 'all' ? !both() : !R[R.view])) R.view = both() ? 'all' : R.given ? 'given' : 'own'; R.mine = one ?? (R.view === 'all' ? both() : R[R.view]) ?? { ids: [] }; if (k) arrange(); }
 // The business in the house that a meter is for. When it is the whole place, the name is there already.
 export const shopOf = (m, u = find(m.a)) => { const b = m.business && u?.b?.find(b => Number(b.id) === m.business); return b && !b.w ? b.en || b.dv || '' : ''; };
 const mName = m => m.k === 'water' ? 'Water' : 'Electricity', full = m => { const k = mName(m); return [shopOf(m), k, m.l && m.l.toLowerCase() !== k.toLowerCase() && m.l].filter(Boolean).join(', '); }, unit = m => m.k === 'water' ? 'm³' : 'kWh';
 
 function arrange() {
   R.by = new Map(); const mine = R.queue.filter(q => q.user === app.me()?.username && !q.error && q.month === R.month && !!q.test === !!R.test), wait = new Map(mine.filter(q => !q.way).map(q => [q.meter, q])), later = new Map(mine.filter(q => q.way).map(q => [q.meter, q]));
-  const list = R.mine && new Set(R.mine.ids); for (const m of R.meters) { const q = wait.get(m.id); m.w = !!q; m.mine = !!list?.has(m.id); m.q = q ?? null; const v = later.get(m.id); if (m.sv === undefined) m.sv = m.vis ?? null; m.vis = v ? { id: v.id, kind: v.way === 'access' ? 'access' : 'photo', at: v.at, photo: !!v.photo, value: v.value ? +v.value : null, back: v.back ? +v.back : null, reason: v.reason, note: v.note, by: v.user, me: true, q: v } : m.sv; const L = R.by.get(m.a); if (L) L.push(m); else R.by.set(m.a, [m]); }
+  const list = new Set(R.mine?.ids ?? []), named = !!R.mine?.name; for (const m of R.meters) { const q = wait.get(m.id); m.w = !!q; m.mine = list.has(m.id); m.q = q ?? null; const v = later.get(m.id); if (m.sv === undefined) m.sv = m.vis ?? null; m.vis = v ? { id: v.id, kind: v.way === 'access' ? 'access' : 'photo', at: v.at, photo: !!v.photo, value: v.value ? +v.value : null, back: v.back ? +v.back : null, reason: v.reason, note: v.note, by: v.user, me: true, q: v } : m.sv; if (!named && !isDone(m) && m.vis?.me && m.vis.kind === 'photo') m.mine = true; const L = R.by.get(m.a); if (L) L.push(m); else R.by.set(m.a, [m]); }
+  // A photo that this person still has to confirm stays with them, also when its house left the list.
   redraw(); R.changed();
 }
 export const isDone = m => m.r || m.w;
 // todo: nobody was there. confirm: there is a photo, and the number comes later. access: nobody could get to the meter.
 export const stateOf = m => isDone(m) ? 'done' : m.vis ? m.vis.kind === 'access' ? 'access' : 'confirm' : 'todo';
-export const STATES = [['todo', 'To read'], ['confirm', 'To confirm'], ['access', 'No access'], ['done', 'Done']], stateName = Object.fromEntries(STATES), stateTone = { todo: 'td', confirm: 'wn', access: 'na9', done: 'ok' };
+export const STATES = [['todo', 'To read'], ['confirm', 'To confirm'], ['access', 'No access'], ['done', 'Done']], stateName = Object.fromEntries(STATES), stateTone = { todo: 'rd9', confirm: 'bl9', access: 'na9', done: 'ok' };
 export const WHY = { locked: 'Door locked', nobody: 'Nobody home', blocked: 'Meter blocked', other: 'Other' }, whyOf = v => v.reason === 'other' && v.note ? v.note : [WHY[v.reason], v.note].filter(Boolean).join(', ');
 // The name on the printed list, when the house is called something else.
 export const listName = (m, u = find(m.a)) => m.ln && ![u?.en, u?.dv].some(t => t && norm(t) === norm(m.ln)) ? `on the list ${m.ln}` : '';
-export const status = id => { let L = R.by.get(id); if (!L) return null; if (R.mine) { L = L.filter(m => m.mine); if (!L.length) L = R.by.get(id); } return together9(L); };
+export const status = id => { const L = R.by.get(id)?.filter(m => m.mine); return L?.length ? together9(L) : null; };
 export const together9 = L => { const S = new Set(L.map(stateOf)); return ['todo', 'confirm', 'access', 'done'].find(k => S.has(k)); };
 export const needsCheck = id => R.by.get(id)?.some(m => m.s === 'check' || m.lt > 0);
 export async function loadMonth() {
@@ -172,16 +175,16 @@ export function readPage(m, { show, back, nth, pic, access }, after) {
 }
 // Nobody could get to the meter. It stays open, and a photo or a number later in the month takes its place.
 export function accessPage(L, { show, back }, after) {
-  let why = null, photo = null, old = null; const m = L[0], u = find(m.a), L9 = locate(() => {}), shot = h('div'), way = pickers(async (p, g) => { try { const o = g ? await whenTaken(p) : null; if (g && !o) return; photo = await shrink(p); old = o; put(shot, h('.ph', {}, h('button.full', { type: 'button', 'aria-label': 'Show the whole photo', onclick: e => e.currentTarget.classList.toggle('on') }, h('img', { src: photo, alt: 'Photo of the door' })))); } catch (e) { toast(e.message); } }), note = input('A few words about why', 'note', '', { maxLength: 200, dir: 'auto' }); note.hidden = true;
-  const opts = [['locked', 'lock', 'The door or the gate is closed'], ['nobody', 'user', 'Nobody opened'], ['blocked', 'warn', 'Something stands in front of it'], ['other', 'note', 'Write a few words']].map(([k, ic, s]) => { const b = h('button.lin.opt9', { type: 'button', 'aria-pressed': 'false', onclick: () => { why = k; opts.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); note.hidden = k !== 'other'; if (k === 'other') note.querySelector('input').focus(); } }, h('i.gi', {}, icon(ic, 21)), h('div', {}, h('b', {}, WHY[k]), h('small', {}, s)), h('span.rad', {}, icon('check', 16))); return b; });
+  let why = null, photo = null, old = null; const m = L[0], u = find(m.a), L9 = locate(() => {}), shot = h('div'), way = pickers(async (p, g) => { try { const o = g ? await whenTaken(p) : null; if (g && !o) return; photo = await shrink(p); old = o; put(shot, h('.ph', {}, h('button.full', { type: 'button', 'aria-label': 'Show the whole photo', onclick: e => e.currentTarget.classList.toggle('on') }, h('img', { src: photo, alt: 'Photo of the door' })))); } catch (e) { toast(e.message); } }), note = input('Comment, always needed', 'note', '', { maxLength: 200, dir: 'auto', placeholder: 'Such as: dog in the yard, call first' });
+  const opts = [['locked', 'lock', 'The door or the gate is closed'], ['nobody', 'user', 'Nobody opened'], ['blocked', 'warn', 'Something stands in front of it'], ['other', 'note', 'Something else']].map(([k, ic, s]) => { const b = h('button.lin.opt9', { type: 'button', 'aria-pressed': 'false', onclick: () => { why = k; opts.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); } }, h('i.gi', {}, icon(ic, 21)), h('div', {}, h('b', {}, WHY[k]), h('small', {}, s)), h('span.rad', {}, icon('check', 16))); return b; });
   const cam = h('.two.up8', {}, btn('Add a photo', 'cam', way.camera, '.soft'), btn('From gallery', 'image', way.gallery, '.soft'));
-  const go = btn('Save, next house', 'check', async () => { const t = note.querySelector('input').value.trim(); if (!why) return toast('Choose why first.'); if (why === 'other' && !t) return toast('Write a few words about why.'); go.disabled = true; try { const at = old?.at ?? new Date().toISOString(); for (const x of L) await keepWork({ ...work(x, at, old ? null : L9.loc, old ? GALLERY : L9.why), way: 'access', reason: why, note: why === 'other' ? t : '', value: '', photo: photo ? photo.slice(photo.indexOf(',') + 1) : '' }); L9.stop(); clean(); R.last = m.a; after(); } catch (e) { toast(e.message); } finally { go.disabled = false; } });
+  const go = btn('Save, next house', 'check', async () => { const t = note.querySelector('input').value.trim(); if (!why) return toast('Choose why first.'); if (!t) { note.querySelector('input').focus(); return toast('Write a comment, so the next person knows.'); } go.disabled = true; try { const at = old?.at ?? new Date().toISOString(); for (const x of L) await keepWork({ ...work(x, at, old ? null : L9.loc, old ? GALLERY : L9.why), way: 'access', reason: why, note: t, value: '', photo: photo ? photo.slice(photo.indexOf(',') + 1) : '' }); L9.stop(); clean(); R.last = m.a; after(); } catch (e) { toast(e.message); } finally { go.disabled = false; } });
   show([headOf(m, title(u), 'Why no access?', back), way.files, h('.ops9', {}, opts), note, shot, cam, go]); clean(); whenGone(go, L9.stop);
 }
 export function waitPage() {
   const L = waiting(); page('Waiting to send', L.length ? `${L.length} ${L.length === 1 ? 'reading' : 'readings'} saved on this phone` : 'Everything is sent',
     L.length > 0 && !navigator.onLine && h('.note.warn', {}, icon('off', 22), h('span', {}, 'No internet. You can keep reading meters.')),
-    L.length > 0 && card(L.map(q => item(q.k === 'water' ? 'drop' : 'bolt', q.name, q.error ? `Not accepted: ${q.error}` : `${q.test ? 'Test, ' : ''}${q.label}, ${when(q.at)}`, q.way ? tag(q.way === 'access' ? 'No access' : 'To confirm', q.way === 'access' ? 'na9' : 'wn') : h('b', {}, q.value), q.error ? async () => { if (await ask('Remove this reading?', `${q.name}: ${q.error}`, 'Remove it', 'Keep it', true)) { await run('queue', 'readwrite', s => s.delete(q.id)); await loadQueue(); waitPage(); } } : null, q.k === 'water' ? 'drop' : 'bolt'))),
+    L.length > 0 && card(L.map(q => item(q.k === 'water' ? 'drop' : 'bolt', q.name, q.error ? `Not accepted: ${q.error}` : `${q.test ? 'Test, ' : ''}${q.label}, ${when(q.at)}`, q.way ? tag(q.way === 'access' ? 'No access' : 'To confirm', q.way === 'access' ? 'na9' : 'bl9') : h('b', {}, q.value), q.error ? async () => { if (await ask('Remove this reading?', `${q.name}: ${q.error}`, 'Remove it', 'Keep it', true)) { await run('queue', 'readwrite', s => s.delete(q.id)); await loadQueue(); waitPage(); } } : null, q.k === 'water' ? 'drop' : 'bolt'))),
     L.length > 0 && btn('Send now', 'up', async e => { const b = e.currentTarget; b.disabled = true; for (const q of L) if (q.error) await run('queue', 'readwrite', s => s.put({ ...q, again: true })); await loadQueue(); await flush(); if ($('page').contains(b)) waitPage(); }), !L.length && btn('Back to the map', 'map', () => closePage()));
 }
 // Choosing houses on the map for a list. have: the meters that are on the list now, for each house.
