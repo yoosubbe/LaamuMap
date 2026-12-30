@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.27.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.28.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -498,6 +498,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.25.0 | A block moves by itself only onto empty land. Waiting for approval: the corrected version beside all earlier ones |
 | 2.26.0 | Free accounts, and limits for a day: searches, directions, houses opened. Nothing changes until he chooses it in Settings, Public map |
 | 2.27.0 | The computer: one bar on top with everything in it. 35 types of businesses with 3D pictures |
+| 2.28.0 | Icons come with the zoom, by level of importance. A studio. The logo of a place as its icon |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -533,6 +534,19 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.28.0: icons by zoom, levels, a studio, logos
+His words (30 December 2026): "i want some icons to stay on the map like how google map shows", "can i add level as i go?", "yes", "also allow me to rearrange it", studio "3 is goos", "i also need to add a custom icon for some places, for an example their logo", "i want to be able to edit logos size on the map too". Pictures and speed numbers: `icons-by-zoom/` in the project files.
+- Every sign on the map has a level: from which zoom it shows. Four at the start: Always (0), Important (.3), Normal (.7), Small (1.5). The kinds and their first levels stand in `public/kinds.js` (last word of each line). What he changes is in the setting `icon_levels` { levels, kinds (only changed ones), no }. At most 8 levels, start at most zoom 4.
+- A place can have its own level (`businesses.level`, empty: like its kind). Removing an own level moves its kinds and places to the next one below. Changing the order keeps the zooms where they are, the levels change places.
+- `seats()` in `map.js` works out all signs and names for one zoom, for the whole map and not for the screen, so nothing jumps while the map moves. The one that starts first wins. From zoom 3 nothing is left out. When all islands are on the screen there are no signs.
+- In the modes of the modules, while marking and choosing houses: only businesses, from zoom .8, as in 2.27.0 (`M.work`).
+- Mosque, School, Health and Sports are categories of houses. They get a sign by the icon of their category (`HOUSEKIND`), only with a name. A name with "park" or "garden" gets the plant, not the football. One house of them can't have its own level yet, only the kind.
+- Studio: a new kind (36 kinds of businesses, 40 pictures on the sheet, 89 kB, was 78).
+- Logos: table `logos` (code = hash of the picture), `businesses.logo`, `logo_size` (0.8 to 2). The phone cuts a square JPEG of 192 points, the server takes only a square JPEG up to 512 points and 90 kB. `GET logo/<code>` answers only who gets that place on the map (`SEEN` in `businesses.js`, the same rule as the map). A logo that nobody uses is deleted.
+- Rights: levels need Settings. The level and the logo of one place need the edit right on its island.
+- New for visitors in the map answer: `icons` { levels: id and zoom, no names; kinds }, and for places they get already: `l` level, `g` logo, `z` its size.
+- Test: `levels.py`.
 
 ## Built in 2.27.0: 35 types of businesses with 3D pictures
 He asked for cafés, takeaways, carpentry, vehicle repair, groceries, retail and general shops, power house, utilities, markets, corner shop and corner café, and wrote "build everything" (30 December 2026) to the pictures in `business-icons/`.
