@@ -141,7 +141,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 **A mode:** its `id` starts with the id of the module. `{ id, name, about, chip, icon, can(), offline, follow, fill(u, s), fade(u, s), chips(), summary(), card(u), enter() }`. Only `id`, `name`, `icon` and `can` are needed.
 - `fill` gives the colour of a house, `fade` is true for a house that steps back. Colours of a module show only in its own mode.
 - `chips` is the row at the top, `summary` the card with no house chosen (call `app.sheet(..., 'sum')`), `card` the card of a house.
-- `panel()` is new in 1.1.0: a list beside the map on a computer, and cards to swipe on a phone. See section 11.
+- `panel()` is new in 1.1.0: a list beside the map on a computer, and cards to swipe on a phone. On a computer it has a cross that leaves the mode (1.11.0). See section 11.
 - `short` (1.6.0) is one word for the small buttons, such as "Reading".
 - `chip` is a shorter or clearer name for the button that leaves the mode. `follow` lets the map follow the person.
 
@@ -239,7 +239,7 @@ A house can have several businesses. Each has a number `id` that never changes a
 
 | | |
 |---|---|
-| `businesses.list(t, house)` | `[{ id, house, en, dv, type, public, whole }]`. Without `house` all of them. `type`: `'shop'`, `'cafe'`, `'restaurant'`, `'other'`, and since 1.6.2 `'place'`, something that is not a business, such as a jetty |
+| `businesses.list(t, house)` | `[{ id, house, en, dv, type, public, whole }]`. Without `house` all of them. `type`: `'shop'`, `'cafe'`, `'restaurant'` and 30 more since 1.11.0 (the keys of `public/kinds.js` of the main app), `'other'`, and `'place'`, something that is not a business, such as a jetty. Treat a type you do not know as `'other'` |
 | `businesses.get(t, id)` | One of them, or `null` |
 
 `t` may also be `app.q`. A thing of a business counts once: for the business, not for its house too. A business can be the whole place, and then the house often has no name of its own. Use the business name then.

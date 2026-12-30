@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.26.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.27.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -497,6 +497,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.24.0 | Steps for each island, one list of everything that changed by itself, going back |
 | 2.25.0 | A block moves by itself only onto empty land. Waiting for approval: the corrected version beside all earlier ones |
 | 2.26.0 | Free accounts, and limits for a day: searches, directions, houses opened. Nothing changes until he chooses it in Settings, Public map |
+| 2.27.0 | The computer: one bar on top with everything in it. 35 types of businesses with 3D pictures |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -533,7 +534,18 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
 
-## Next version: the computer, "Everything on top"
+## Built in 2.27.0: 35 types of businesses with 3D pictures
+He asked for cafés, takeaways, carpentry, vehicle repair, groceries, retail and general shops, power house, utilities, markets, corner shop and corner café, and wrote "build everything" (30 December 2026) to the pictures in `business-icons/`.
+- 35 types of businesses, in the groups Food, Shops, Services, Island. All types, names, colours, line icons and search words are in `main-app/app/public/kinds.js`; browser and server read the same list. The pictures are one sheet, `kinds.webp` (35 pictures of 112 px, 78 kB), kept on the phone with the program. Own drawings made in Blender, no outside source, no licence needed.
+- Order of `kinds.js` = order on the sheet. New type: a line in `kinds.js`, a new SQL file for `businesses_type_check`, the picture in business-icons/icons, then `python3 tools/icons.py <project files>/business-icons/icons` (needs Pillow).
+- Businesses that are there keep their type, and get the new picture of that type.
+- Map: signs are a little larger (9.5 to 17 px, was 7 to 12). Each is drawn once for its size and then copied. Before the sheet has come, the line icon shows.
+- Categories: under the house categories stand only the types that are on the map and that the person may see. Choosing one shows only these signs, at every zoom, and colours their plots (`M.only`). The form has all 35.
+- Search: name, words and Dhivehi words of the type. The Dhivehi words were written by Claude; Yoosuf has not checked them.
+- Power house and Utilities are businesses or places with a pin. The house category "Utility" stays as it was.
+- Test: `kinds.py`.
+
+## Built in 2.27.0: the computer, "Everything on top"
 His words (30 December 2026): "show me some modern ui for computer". He chose idea 1 of three pictures and then wrote "build everything". Pictures and notes: `computer-look/` in the project files. No change of the database, the server or the rights. The phone stays as it was.
 - **The bar** (`slim` in `app.js`) is still `#side.bar` with `.rl[data-g]`. New: the group `app` (Main app), and the island button stands in it. The search (`#dock`) is a separate element that `seatBar` puts over the free place `#fs9`.
 - **Too narrow or large text:** `seatBar` gives the bar `n1` (island only as a picture), `n2` (smaller names) and at last `n3` (two rows). It also sets `--t`, where the space under the bar begins. Everything on a computer is placed with `--t` and `--l`.

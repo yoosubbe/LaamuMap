@@ -6,6 +6,12 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.11.0
+Made together with LaamuMaps 2.27.0: one bar on top of a computer, and more types of businesses. Modules keep working.
+- **35 types of businesses.** `type` in `businesses.list` and `t` in `u.b` can be any key of `public/kinds.js` of the main app. More can come: treat a type you do not know as `other`. `i` in `u.b` is still a line icon.
+- **On a computer the list of `panel()` always shows in its mode** and has its own cross, which leaves the mode. The extra button on the map to open it is gone there.
+- The space for the map on a computer begins under the bar: `--t` from above, `--l` from the left. Use them if your module places something itself.
+
 ## 1.10.1
 Made together with LaamuMaps 2.26.0: free accounts. Nothing to change in a module.
 - People can register themselves, when the owner allows it. Such a **free account is a visitor for a module**: `app.me()` is empty, and `user` is empty on the server.
