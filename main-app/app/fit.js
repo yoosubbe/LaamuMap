@@ -9,9 +9,10 @@ import { OPEN } from './public/openmap.js';
 import { placeNow, moveSpots, placeOf } from './islands.js';
 import { keepOld } from './isle-file.js';
 import { blocksOf } from './learn.js';
-import { plan, moveOf, FIT } from './fitting.js';
-const CURRENT = '(SELECT id FROM map_versions WHERE is_current)', json = JSON.stringify, SAME = { a: 1, b: 0, tx: 0, ty: 0 }, r1 = v => Math.round(v * 10) / 10, r5 = v => Math.round(v * 1e5) / 1e5, rest = () => new Promise(r => setImmediate(r));
-export const RUN = { least: 3, most: 300, gap: 60 }; // metres that something has to be off, how many of the newest drives count, and a hole in a drive (metres)
+import { moveOf, FIT } from './fitting.js';
+import { Worker } from 'node:worker_threads';
+const CURRENT = '(SELECT id FROM map_versions WHERE is_current)', json = JSON.stringify, SAME = { a: 1, b: 0, tx: 0, ty: 0 }, r5 = v => Math.round(v * 1e5) / 1e5, rest = () => new Promise(r => setImmediate(r));
+export const RUN = { least: 3, most: 300, gap: 60, wild: 60 }; // metres that something has to be off, how many of the newest drives count, a hole in a drive, and how far off a new point may be before somebody has to say yes (metres)
 const boxOf = P => { let a = 1e12, b = 1e12, c = -1e12, d = -1e12; for (const [x, y] of P) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return [a, b, c, d]; };
 
 /* ---------- the drawing and what was collected on it, in metres on the drawing ---------- */
@@ -31,7 +32,7 @@ async function gather(t, w) {
   const roads = OPEN.streets.map(r => { const L = []; let x = 0, y = 0; for (let i = 0; i < r.p.length; i += 2) { x += r.p[i]; y += r.p[i + 1]; L.push(real(OPEN.from[0] + y / 1e6, OPEN.from[1] + x / 1e6)); } return { p: L, w: r.w }; }).filter(r => r.p.some(near));
   const B = blocksOf(S.map((x, i) => ({ id: x.id, w: 'fit' + (w ?? 0), p: M[i], b: boxOf(M[i]) })), 1), at = new Map(S.map((x, i) => [x.id, i])); return { D, S, M, B: B.map(b => b.ids.map(i => at.get(i))), pins, drives, ids, roads, green: greens(D).flatMap(ringsOf).map(r => r.map(p => p.map(v => v * s))), mark: `${markOf(S)} ${points.map(p => p.id).join()} ${ids[0]} ${ids.length}` };
 }
-const think = g => plan(g.M, g.B, g.pins, g.drives, g.roads, g.green);
+const think = g => new Promise((ok, no) => { const { M, B, pins, drives, roads, green } = g, w = new Worker(new URL('./fitwork.js', import.meta.url), { workerData: { M, B, pins, drives, roads, green } }); w.once('message', r => ok({ ...r, move: moveOf(r.W) })).once('error', no).once('exit', c => no(Error('The bend stopped, ' + c))); });
 
 /* ---------- the bend, there and back ---------- */
 // F: { s, W, B: [[ids, m, T]] } in metres on the drawing. Gives for a spot (numbers of the map) where it goes. S: the plots as they are now.
@@ -42,11 +43,19 @@ function goer(F, D, S, back) {
   const free = (x, y) => { if (!back) { const m = move(x, y); return [x + m[0], y + m[1]]; } let q = [x, y]; for (let k = 0; k < 40; k++) { const m = move(...q), n = [x - m[0], y - m[1]], e = Math.hypot(n[0] - q[0], n[1] - q[1]); q = n; if (e < 1e-4) break; } return q; }, step = (b, x, y) => b ? (back ? unuse : use)(b, x, y) : free(x, y);
   return { f: (X, Y) => { const [x, y] = into(X, Y); return out(...step(block(x, y), x, y)); }, own: (id, p) => { const [x, y] = into(...p); return out(...step(by.get(id) ?? null, x, y)); } };
 }
+// The drawing got another size since then.
+const sized = (F, s) => { const k = s / F.s; return Math.abs(k - 1) < 1e-9 ? F : { s, W: F.W.map(c => [c[0] * k, c[1] * k, c[2] * k, c[3] * k]), B: F.B.map(([i, m, T]) => [i, m.map(v => v * k), [...T.slice(0, 4), T[4] * k, T[5] * k]]) }; };
+// An older drawing is put back: its points go to their spots on that one, and the list says which bends are in it.
+async function older(t, d, since) {
+  const L = await t('SELECT id,at,undone_at u,fit FROM map_moves WHERE drawing_id=$1 AND fit IS NOT NULL ORDER BY id', [d.id]), had = m => m.at < since && !(m.u && m.u < since), now = m => !m.u, D = await drawingOf(t, d.id, true); if (!D) return;
+  const off = L.filter(m => now(m) && !had(m)).reverse(), on = L.filter(m => had(m) && !now(m)); if (!off.length && !on.length) return;
+  for (const [m, back] of [...off.map(m => [m, true]), ...on.map(m => [m, false])]) { const I = inv(D.q), G = goer(sized(m.fit, D.s), D, [], back); for (const p of await t('SELECT id,x,y FROM place_points WHERE drawing_id=$1', [d.id])) await t('UPDATE place_points SET x=$2,y=$3 WHERE id=$1', [p.id, ...toWorld(I, ...G.f(...toWorld(D.q, p.x, p.y)))]); await t(`UPDATE map_moves SET undone_at=${back ? 'now()' : 'NULL'} WHERE id=$1`, [m.id]); }
+  await t('UPDATE drawings SET fit=false WHERE id=$1', [d.id]);
+}
 // Undo of one bend. Everything that came onto the drawing meanwhile goes along. need: from the server.
 export async function unfit(t, tell, r, user, need) {
   await t('LOCK TABLE map_versions IN EXCLUSIVE MODE'); const D = await drawingOf(t, r.w, true); need(D && (r.w || r.version === D.v), 'Another drawing came after this move, so it is no longer there.', 409); need(!(await t('SELECT 1 FROM map_moves WHERE id>$1 AND drawing_id IS NOT DISTINCT FROM $2::int AND undone_at IS NULL AND (fit IS NOT NULL OR shape IS NOT NULL) LIMIT 1', [r.id, r.w])).length, 'Undo the later moves of this drawing first.', 409);
-  need(!r.w || !(await t("SELECT 1 FROM history WHERE action IN ('Older drawing put back','Drawing changed with a file') AND at>$1 AND target LIKE '%'||$2||'%' LIMIT 1", [r.at, D.row.name])).length, 'The drawing was changed after this move. Look at its older drawings.', 409);
-  const F = r.fit, k = D.s / F.s; if (Math.abs(k - 1) > 1e-9) { F.W = F.W.map(c => [c[0] * k, c[1] * k, c[2] * k, c[3] * k]); F.B = F.B.map(([i, m, T]) => [i, m.map(v => v * k), [...T.slice(0, 4), T[4] * k, T[5] * k]]); }
+  const F = sized(r.fit, D.s);
   if (D.row) await keepOld(t, D.row, user); const S = await plotsOf(t, r.w), G = goer(F, D, S, true); await moveSpots(t, tell, { d: D.row, S, ...G, user, stay: shoreOf(D) }); if (r.w) await t('UPDATE drawings SET fit=false WHERE id=$1', [r.w]);
 }
 
@@ -57,7 +66,7 @@ export function fitRoutes({ on, need, q, tx, log, changed, setting, host }) {
   // One drawing. user: who asked for it, null when it runs by itself. Gives how far it moved, 0 when it is right, null when there is nothing to go by.
   async function run(w, user) {
     for (let tries = 0; tries < 3; tries++) {
-      const g = await gather(q, w); if (!g) return null; const p = await think(g), told = p.C.length > 0, off = told ? Math.max(0, ...p.C.map(c => Math.abs((m => m[0] * c[2] + m[1] * c[3])(p.move(c[0], c[1]))))) : 0;
+      const g = await gather(q, w); if (!g) return null; if (!user) g.pins = g.pins.filter(p => Math.hypot(p.X - p.x, p.Y - p.y) < RUN.wild); const p = await think(g), told = p.C.length > 0, off = told ? Math.max(0, ...p.C.map(c => Math.abs((m => m[0] * c[2] + m[1] * c[3])(p.move(c[0], c[1]))))) : 0;
       if (!told || off < RUN.least || !(user || w && g.D.row.fit)) { await keep(w, g, told && off >= RUN.least ? { blocks: p.blocks.map(b => ({ clear: b.far > RUN.least * 1.5 ? Math.min(b.clear, .2) : b.clear })) } : p); return told ? 0 : null; }
       const F = { s: g.D.s, W: p.W.map(c => c.map(r5)), B: g.B.map((L, i) => [L.map(k => g.S[k].id), p.blocks[i].m.map(r5), p.blocks[i].T.map((v, k) => k < 4 ? +v.toFixed(8) : r5(v)), p.blocks[i].long]).filter(b => !b[3]).map(b => b.slice(0, 3)) }, far = Math.max(...p.blocks.map(b => b.far));
       const ok = await tx(async t => {
@@ -67,12 +76,12 @@ export function fitRoutes({ on, need, q, tx, log, changed, setting, host }) {
         await t('INSERT INTO map_moves(version,drawing_id,name,dx,dy,metres,off,drives,days,fit,moved_by,auto) VALUES($1,$2,$3,0,0,$4,$4,$5,$6,$7,$8,$9)', [v, w, name, far, g.ids.length, days, json(F), user?.id ?? null, !user]); if (user && w) await t('UPDATE drawings SET fit=true WHERE id=$1', [w]);
         await log(t, user, 'Drawing bent to points and drives', `${name}, up to ${Math.round(far)} m`); return true;
       });
-      if (ok) { changed(); moved++; const n = await gather(q, w); if (n) await keep(w, n, await think(n)); changed(); return far; } await rest();
+      if (ok) { moved++; await keep(w, g, p); changed(); return far; } await rest();
     } return null;
   }
   const all = async user => { for (const d of await q('SELECT id FROM drawings ORDER BY id')) await run(d.id, user); await run(null, null); };
   // After a drive: every drawing it went over. Nobody waits long for it.
-  const wait = p => Promise.race([p, new Promise(r => setTimeout(r, 9000, null))]);
+  const wait = p => Promise.race([p, new Promise(r => setTimeout(r, 4000, null))]);
   const after = track => { moved = 0; return wait(queue(async () => { const near = []; for (const d of await q('SELECT id,place,width::float w,height::float h FROM drawings')) if (okPlace(d.place)) { const k = 100 / metresPerUnit(d.place); if (!track || track.some(p => { const [x, y] = fromLl(d.place, p[0], p[1]); return x > -k && y > -k && x < d.w + k && y < d.h + k; })) near.push(d.id); } for (const id of near) await run(id, null); if (!track || !near.length) await run(null, null); })); };
   // Everything that was there before this version, once.
   const first = () => queue(async () => {
@@ -98,11 +107,18 @@ export function fitRoutes({ on, need, q, tx, log, changed, setting, host }) {
     if (typeof body.on === 'boolean') { need(w, 'Bad request.'); await tx(async t => { await t('UPDATE drawings SET fit=$2 WHERE id=$1', [w, body.on]); await log(t, user, body.on ? 'Drawing bends by itself' : 'Drawing does not bend by itself', (await t('SELECT name FROM drawings WHERE id=$1', [w]))[0]?.name); }); if (!body.on) return {}; }
     else need(body.now === true, 'Bad request.'); const far = await queue(() => run(w, user)); return { metres: far === null ? null : Math.round(far) };
   });
-  return { after, first, undo: (t, r, user) => unfit(t, tell, r, user, need), run: (w, user = null) => wait(queue(() => run(w, user))), self: () => moved, idle: () => busy };
+  return { after, first, older, undo: (t, r, user) => unfit(t, tell, r, user, need), run: (w, user = null) => wait(queue(() => run(w, user))), self: () => moved, idle: () => busy };
 }
 
-// The outer edge of a block: sides that no other plot of the block has on their other side. As open lines.
+// The outer edge of a block: sides that no other plot of the block has on their other side. As open lines, in halves of a map number, each corner as the step from the one before.
 function outer(S, u) {
-  const B = S.map(boxOf), r = 1 / u, L = []; for (let i = 0; i < S.length; i++) { const p = S[i]; let area = 0; p.forEach((a, k) => { const b = p[(k + 1) % p.length]; area += a[0] * b[1] - b[0] * a[1]; }); const f = area > 0 ? 1 : -1; let run = null; p.forEach((a, k) => { const b = p[(k + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = Math.max(1, Math.min(12, Math.round(l * u / 12))), nx = (b[1] - a[1]) / l * f, ny = -(b[0] - a[0]) / l * f; for (let j = 0; j < n; j++) { const x = a[0] + (b[0] - a[0]) * (j + .5) / n + nx * r, y = a[1] + (b[1] - a[1]) * (j + .5) / n + ny * r, inner = S.some((q, m) => m !== i && x >= B[m][0] && x <= B[m][2] && y >= B[m][1] && y <= B[m][3] && within(q, x, y)); if (inner) { run = null; continue; } const s = [a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n].map(r1), e = [a[0] + (b[0] - a[0]) * (j + 1) / n, a[1] + (b[1] - a[1]) * (j + 1) / n].map(r1); if (!run) L.push(run = [...s]); run.push(...e); } }); }
-  return L;
+  const B = S.map(boxOf), L = [], h2 = ([x, y]) => [Math.round(x * 2), Math.round(y * 2)];
+  for (let i = 0; i < S.length; i++) {
+    const p = S[i]; let area = 0, run = null; p.forEach((a, k) => { const b = p[(k + 1) % p.length]; area += a[0] * b[1] - b[0] * a[1]; }); const f = area > 0 ? 1 : -1;
+    p.forEach((a, k) => {
+      const b = p[(k + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = Math.max(1, Math.min(12, Math.round(l * u / 12))), nx = (b[1] - a[1]) / l * f, ny = -(b[0] - a[0]) / l * f, on = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; let same = false;
+      for (let j = 0; j < n; j++) { const [mx, my] = on((j + .5) / n); if ([1, 2.4].some(e => { const x = mx + nx * e / u, y = my + ny * e / u; return S.some((q, m) => m !== i && x >= B[m][0] && x <= B[m][2] && y >= B[m][1] && y <= B[m][3] && within(q, x, y)); })) { run = null; same = false; continue; } if (!run) L.push(run = [h2(on(j / n))]); if (same) run.pop(); run.push(h2(on((j + 1) / n))); same = true; }
+    });
+  }
+  return L.map(R => { const o = []; let x = 0, y = 0; R.forEach(([a, b], i) => { if (i && a === x && b === y) return; o.push(a - x, b - y); x = a; y = b; }); return o; }).filter(o => o.length > 2);
 }
