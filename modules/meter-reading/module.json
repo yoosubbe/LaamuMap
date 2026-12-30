@@ -5,8 +5,8 @@
   "tone": "yellow",
   "about": "Meters, monthly readings, checking and reading lists",
   "version": "1.13.0",
-  "kit": "1.9.0",
-  "needs": "2.20.0",
+  "kit": "1.10.0",
+  "needs": "2.21.0",
   "see": "meters",
   "rights": [
     {
@@ -35,17 +35,14 @@
       "text": "Switch it on or off for everyone who reads",
       "menu": "test",
       "icon": "spin",
-      "whole": true,
-      "needs": [
-        "meters"
-      ]
+      "whole": true
     },
     {
       "key": "meter-reading.mylist",
       "name": "Upload my list",
       "text": "Sheet, photo, Excel or PDF. Comes with Reading",
       "menu": "upload",
-      "icon": "file",
+      "icon": "scan",
       "needs": [
         "read"
       ]
@@ -55,7 +52,7 @@
       "name": "Progress of everyone",
       "text": "All readers and houses, with status and photos",
       "menu": "check",
-      "icon": "people",
+      "icon": "bars",
       "needs": [
         "meters"
       ]
@@ -132,7 +129,7 @@
       "name": "Give out lists",
       "text": "Who reads which houses",
       "menu": "lists",
-      "icon": "people",
+      "icon": "give",
       "needs": [
         "meters"
       ]
@@ -142,7 +139,7 @@
       "name": "Monthly report",
       "text": "All readings, with Excel",
       "menu": "report",
-      "icon": "file",
+      "icon": "cal",
       "needs": [
         "meters"
       ]
@@ -165,7 +162,8 @@
   ],
   "also": [
     "settings",
-    "fields"
+    "fields",
+    "meter-reading.test"
   ],
   "addresses": [
     "month",

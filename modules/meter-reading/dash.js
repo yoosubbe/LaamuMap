@@ -1,13 +1,12 @@
 // The numbers of the dashboard that the month on the phone does not have: how many meters each day, and the months before.
-import { can, at } from './kit.js';
+import { at } from './kit.js';
 import { seesAll, seesSql, monthOf } from './readings.js';
 import { here } from './island.js';
-const SOME = ['read', 'meter-reading.all', 'check', 'assign', 'meter-reading.report'];
 export function dashRoutes({ on, need, q }, T) {
   // who: 'me', 'all', or the number of a person. A reader only gets their own numbers.
   on('GET', 'dash', at('meter-reading.dash'), async ({ user, url }) => {
     const ask = url.searchParams.get('who') || 'me', me = ask === 'me' || ask === String(user.id); need(me || ask === 'all' || /^\d{1,12}$/.test(ask), 'Bad request.');
-    need(SOME.some(r => can(user, r, 'any')) && (me || seesAll(user, 'any')), 'Your account does not have the right to see this.', 403);
+    need(me || seesAll(user, 'any'), 'Your account does not have the right to see this.', 403);
     const who = ask === 'all' ? null : me ? Number(user.id) : Number(ask), M = monthOf() + '-01', test = !!await T.state(), P = [M, who], scope = `${here(user, 'meters')}${me ? '' : ` AND ${seesSql(user)}`}`, from = by => `JOIN meters m ON m.id=r.meter_id WHERE ($2::bigint IS NULL OR r.${by}=$2) AND ${scope}`;
     const day = "to_char((r.taken_at AT TIME ZONE 'UTC')+interval '5 hours','YYYY-MM-DD') d";
     const days = await q(test ? `SELECT ${day},count(*)::int n FROM meter_reading_tests r ${from('added_by')} AND r.kind='read' AND r.done_at IS NULL AND r.month=$1 GROUP BY 1 ORDER BY 1` : `SELECT ${day},count(DISTINCT r.meter_id)::int n FROM counted r ${from('read_by')} AND r.month=$1 GROUP BY 1 ORDER BY 1`, P);

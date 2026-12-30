@@ -100,7 +100,7 @@ async function loadMap(tag, early) {
 let search = null;
 const round = (ic, t, f, c = '') => h('button.rb' + c, { type: 'button', 'aria-label': t, title: t, onclick: f }, icon(ic, 21)), av = (c = 'button', a = {}) => h(c + '.av', a, me.username[0].toUpperCase());
 // The menu opens with the circle of the person. Its number says how many things wait. Before signing in it is the picture of a person.
-const waits9 = () => groups().reduce((a, g) => a + g.L.reduce((b, l) => b + (l.n?.() || 0), 0), 0);
+const waits9 = () => groups().reduce((a, g) => a + g.L.reduce((b, l) => b + (Number(l.n?.()) || 0), 0), 0);
 const menuBtn9 = c => h('button.rb.me9' + c, { type: 'button', 'aria-label': 'Menu', title: me ? 'Menu' : 'Menu and sign in', onclick: () => side(true) }, me ? av('i') : icon('user', 23), me && bdg(waits9));
 function topBar() {
   let on = 0, L = []; const inp = h('input', { type: 'search', placeholder: 'House, shop or road', 'aria-label': 'Search a house, shop or road in English or Dhivehi', autocomplete: 'off', dir: 'auto', enterKeyHint: 'search' }), drop = h('.drop', { hidden: true }), clear = h('button.rb.grey', { type: 'button', hidden: true, 'aria-label': 'Clear search', onclick: () => { inp.value = ''; go(); inp.blur(); finding(false); } }, icon('x', 18));

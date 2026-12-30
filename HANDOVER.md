@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.21.0**, with Meter reading 1.12.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.21.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -532,7 +532,7 @@ His "build" (30 December 2026) to the two pictures in `menu-redesign/` of the pr
 - **On the map:** the circle of the person stands at the left of the search bar and opens the menu, with the number of everything that waits. Without signing in it is the picture of a person, and "Sign in" is in the menu. Categories is the round button at the top right; a chosen one shows its name and a cross.
 - **In the menu** (`mine9`, `card9`, `few9`, `wide9` in `app.js`): Names to check, Requests and Photos to approve stand on top with their number, grey at 0. Then a card for each group. No button stands alone in a row: the first one becomes a wide one, or five stand side by side when the phone is wide enough. An unfinished reading list shows its progress and "Continue". With 8 buttons or less they are large, the own work first.
 - New buttons and modules get their place by themselves. Test: `tests/phonemenu.py` (every number of buttons, small phones, large text).
-- **Icons to change with the next Meter reading:** `scan`, `bars`, `give`, `cal`, `clock` (module kit 1.10.0).
+- **Meter reading 1.13.0** comes with it (own list only, new reading colours, closest house first, Dashboard, Test mode as a button; see its `WISHES.md`). Its buttons have their own icons now (`scan`, `bars`, `give`, `cal`, `clock`, module kit 1.10.0). Its update switches Test mode ON once where readings exist, because he asked for it. Tests on such a map switch it off first: `PUT /api/trial {"on":false}`.
 
 ## Built in 2.20.0: a tick for every menu button
 His words (30 December 2026): "these are all user rights, show me the user and user group rights page", then "approved" to the pictures in `rights-by-button/` of the project files.

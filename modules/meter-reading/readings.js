@@ -55,7 +55,7 @@ export function readingRoutes(app) {
   const month = v => { v = v || monthOf(); need(/^20\d\d-(0[1-9]|1[0-2])$/.test(v), 'Choose a month.'); return v + '-01'; };
   const S9 = sampleRoutes(app), T = trialRoutes(app, { UUID, okTime, parse, second, place9, picture, monthOf, REASONS }); dashRoutes(app, T);
   // Everything a reader needs for the month, also kept on the phone for work without internet.
-  on('GET', 'month', at(['read', 'check', 'assign', 'meter-reading.all', 'meter-reading.report']), async ({ user, url }) => {
+  on('GET', 'month', at(['read', 'check', 'assign', 'meter-reading.all', 'meter-reading.report', 'meter-reading.dash']), async ({ user, url }) => {
     const M = month(url.searchParams.get('m')), all = await q('SELECT l.meter_id::int id,u.username by,l.own,l.name,l.taken_from f FROM reading_lists l LEFT JOIN users u ON u.id=l.given_by WHERE l.user_id=$1 AND l.month=$2', [user.id, M]), given = all.filter(x => !x.own), own = all.filter(x => x.own), every = seesAll(user, 'any'), now = M === monthOf() + '-01';
     const meters = await q(`SELECT m.id::int,m.address_id a,m.kind k,m.label l,m.meter_number no,m.sub,m.net,m.list_name ln,m.fee,m.business::int,r.id r,r.value::float v,r.back::float b,p.back::float lb,r.status s,r.photo_file IS NOT NULL ph,ru.username rb,x.vis,r.taken_at ra,(r.read_by=$2) me,r.checked_at IS NOT NULL ck,r.was::float was,r.edited_at ea,
         p.value::float lv,to_char(p.month,'YYYY-MM') lm,p.taken_at la,u.avg::float avg,(SELECT count(*)::int FROM readings WHERE meter_id=m.id AND late IS NOT NULL AND status='check') lt

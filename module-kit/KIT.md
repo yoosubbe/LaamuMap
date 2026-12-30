@@ -43,7 +43,7 @@ modules/<id>/
 | `needs` | The oldest LaamuMaps version it works with |
 | `rights` | `{ key, name, text, needs, see, menu, under, brings, icon, hidden }`. Keys start with `<id>.` **Every button of the menu has a right of its own** (1.9.0), see section 15 |
 | `see` | The right that opens the module |
-| `also` | Rights of the main app that also bring the module to the screen, such as `settings` |
+| `also` | Rights that also bring the module to the screen: of the main app, such as `settings`, or one of your own that does not need `see` |
 | `offline` | Rights whose people need the module without internet |
 | `keeps` | What the module now looks after instead of the main app. Only `["contact"]`: contact numbers. See section 8 |
 | `open` | Files of `public/` that people who are not signed in may get. The first one starts |
