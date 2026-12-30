@@ -329,15 +329,15 @@ function groups() {
 const words9 = () => store.get('about') === '1', run9 = (l, g) => async () => { if (!await mayLeave()) return; clean(); if (!wide()) side(false); await l.go(); if (l.pg && document.body.classList.contains('paged')) pageAt = wide() && g.id === 'app' ? l.key : g.id; markSide(); };
 // One line of the menu: a button with its picture and its name, or with its small line too.
 const tile9 = (l, g) => h('button.nv', { type: 'button', 'data-k': l.k || null, title: wide() && !words9() ? l.about : null, onclick: run9(l, g) }, h('i.t-' + g.tone, {}, icon(l.icon, 21), l.n && bdg(l.n)), h('span', { dir: 'auto' }, l.name, words9() && l.about && h('small', {}, l.about)));
-const about9 = again => h('button.ab9', { type: 'button', role: 'switch', 'aria-checked': String(words9()), onclick: () => { store.set('about', words9() ? '0' : '1'); again(); } }, 'Show what each button does', h('span.tg' + (words9() ? '.on' : '')));
+const about9 = again => h('button.ab9', { type: 'button', role: 'switch', 'aria-checked': String(words9()), onclick: () => { store.set('about', words9() ? '0' : '1'); again(); } }, wide() ? 'Show what each button does' : 'Show descriptions', h('span.tg' + (words9() ? '.on' : '')));
 const go9 = f => async () => { if (await mayLeave()) { clean(); side(false); f(); } };
 const WAITS = ['checknames', 'requests', 'photos'];
 // A wide line: the first of a group, with a button of its own. w: the work that is not finished, with how far it is.
 const wide9 = (l, g, w) => h('button.nv.wd9.w-' + g.tone, { type: 'button', 'data-k': l.k || null, onclick: w ? async () => { side(false); await w.go(); } : run9(l, g) }, h('i.t-' + g.tone, {}, icon(l.icon, 21), l.n && bdg(l.n)), h('span', { dir: 'auto' }, l.name, w ? h('small', {}, `${w.text} done`) : l.about && h('small', {}, l.about), w?.bar != null && h('.bars.thin', {}, h('i', { style: `width:${Math.max(3, Math.min(100, w.bar * 100))}%` }))), h('em.go9', {}, w ? w.button ?? 'Continue' : l.k === mode ? 'On' : l.pg ? 'Open' : 'Start'));
-// The buttons of a group without a lonely one at the end: four across, five when the phone is wide enough, two beside each other as rows.
+// The buttons of a group without a lonely one at the end: four across, five when the phone is wide enough and it saves a row, two beside each other as rows.
 function card9(g, W) {
-  let L = g.L, top = null; const roomy = innerWidth / M.z >= 370, w = W.find(w => L.some(l => l.k === w.mode)); if (w) { const l = L.find(l => l.k === w.mode); top = wide9(l, g, w); L = L.filter(x => x !== l); } else if (L.length === 1 || L.length % 4 === 1 && !(L.length === 5 && roomy)) { top = wide9(L[0], g); L = L.slice(1); }
-  const n = L.length, c = n === 1 ? '.n1' : n === 2 ? '.n2' : n === 5 && roomy ? '.n5' : [3, 5, 6, 9].includes(n) ? '.n3' : '';
+  let L = g.L, top = null; const roomy = innerWidth / M.z >= 370, w = W.find(w => L.some(l => l.k === w.mode)); if (w) { const l = L.find(l => l.k === w.mode); top = wide9(l, g, w); L = L.filter(x => x !== l); } else if (L.length === 1 || (roomy && L.length > 4 ? L.length % 5 === 1 && L.length > 6 : L.length % 4 === 1)) { top = wide9(L[0], g); L = L.slice(1); }
+  const n = L.length, c = n === 1 ? '.n1' : n === 2 ? '.n2' : roomy && [5, 9, 10, 13, 14, 15].includes(n) ? '.n5' : [3, 5, 6, 9].includes(n) ? '.n3' : '';
   return h('.cd9', {}, h('small.gh', { dir: 'auto' }, h('u.t-' + g.tone), g.name, g.about && words9() && h('i', {}, `, ${g.about}`)), words9() ? h('.mnt.wr9', {}, g.L.map(l => tile9(l, g))) : [top, n > 0 && h('.mnt' + c, {}, L.map(l => tile9(l, g)))]);
 }
 // Someone with few buttons gets large ones: the own work first, and nothing left over at the end.
