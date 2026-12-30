@@ -4,20 +4,57 @@
   "icon": "bolt",
   "tone": "yellow",
   "about": "Meters, monthly readings, checking and reading lists",
-  "version": "1.11.0",
-  "kit": "1.7.0",
-  "needs": "2.13.0",
+  "version": "1.12.0",
+  "kit": "1.9.0",
+  "needs": "2.20.0",
   "see": "meters",
   "rights": [
     {
-      "key": "meters",
-      "name": "See meters and readings",
-      "text": "The list of meters, months and photos"
+      "key": "read",
+      "name": "Reading",
+      "text": "Photo and number, every month",
+      "menu": "read",
+      "icon": "gauge",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.mylist",
+      "name": "Upload my list",
+      "text": "Sheet, photo, Excel or PDF. Comes with Reading",
+      "menu": "upload",
+      "icon": "file",
+      "needs": [
+        "read"
+      ]
+    },
+    {
+      "key": "meter-reading.all",
+      "name": "Progress of everyone",
+      "text": "All readers and houses, with status and photos",
+      "menu": "check",
+      "icon": "people",
+      "needs": [
+        "meters"
+      ]
     },
     {
       "key": "addmeters",
       "name": "Add meters",
       "text": "A new meter, with or without a house",
+      "menu": "meters",
+      "icon": "bolt",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.list",
+      "name": "All meters",
+      "text": "Every meter with its last reading",
+      "menu": "all",
+      "icon": "list",
       "needs": [
         "meters"
       ]
@@ -26,54 +63,35 @@
       "key": "meter-reading.edit",
       "name": "Edit meters",
       "text": "Number, contact number, Sub and business",
+      "under": "meter-reading.list",
       "needs": [
-        "meters"
+        "meter-reading.list"
       ]
     },
     {
       "key": "meter-reading.move",
       "name": "Move meters",
       "text": "To another house, or off a house",
+      "under": "meter-reading.list",
       "needs": [
-        "meters"
+        "meter-reading.list"
       ]
     },
     {
       "key": "meter-reading.delete",
       "name": "Delete meters",
       "text": "Old readings stay saved",
+      "under": "meter-reading.list",
       "needs": [
-        "meters"
+        "meter-reading.list"
       ]
     },
     {
-      "key": "read",
-      "name": "Enter readings",
-      "text": "Photo and number, every month",
-      "needs": [
-        "meters"
-      ]
-    },
-    {
-      "key": "check",
-      "name": "Check readings",
-      "text": "Approve, correct and Excel",
-      "needs": [
-        "meters"
-      ]
-    },
-    {
-      "key": "assign",
-      "name": "Give out reading lists",
-      "text": "Who reads which houses",
-      "needs": [
-        "meters"
-      ]
-    },
-    {
-      "key": "meter-reading.all",
-      "name": "See everyone's readings",
-      "text": "All readers and houses, with status and photos",
+      "key": "meter-reading.houses",
+      "name": "Houses",
+      "text": "Every house with its meters",
+      "menu": "houses",
+      "icon": "home",
       "needs": [
         "meters"
       ]
@@ -82,9 +100,46 @@
       "key": "prelist",
       "name": "Add houses from a list",
       "text": "New houses and meters from the printed lists",
+      "under": "meter-reading.houses",
       "needs": [
-        "details"
+        "details",
+        "meter-reading.houses"
       ]
+    },
+    {
+      "key": "assign",
+      "name": "Give out lists",
+      "text": "Who reads which houses",
+      "menu": "lists",
+      "icon": "people",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.report",
+      "name": "Monthly report",
+      "text": "All readings, with Excel",
+      "menu": "report",
+      "icon": "file",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "check",
+      "name": "Check and correct readings",
+      "text": "Approve, correct or remove a reading",
+      "under": "meter-reading.report",
+      "needs": [
+        "meter-reading.report"
+      ]
+    },
+    {
+      "key": "meters",
+      "name": "See meters and readings",
+      "text": "Comes with the ticks of this module",
+      "hidden": true
     }
   ],
   "also": [

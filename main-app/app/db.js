@@ -122,6 +122,8 @@ export async function open(opts) {
   if (!had.has('026')) await tx(async t => { await t(fs.readFileSync(here('026.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('026')"); if (before) nothingLost(before, await countAll(t)); });
   // 2.19.0: islands in the statistics.
   if (!had.has('027')) await tx(async t => { await t(fs.readFileSync(here('027.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('027')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.20.0: a right for every button, and single ticks for one person.
+  if (!had.has('028')) await tx(async t => { await t(fs.readFileSync(here('028.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('028')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

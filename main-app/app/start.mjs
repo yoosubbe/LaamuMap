@@ -133,8 +133,8 @@ async function main() {
     const [u] = await db.q("SELECT id,username FROM users ORDER BY (rights @> $1) DESC,('people'=ANY(rights)) DESC,active DESC,id LIMIT 1", [RIGHTS]);
     if (!u) console.log('  There is no admin yet. Open LaamuMaps to create one.');
     else {
-      await db.q('UPDATE users SET password_hash=$1,must_change_password=true,active=true,rights=(SELECT array_agg(DISTINCT x) FROM unnest(rights||$3::text[]) x) WHERE id=$2', [await hash(p), u.id, RIGHTS]);
-      await db.q('DELETE FROM sessions WHERE user_id=$1', [u.id]);
+      await db.q('UPDATE users SET password_hash=$1,must_change_password=true,active=true,by_groups=false,changed=false,rights=(SELECT array_agg(DISTINCT x) FROM unnest(rights||$3::text[]) x) WHERE id=$2', [await hash(p), u.id, RIGHTS]);
+      for (const t of ['sessions', 'group_people', 'user_changes', 'user_has']) await db.q(`DELETE FROM ${t} WHERE user_id=$1`, [u.id]);
       console.log(`\n  Username: ${u.username}\n  New temporary password: ${p}\n\n  You will choose your own password when you sign in.`);
     }
     await db.end(); if (!win) process.exit(0);

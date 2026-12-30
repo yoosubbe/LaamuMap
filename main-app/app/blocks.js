@@ -8,12 +8,12 @@ export function blockRoutes({ on, need, q, tx, log }) {
     need(!tangled(P), 'The lines of this block cross each other. Move a corner first.'); need(s >= 20, 'This block is too small.'); need(s <= 4e6, 'This block is too large.'); need(road >= 0 && road <= 40, 'Bad request.'); return [JSON.stringify(C), road];
   };
   const SEE = 'SELECT b.id,b.corners,b.track,b.road::float road,b.added_at at,u.username "by" FROM drawn_blocks b LEFT JOIN users u ON u.id=b.added_by';
-  on('GET', 'blocks', 'map', async () => ({ blocks: await q(SEE + ' ORDER BY b.id') }));
-  on('POST', 'blocks', 'map', ({ user, body }) => { const S = shape(body), T = list(body.track, 0, 3000, 'This drive is too long. Drive around one block.'); return tx(async t => {
+  on('GET', 'blocks', 'collect', async () => ({ blocks: await q(SEE + ' ORDER BY b.id') }));
+  on('POST', 'blocks', 'collect', ({ user, body }) => { const S = shape(body), T = list(body.track, 0, 3000, 'This drive is too long. Drive around one block.'); return tx(async t => {
     await t('SELECT pg_advisory_xact_lock(1912)'); need((await t('SELECT count(*)::int n FROM drawn_blocks'))[0].n < 500, 'There are 500 blocks already. Remove some first.');
     const [r] = await t('INSERT INTO drawn_blocks(corners,road,track,added_by) VALUES($1,$2,$3,$4) RETURNING id', [...S, JSON.stringify(T), user.id]); await log(t, user, 'Block drawn by driving', `Block ${r.id}`); return r;
   }); });
-  on('PUT', 'blocks/(\\d{1,9})', 'map', ({ user, m, body }) => { const S = body.remove === true ? null : shape(body); return tx(async t => {
+  on('PUT', 'blocks/(\\d{1,9})', 'collect', ({ user, m, body }) => { const S = body.remove === true ? null : shape(body); return tx(async t => {
     const [r] = S ? await t('UPDATE drawn_blocks SET corners=$2,road=$3,changed_at=now() WHERE id=$1 RETURNING id', [m[1], ...S]) : await t('DELETE FROM drawn_blocks WHERE id=$1 RETURNING id', [m[1]]);
     need(r, 'This block was already removed.', 404); await log(t, user, S ? 'Drawn block changed' : 'Drawn block removed', `Block ${r.id}`); return {};
   }); });

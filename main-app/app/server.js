@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import zlib from 'node:zlib';
 import { readSheet } from 'read-excel-file/node';
-import { can, RIGHTS, at, where, home, homeSql, withGrants, inIsles } from './rights.js';
+import { can, RIGHTS, at, where, home, homeSql, withGrants, inIsles, settleRights } from './rights.js';
 import { peopleRoutes } from './groups.js';
 import { placeRoutes } from './places.js';
 import { mapRoutes } from './maps.js';
@@ -522,7 +522,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     }
   };
   let server;
-  const start = async () => { await readyModules(); await new Promise((ok, no) => { server = http.createServer(handler).once('error', no).listen(config.port, config.lan ? '0.0.0.0' : '127.0.0.1', ok); }); };
+  const start = async () => { await readyModules(); await tx(settleRights); await new Promise((ok, no) => { server = http.createServer(handler).once('error', no).listen(config.port, config.lan ? '0.0.0.0' : '127.0.0.1', ok); }); };
   const stop = async () => { await stats.flush(); await close(); }, close = () => new Promise(r => { if (!server) return r(); server.close(() => r()); server.closeAllConnections(); });
   return { start, stop };
 }

@@ -17,7 +17,7 @@ const can = (r, at) => app.can(r, at), on = (r, at) => can(r, at) && !app.offlin
 
 /* ---------- colours on the map ---------- */
 // White is drawn too, because the land has a colour of its own.
-const colorOf = t => R.colors[t] ?? null, sees9 = () => can('meter-reading.all') || can('check') || can('assign');
+const colorOf = t => R.colors[t] ?? null, sees9 = () => can('meter-reading.all');
 const readFill = u => { const t = listOn() && !mineOf(u.id) ? null : status(u.id); return t ? colorOf(t) : null; }, key = (c, t) => h('span', {}, h('i', { style: `background:${c}` }), t);
 // The colours themselves are in the bar of the list. Here is only what is out of the ordinary.
 function readChips() {
@@ -90,15 +90,15 @@ export default function start() {
   return {
     modes: [
       { id: 'read', name: 'Reading', about: 'Read the meters, house by house', icon: 'gauge', can: () => can('read'), offline: true, follow: true, fill: readFill, fade: u => listOn() && !mineOf(u.id), chips: readChips, panel: () => walkPanel(penOf()), card: readCard, enter: async () => { startWalk(); await loadMonth(); if (app.now() === 'read') toMine(); } },
-      { id: 'check', name: 'Progress of everyone', about: 'Who has read what this month', icon: 'people', can: sees9, fill: u => { const t = mineNow(u.id); return t === 'check' ? '#ffb4a8' : t && colorOf(t); }, short: 'Everyone', chips: readChips, panel: () => everyPanel(can('check') && monthPage, penOf()), card: u => can('check', u) && needsCheck(u.id) ? checkCard(u) : everyCard(u), enter: () => { enterEvery(); return loadMonth(); } },
+      { id: 'check', name: 'Progress of everyone', about: 'Who has read what this month', icon: 'people', can: sees9, fill: u => { const t = mineNow(u.id); return t === 'check' ? '#ffb4a8' : t && colorOf(t); }, short: 'Everyone', chips: readChips, panel: () => everyPanel(can('meter-reading.report') && monthPage, penOf()), card: u => can('check', u) && needsCheck(u.id) ? checkCard(u) : everyCard(u), enter: () => { enterEvery(); return loadMonth(); } },
       { id: 'meters', name: 'Add meters', short: 'Meters', about: 'Put a meter on a house', icon: 'bolt', can: () => can('addmeters'), fill: u => metered[u.id] ? '#c9deec' : u.h && can('addmeters', u) ? '#fff3d6' : null, chips: () => h('.legend', {}, key('#c9deec', 'Has a meter'), key('#fff3d6', 'No meter yet')), panel: metersPanel, card: meterCard, enter: enterMeters }],
     pages: [
-      { id: 'upload', after: 'read', icon: 'file', name: 'Upload my list', about: 'Sheet, photo, Excel or PDF', can: () => can('read'), open: () => uploadPage() },
-      { id: 'all', icon: 'list', name: 'All meters', about: 'Find, change or move a meter', can: () => can('meters'), open: () => metersPage() },
-      { id: 'houses', icon: 'home', name: 'Houses', about: 'Every house with its meters', can: () => can('meters'), open: () => housesPage() },
+      { id: 'upload', after: 'read', icon: 'file', name: 'Upload my list', about: 'Sheet, photo, Excel or PDF', can: () => can('meter-reading.mylist'), open: () => uploadPage() },
+      { id: 'all', icon: 'list', name: 'All meters', about: 'Find, change or move a meter', can: () => can('meter-reading.list'), open: () => metersPage() },
+      { id: 'houses', icon: 'home', name: 'Houses', about: 'Every house with its meters', can: () => can('meter-reading.houses'), open: () => housesPage() },
       { id: 'lists', icon: 'people', name: 'Give out lists', about: 'Who reads which houses', can: () => can('assign'), open: () => listsPage() },
-      { id: 'report', icon: 'file', name: 'Monthly report', about: 'All readings, with Excel', can: () => can('check'), open: () => monthPage() },
-      { id: 'waiting', icon: 'up', name: 'Waiting to send', about: 'Not sent from this phone yet', can: () => can('read') || waiting().length > 0, open: () => waitPage(), badge: () => waiting().length }],
+      { id: 'report', icon: 'file', name: 'Monthly report', about: 'All readings, with Excel', can: () => can('meter-reading.report'), open: () => monthPage() },
+      { id: 'waiting', icon: 'up', name: 'Waiting to send', about: 'Not sent from this phone yet', comes: 'read', why: 'so none gets lost', can: () => can('read') || waiting().length > 0, open: () => waitPage(), badge: () => waiting().length }],
     settings: [{ icon: 'money', name: 'Electricity prices', text: 'For the bill amount of a reading', can: () => can('settings'), open: pricesPage }, { icon: 'colors', name: 'Reading colours', text: 'To read, to confirm, no access and done', can: () => can('check', 'all') || can('fields'), open: back => readingColors(back) }, { icon: 'spin', name: 'Test mode', text: 'Try the reading in the field. Nothing counts.', can: () => can('settings'), open: trialPage }, { icon: 'image', name: 'Photos for training', text: 'How well photos are read, and the file to download', can: () => can('settings'), open: samplesPage }],
     // The card above the search, for someone with a list that is not finished.
     work: () => { const { all, done } = tally(); return R.month && listOn() && can('read') && done < all && { mode: 'read', text: `${num(done)} of ${num(all)}`, bar: done / all }; },
@@ -108,7 +108,7 @@ export default function start() {
     map: m => { R.prices = m.prices ?? null; R.colors = m.readingColors ?? {}; },
     details: () => item('gauge', 'Meter numbers', 'Come from the meter list of each house'),
     async boot(mode) {
-      if (mode === 'meters') return enterMeters(); if (!can('read') && !sees9()) { await loadQueue(); return void flush(); } const first = mode === 'read' || mode === 'check'; await (first ? loadMonth() : loadQueue());
+      if (mode === 'meters') return enterMeters(); if (!can('read') && !sees9() && !can('assign') && !can('meter-reading.report')) { await loadQueue(); return void flush(); } const first = mode === 'read' || mode === 'check'; await (first ? loadMonth() : loadQueue());
       if (on('read')) { if (!first) loadMonth().catch(() => {}); flush(); }
     },
     // The right to read ended while readings waited on this phone. They are sent once more, and then someone who checks readings looks at them.

@@ -31,9 +31,9 @@ new=lambda:dict(kind='water',number=no());tries=dict(add=lambda s:s.post(B+'mete
 def whole(s):
   L=one(H[3]);keep=[dict(id=m['id'],kind=m['kind'],label=m['label'],number=m['number']) for m in L];return s.put(B+'address/%s/meters'%H[3],json=dict(meters=keep[:-1]))
 add(H[3],'water');tries['wholedelete']=whole
-for name,R,may in(('see',['meters'],()),('add',['meters','addmeters'],('add','addhouse')),('edit',['meters',E],('edit',)),('move',['meters',V],('move',)),('delete',['meters',D],('delete','olddelete','wholedelete')),('nothing',[],())):
+for name,R,may in(('see',['meter-reading.list'],()),('add',['meters','addmeters'],('add','addhouse')),('edit',['meters',E],('edit',)),('move',['meters',V],('move',)),('delete',['meters',D],('delete','olddelete','wholedelete')),('nothing',[],())):
   s=rights(*R);got={k:t(s).status_code for k,t in tries.items()};ok('right: '+name,all((c==200)==(k in may) and c in(200,403) for k,c in got.items()),got);ok('list: '+name,s.get(B+'meters').status_code==(200 if R else 403))
-s=rights('meters');Z=al(s);ok('no contact numbers without the right',not any(m.get('phone') for m in Z.values()));s=rights('read');Z=al(s);ok('a reader sees no readings of others',Z[p]['hid'] and Z[p]['v'] is None,Z[p])
+s=rights('meter-reading.list');Z=al(s);ok('no contact numbers without the right',not any(m.get('phone') for m in Z.values()));s=rights('read','meter-reading.list');Z=al(s);ok('a reader sees no readings of others',Z[p]['hid'] and Z[p]['v'] is None,Z[p])
 ok('not signed in',pub.get(B+'meters').status_code==401 and pub.put(B+'meters/move',json=dict(ids=[p],to=None)).status_code==401);t=pub.get(B+'map').text;ok('nothing on the public map',N not in t and '"meters"' not in t)
 a.put(B+'users/%s'%users['plain01']['id'],json=dict(rights=users['plain01']['rights']))
 x=a.put(B+'meters/delete',json=dict(ids=[p,f]));ok('deleted, readings stay',x.json()=={'removed':2} and not {p,f}&set(al()) and a.get(B+'meters/%d'%p).json()['h'],x.text);h=a.get(B+'history').text;ok('in the history','Meters moved' in h and 'Meters taken off a house' in h and 'Meters removed' in h)

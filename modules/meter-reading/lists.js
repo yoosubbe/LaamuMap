@@ -11,7 +11,7 @@ export function listRoutes({ on, need, str, q, tx, log }) {
   const names = (t, M, U, own) => t("SELECT user_id::int u,meter_id::int m,name,taken_from f,pos FROM reading_lists WHERE month=$1 AND user_id=ANY($2) AND own=$3 AND name<>''", [M, U, own]);
   const rename = (t, M, W, own) => W.length && t('UPDATE reading_lists l SET name=x.n,taken_from=x.f,pos=x.p FROM unnest($2::bigint[],$3::bigint[],$4::text[],$5::text[],$6::int[]) x(u,m,n,f,p) WHERE l.month=$1 AND l.user_id=x.u AND l.meter_id=x.m AND l.own=$7', [M, W.map(x => x.u), W.map(x => x.m), W.map(x => x.name), W.map(x => x.f), W.map(x => x.pos), own]);
   const title = a => a.en || a.dv || (a.n ? `Plot ${a.n}` : a.id);
-  on('POST', 'lists/preview', at(['assign', 'read']), async ({ url, user, body }) => {
+  on('POST', 'lists/preview', at(['assign', 'meter-reading.mylist']), async ({ url, user, body }) => {
     const boss = can(user, 'assign', 'any'); let G; try { G = await readSheet(body); } catch { need(false, 'This file could not be read. Save it as an Excel workbook (.xlsx).'); }
     need(G.length, 'The first sheet is empty.'); need(G.length <= 10000, 'Use a file with at most 10,000 rows.');
     const text = v => str(v instanceof Date ? v.toISOString().slice(0, 10) : v, 300), key = v => text(v).toLowerCase().replace(/[.:]$/, '');
@@ -19,7 +19,7 @@ export function listRoutes({ on, need, str, q, tx, log }) {
     let head = G[0].map(key), H = head.map((h, i) => HOUSE.includes(h) ? i : -1).filter(i => i >= 0), W = head.findIndex(h => WHO.includes(h)), first = 1;
     if (!H.length) { H = [0]; first = 0; W = -1; } // A sheet with only names and no first row
     H.sort((a, b) => HOUSE.indexOf(head[a]) - HOUSE.indexOf(head[b]));
-    const A = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${await column(q)} i FROM addresses a WHERE a.place_id IS NULL AND ${whereSql(user, boss ? 'assign' : 'read', 'a.location_id')}`), island = await listIsland(q, user, boss ? 'assign' : 'read'), Near = A.filter(a => a.i === island), Mt = await q(`SELECT id::int,address_id a,meter_number no FROM meters m WHERE active AND address_id IS NOT NULL AND ${here(user, boss ? 'assign' : 'read')} ORDER BY id`);
+    const A = await q(`SELECT a.id,a.name_en en,a.name_dv dv,a.plot_number n,${await column(q)} i FROM addresses a WHERE a.place_id IS NULL AND ${whereSql(user, boss ? 'assign' : 'meter-reading.mylist', 'a.location_id')}`), island = await listIsland(q, user, boss ? 'assign' : 'meter-reading.mylist'), Near = A.filter(a => a.i === island), Mt = await q(`SELECT id::int,address_id a,meter_number no FROM meters m WHERE active AND address_id IS NOT NULL AND ${here(user, boss ? 'assign' : 'meter-reading.mylist')} ORDER BY id`);
     const by = new Map(), add = (k, v) => { if (k) { const L = by.get(k) ?? []; if (!L.includes(v)) L.push(v); by.set(k, L); } }, of = new Map(), P = await readers(user);
     for (const m of Mt) of.set(m.a, [...of.get(m.a) ?? [], m.id]); for (const a of A) { a.k = [norm(a.en), norm(a.dv)]; if (a.i === island) a.k.forEach(k => add(k, a.id)); }
     const plots = new Map(); for (const a of Near) if (a.n) plots.set(norm(a.n), [...plots.get(norm(a.n)) ?? [], a.id]); const nums = new Map(Mt.map(m => [norm(m.no), m])), name = new Map(A.map(a => [a.id, a]));
@@ -37,12 +37,12 @@ export function listRoutes({ on, need, str, q, tx, log }) {
     need(rows.length, 'No rows with a house were found.'); need(rows.length <= 6000, 'Use a file with fewer rows.');
     return { rows, readers: boss ? P : undefined, column: W >= 0, metersOf: Object.fromEntries([...new Set(rows.flatMap(r => (r.maybe ?? []).map(x => x.id)))].map(id => [id, of.get(id) ?? []])) };
   }, true);
-  on('POST', 'lists/save', at(['assign', 'read']), ({ user, body }) => tx(async t => {
+  on('POST', 'lists/save', at(['assign', 'meter-reading.mylist']), ({ user, body }) => tx(async t => {
     // A personal list belongs to its reader alone. It never touches the lists that were given.
     const M = month(body.month), boss = can(user, 'assign', 'any') && !body.own, rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 20000), L = new Map();
     for (const r of rows) { const u = Number(r.user), m = Number(r.meter); need(Number.isSafeInteger(u) && Number.isSafeInteger(m), 'Bad request.'); need(!L.has(m) || L.get(m) === u, 'One meter is given to two people. Check the lists again.'); L.set(m, u); }
     need(L.size, 'There is nothing to save.'); const U = [...new Set(L.values())];
-    if (!boss) { need(can(user, 'read', 'any'), 'Your account does not have the right to do this.', 403); need(U.length === 1 && U[0] === Number(user.id), 'You can only make your own list.', 403); }
+    if (!boss) { need(can(user, 'meter-reading.mylist', 'any'), 'Your account does not have the right to do this.', 403); need(U.length === 1 && U[0] === Number(user.id), 'You can only make your own list.', 403); }
     need((await t('SELECT 1 FROM meters WHERE id=ANY($1) AND active', [[...L.keys()]])).length === L.size, 'One of these meters is no longer in use. Upload the file again.', 409);
     if (boss) need(!(await t(`SELECT 1 FROM meters m WHERE id=ANY($1) AND NOT coalesce(${here(user, 'assign')},false) LIMIT 1`, [[...L.keys()]])).length, 'Your account does not have the right to do this on this island.', 403); await allowed(t, [...L].map(([m, u]) => [u, m]));
     const was = await names(t, M, U, !boss); await t('DELETE FROM reading_lists WHERE month=$1 AND user_id=ANY($2) AND own=$3' + (boss ? ` AND meter_id IN (SELECT id FROM meters m WHERE ${here(user, 'assign')})` : ''), [M, U, !boss]); if (boss) await t('DELETE FROM reading_lists WHERE month=$1 AND meter_id=ANY($2) AND NOT own', [M, [...L.keys()]]);

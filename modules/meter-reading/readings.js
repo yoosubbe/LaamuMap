@@ -20,7 +20,7 @@ const backFlags = (b, last) => b === null ? ['noback'] : last != null && +b < la
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Who may see the readings of everyone. A reader without it gets only the houses on their own lists, and what they read themselves.
 // Every island on its own: someone can check readings on one island and only read on another. isle: a number, or 'any'.
-const ALL9 = ['meter-reading.all', 'check', 'assign'];
+const ALL9 = ['meter-reading.all', 'check', 'assign', 'meter-reading.report'];
 export const seesAll = (u, isle) => ALL9.some(r => can(u, r, isle)) || can(u, 'meters', isle) && !can(u, 'read', isle);
 const seesSql = (u, m = 'm') => `(${[...ALL9.map(r => here(u, r, m)), `${here(u, 'meters', m)} AND NOT ${here(u, 'read', m)}`].join(' OR ')})`;
 const onList = (u, meter) => `EXISTS(SELECT 1 FROM reading_lists WHERE user_id=${Number(u.id)} AND meter_id=${meter} AND month>='${monthOf()}-01')`;
@@ -53,7 +53,7 @@ export function readingRoutes(app) {
   const month = v => { v = v || monthOf(); need(/^20\d\d-(0[1-9]|1[0-2])$/.test(v), 'Choose a month.'); return v + '-01'; };
   const S9 = sampleRoutes(app), T = trialRoutes(app, { UUID, okTime, parse, second, place9, picture, monthOf, REASONS });
   // Everything a reader needs for the month, also kept on the phone for work without internet.
-  on('GET', 'month', at(['read', 'check', 'assign', 'meter-reading.all']), async ({ user, url }) => {
+  on('GET', 'month', at(['read', 'check', 'assign', 'meter-reading.all', 'meter-reading.report']), async ({ user, url }) => {
     const M = month(url.searchParams.get('m')), all = await q('SELECT l.meter_id::int id,u.username by,l.own,l.name,l.taken_from f FROM reading_lists l LEFT JOIN users u ON u.id=l.given_by WHERE l.user_id=$1 AND l.month=$2', [user.id, M]), given = all.filter(x => !x.own), own = all.filter(x => x.own), every = seesAll(user, 'any'), now = M === monthOf() + '-01';
     const meters = await q(`SELECT m.id::int,m.address_id a,m.kind k,m.label l,m.meter_number no,m.sub,m.net,m.list_name ln,m.fee,m.business::int,r.id r,r.value::float v,r.back::float b,p.back::float lb,r.status s,r.photo_file IS NOT NULL ph,ru.username rb,x.vis,r.taken_at ra,(r.read_by=$2) me,r.checked_at IS NOT NULL ck,r.was::float was,r.edited_at ea,
         p.value::float lv,to_char(p.month,'YYYY-MM') lm,p.taken_at la,u.avg::float avg,(SELECT count(*)::int FROM readings WHERE meter_id=m.id AND late IS NOT NULL AND status='check') lt
@@ -203,11 +203,11 @@ export function readingRoutes(app) {
     await t("UPDATE readings SET status='accepted',value=$2,back=$4,checked_by=$3,checked_at=now() WHERE id=$1", [r.id, v, user.id, back]);
     await log(t, user, +v === +r.value && +(back ?? -1) === +(r.back ?? -1) ? 'Reading approved' : 'Reading corrected', who, { value: +r.value, ...(r.back != null && { back: +r.back }) }, { value: +v, ...(back != null && { back: +back }) }); return {};
   }));
-  on('GET', 'readings.xlsx', at('check'), async ({ user, url, res }) => {
+  on('GET', 'readings.xlsx', at('meter-reading.report'), async ({ user, url, res }) => {
     const M = month(url.searchParams.get('m')), prices = await setting('prices');
     const R = await q(`SELECT ${names},m.kind,m.label,m.meter_number,m.sub,m.ctype,m.business::int,m.fee,m.net,m.list_name ln,${CODE_COLS},p.value::float last,p.back::float lb,r.back::float b,to_char(p.month,'YYYY-MM') lm,p.taken_at la,r.value::float v,r.taken_at at,u.username,c.username cb,r.lat,r.lng,r.accuracy_m acc,r.flags,r.status,x.kind vk,x.reason vr,x.note vn FROM meters m ${CODE} LEFT JOIN addresses a ON a.id=m.address_id
       LEFT JOIN LATERAL (SELECT * FROM counted WHERE meter_id=m.id AND month=$1 ORDER BY (status='accepted') DESC,taken_at DESC LIMIT 1) r ON true LEFT JOIN users u ON u.id=r.read_by LEFT JOIN users c ON c.id=r.checked_by LEFT JOIN LATERAL (SELECT kind,reason,note FROM meter_reading_visits WHERE meter_id=m.id AND month=$1 AND done_at IS NULL ORDER BY taken_at DESC LIMIT 1) x ON true
-      LEFT JOIN LATERAL (SELECT value,back,month,taken_at FROM counted WHERE meter_id=m.id AND month<$1 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true WHERE ${here(user, 'check')} AND (m.active AND m.address_id IS NOT NULL OR r.id IS NOT NULL) ORDER BY a.name_en NULLS LAST,a.id,m.kind,m.id`, [M]);
+      LEFT JOIN LATERAL (SELECT value,back,month,taken_at FROM counted WHERE meter_id=m.id AND month<$1 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true WHERE ${here(user, 'meter-reading.report')} AND (m.active AND m.address_id IS NOT NULL OR r.id IS NOT NULL) ORDER BY a.name_en NULLS LAST,a.id,m.kind,m.id`, [M]);
     const S = new Map((await businesses.list(q)).map(b => [Number(b.id), b.en || b.dv]));
     const F = { lower: 'Lower than last month', high: 'Unusually high', nolocation: 'No location', gallery: 'Photo from the gallery', second: 'Second reading', far: 'Far from the house', noback: 'Second number missing', backlow: 'Sent back is lower than last month', ended: 'The right ended before it arrived' };
     const B = r => r.v != null && r.last != null ? between({ m: r.lm, v: r.last, at: r.la }, { m: M.slice(0, 7), v: r.v, at: r.at }, prices, r.fee, r.kind === 'electricity') : null;

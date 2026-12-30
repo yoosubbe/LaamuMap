@@ -37,7 +37,7 @@ export function rideRoutes({ on, need, str, q, tx, log, save, setting, calm, ipO
     await q('INSERT INTO public_rides(day,track,metres) VALUES($1,$2,$3)', [d, JSON.stringify(T.map(p => p.map(v => Math.round(v * 1e5) / 1e5))), Math.round(m)]); if (Math.random() < .05) await q('DELETE FROM public_rides WHERE id NOT IN (SELECT id FROM public_rides ORDER BY day DESC LIMIT $1)', [MOST]); return {};
   });
   // A road that visitors ride and that no map shows: draw it, or never ask about it again.
-  on('POST', 'drives/suggested', 'map', ({ user, body }) => tx(async t => {
+  on('POST', 'drives/suggested', 'collect', ({ user, body }) => tx(async t => {
     const p = body.p; need(Array.isArray(p) && p.length > 1 && p.length <= 400 && p.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 85 && Math.abs(p[1]) <= 180), 'Bad request.');
     if (body.yes === true) { const [r] = await t('INSERT INTO driven_roads(points,width,seen,added_by) VALUES($1,6,true,$2) RETURNING id', [JSON.stringify(p.map(p => p.map(r6))), user.id]); await log(t, user, 'Road drawn from rides of visitors', `Road ${r.id}`); }
     else { const L = [...await setting('rides_no') ?? [], p[p.length >> 1].map(r6)].slice(-300); await save(t, 'rides_no', L); await log(t, user, 'Suggested road left out'); } return {};
