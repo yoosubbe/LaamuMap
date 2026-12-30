@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.25.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.26.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -495,6 +495,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.23.0 | Drawings bend to his points and drives, on every island. Blue broken lines where nobody confirmed a block yet. Came inside 2.24.0 |
 | 2.24.0 | Steps for each island, one list of everything that changed by itself, going back |
 | 2.25.0 | A block moves by itself only onto empty land. Waiting for approval: the corrected version beside all earlier ones |
+| 2.26.0 | Free accounts, and limits for a day: searches, directions, houses opened. Nothing changes until he chooses it in Settings, Public map |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -530,6 +531,21 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.26.0: free accounts and limits for a day
+His words (30 December 2026): "make a switch in settings in allow for public or must register, people can make a free user and i can limit how much they can use so that can limit how many address searches per day and how many directions they can use etc" / "all registered users go to the free group an i can se all these limits for that group" / "if the user is taken suggest an available user with a number etc". Then "yes" to the four sample pictures.
+- **Who can open the map** (Settings, Public map): Everyone, Must register, Only people I add. Settings `public` and `access {must, offer, approve}`. After the update nothing is different until he chooses. Accounts can also be offered while the map is open to everyone, and he can approve new ones first.
+- **A free account is a visitor with a name.** In `server.js` `user` is empty for it in every request, and `who` is the account. Only its own password, devices, text size and numbers answer it. Everything else that needs a right gives 403. In the page `me` is empty too, and `acct` is the account. So a new address of the server is closed for free accounts by itself. Never give `who` to a query for map data.
+- **The fixed group "Free accounts"** (`people_groups.free`): kind "limits", cannot be renamed or removed. Starts with 20 searches, 10 directions and 2 devices. Whoever registered is in it as long as they have no right. With a right they leave it (`settleFree`), without it they come back.
+- **Limits for a day**: searches, directions, houses opened. In the `limits` of a group or person beside `devices`: the person's own one, otherwise the highest of the groups. 0 is "no limit", only for one person. Any group can have them. Visitors have their own numbers (setting `visitor_day`), counted by a cookie.
+- `day_uses` holds only marks that nobody can read, and is emptied after midnight Maldives time. The same place twice on a day counts once. A search counts when a result is opened, not while typing.
+- **What a limit cannot do:** the houses are on the phone, because search works there. Someone technical can go around searches and directions. It is for normal use, not a lock. Private things never depended on it.
+- The terms get a part "Free accounts and daily limits" by themselves when accounts or limits for visitors are on, and are then asked again once.
+- Usernames like admin, laamumaps, support cannot be registered. A taken name gets three free ones. One browser can make 5 accounts a day.
+- No email or phone number is asked, so a forgotten password is set by someone with "People and rights".
+- Files: `free.js`, `032.sql`, `public/limits.js` (asking, the message, the numbers), `public/join.js` (start page, register, waiting).
+- Also right now: in People and rights a tap on the words "Own limit" pressed the minus button. It chooses the line now.
+- Tests: `free.py`, `free.py pages`. A map where `ticks.py` ran is no good for `groupsui.py` after it: it leaves admin01 in a group.
 
 ## Built in 2.25.0: empty land, and versions to approve
 His words (30 December 2026): "if there is empty area for the blocks to move, the app can move it, but keep a record of it, it can show the corrected version and earlier versions in the waiting for approval tab". Sample approved with "yes like this".

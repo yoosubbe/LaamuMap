@@ -6,6 +6,10 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 - Second number: something new was added. Modules keep working. Look if it is useful, then raise `kit` in the module.
 - Third number: only the text became clearer.
 
+## 1.10.1
+Made together with LaamuMaps 2.26.0: free accounts. Nothing to change in a module.
+- People can register themselves, when the owner allows it. Such a **free account is a visitor for a module**: `app.me()` is empty, and `user` is empty on the server.
+
 ## 1.10.0
 Made together with LaamuMaps 2.21.0: the new menu on the phone.
 - **Four new icons:** `scan`, `bars`, `cal` and `give`. Give every button of your module its own icon. A module that uses one writes `"needs": "2.21.0"`.

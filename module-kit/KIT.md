@@ -8,7 +8,7 @@ Read this before every change of a module. Then read `CHANGES.md` from the versi
 2. **Never go around the kit.** The browser part imports only `../../kit.js` and its own files. The server part uses only what `start(app)` gives it, `node:` and its own packages.
 3. **Talk, do not reach.** A module never reads the tables or files of another module. It asks (`app.ask`) or listens (`hear`, `hears`). The other module can be missing or switched off, so `undefined` is a normal answer.
 4. **A right counts on an island, and the server checks it.** Groups give rights on their own islands (section 14). Every address has a right and asks it with the island of the house, meter, line or spot. Hiding a button is not enough.
-5. **People who are not signed in** get nothing from a module, unless it gives them something on purpose with `open` and `visitors`. Never send them owners, details, contact numbers, meters, readings, bills or photos of homes. Never write "council" or "meter reading" where they can see it.
+5. **People who are not signed in**, and free accounts (for a module they are the same, 1.10.1), get nothing from a module, unless it gives them something on purpose with `open` and `visitors`. Never send them owners, details, contact numbers, meters, readings, bills or photos of homes. Never write "council" or "meter reading" where they can see it.
 6. **Nothing is deleted by an update.** Changes of the database are new numbered files. An old one is never changed.
 7. **Everything on the screen is English**, in short plain words. House names have English and Dhivehi; use `dir: 'auto'`. Theme Slate, glass look, no purple, no block numbers.
 8. **Text goes in with `h()`**, never as HTML. The browser never asks another website for something.
