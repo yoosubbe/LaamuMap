@@ -7,7 +7,7 @@ const a = who(), v = who(); ok('signing in', (await a('POST', 'login', { usernam
 const person = async (name, groups) => { const r = await a('POST', 'users', { username: name + W, password: 'first-pass-1', groups }); if (r.s !== 200) throw Error(r.t); const s = who(); await s('POST', 'login', { username: name + W, password: 'first-pass-1' }); await s('POST', 'password', { old: 'first-pass-1', password: 'own-pass-99' }); return s; };
 const group = async (name, isles, rights) => { const r = await a('POST', 'groups', { name: name + W, isles, rights, people: [] }); if (r.s !== 200) throw Error(r.t); return r.j.id; };
 const M = (await a('GET', 'map')).j, GAN = M.islands.find(i => i.name === 'Gan')?.id; if (!GAN) throw Error('This test needs Gan');
-const gm = await person('ganmap', [await group('Gan drawers', [GAN], ['map', 'edit'])]), gd = await person('gandraw', [await group('Gan lines', [GAN], ['map'])]), rd = await person('reader', [await group('Readers', [1, GAN], ['meters', 'read', 'edit'])]);
+const gm = await person('ganmap', [await group('Gan drawers', [GAN], ['map', 'edit', 'editmap'])]), gd = await person('gandraw', [await group('Gan lines', [GAN], ['map', 'editmap'])]), rd = await person('reader', [await group('Readers', [1, GAN], ['meter-reading.list', 'read', 'edit'])]);
 
 /* ---------- who may do it ---------- */
 const all = i => [['GET', `edit/${i}`], ['PUT', `edit/${i}/draft`, { changes: [] }], ['GET', `edit/${i}/houses?ids=p0001`], ['POST', `edit/${i}/publish`, { changes: [{ k: 'round', r: 7 }] }]];

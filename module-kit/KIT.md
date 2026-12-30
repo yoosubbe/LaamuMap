@@ -41,7 +41,7 @@ modules/<id>/
 | `version` | Three numbers. Raise it for every update |
 | `kit` | The version of this kit that the module follows |
 | `needs` | The oldest LaamuMaps version it works with |
-| `rights` | `{ key, name, text, needs, see }`. Keys start with `<id>.` `see: true` puts the tick under "They can see", the others are under "They can do". A name that starts with "See", and the right in `see` below, go there by themselves |
+| `rights` | `{ key, name, text, needs, see, menu, under, brings, icon, hidden }`. Keys start with `<id>.` **Every button of the menu has a right of its own** (1.9.0), see section 15 |
 | `see` | The right that opens the module |
 | `also` | Rights of the main app that also bring the module to the screen, such as `settings` |
 | `offline` | Rights whose people need the module without internet |
@@ -334,3 +334,21 @@ In SQL: `may(user_id, 'right', island)`, `may(user_id, 'right')` (all islands) a
 
 ### In the browser
 `app.can('example.mark', u)` for a button on a house, `app.can('example.mark')` for a line in the menu. The browser only hides, the server decides.
+
+## 15. A tick for every button (new in 1.9.0)
+On the page of a person and of a group, the ticks look like the menu: one tick for each button, with the same name and icon, and small ticks below it for what the person may do there. Someone without the tick does not see the button, and the server refuses its addresses. On an island without the tick too.
+
+| In a right | Meaning |
+|---|---|
+| `menu` | The button it opens: the `id` of your mode or page. Its name and icon in the menu are used on the page of rights, also when the owner gave it another name |
+| `icon` | The icon, when the module is switched off and brings no menu |
+| `under` | The right of the button it belongs to. It is a small tick below that button |
+| `needs` | Does not work without these. They are ticked along, and go off together |
+| `brings` | Ticked along on the page, but can be taken off again |
+| `hidden` | No tick. It comes and goes with the rights that need it. For what several buttons share |
+
+- **A new button is a new right.** Give it `menu`, ask it with `can` where the button is made, and use it in every address that only this page asks. An address that two pages share: `at(['a', 'b'], ...)`.
+- **Splitting an older right:** nobody may lose or win anything by an update. In a new file of `sql/`: `SELECT split_right('{example.see}', 'example.list');` gives the new right to every person, group and single tick with the old one.
+- **One person can differ from the group.** The owner gives or takes single ticks for one person on one island. You do not notice it: `can`, `where`, `whereSql` and `may` know it. That is one more reason never to read the tables of people and groups.
+- **A page that shows itself only sometimes** (such as readings that wait on the phone) has no tick of its own. It says so with `comes: '<right>'` and `why: 'so none gets lost'` (a few words), and stands greyed below that button.
+- **Rights of the main app were split too.** To show or change something of a house: `house` is the button "House details", and `owner`, `contacts`, `details`, `seephotos`, `edit` are as before. `names`, `requests` and `approve` came out of `edit` and `photos`; `position`, `collect` and `editmap` came out of `map`. `map` alone is now "Islands and drawings".

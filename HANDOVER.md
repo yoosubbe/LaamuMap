@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.19.1**, with Meter reading 1.11.0 and Cables 1.3.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.20.0**, with Meter reading 1.12.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -489,6 +489,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.10.2 | Fix: the row of categories slides on an iPhone |
 | 2.19.0 | Statistics by island: where the devices are, which map people look at, time on each map. New terms |
 | 2.19.1 | Blocks that move by themselves: much surer that it is the right block, and one unclear part no longer stops a whole island |
+| 2.20.0 | A tick for every button of the menu, for groups and for one person, by island. Module kit 1.9.0, Meter reading 1.12.0, Cables 1.4.0 |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -524,6 +525,15 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## Built in 2.20.0: a tick for every menu button
+His words (30 December 2026): "these are all user rights, show me the user and user group rights page", then "approved" to the pictures in `rights-by-button/` of the project files.
+- **Every button has a right of its own** (`menu` in `rights.js` and in each `module.json`), with small ticks below it (`under`). The page of a group and of a person are built from the menu itself, so names from Settings, Menu names, show there too. A new button must bring its right (module kit, section 15).
+- **`public/ticks.js`** is used by the server and the page: what comes along (`needs`), what is offered along (`brings`), what has no tick (`hidden`).
+- **Single ticks:** one person can have more or less than the group, by island. Tables `user_changes` (what he ticked) and `user_has` (the result, written by `settleRights` in `rights.js` after every change of people, groups, islands and modules). `may()` in SQL reads `user_has` for these people.
+- **`028.sql` moves everyone over:** the old right brings the new ones (`split_right`). 54 people with all kinds of rights had the same menu and the same answers before and after.
+- Someone with only "People and rights" has no Settings button any more: there was nothing in it for them. "Upload my list" comes with "Reading". "Islands and drawings" is a small tick below Settings.
+- **Next SQL file: `029.sql`.** Tests: `ticks.py`, `groups.py`, `groupsui.py`.
 
 ## Built in 2.19.1: surer blocks
 Two faults of "blocks move by themselves", found with invented drives. Nobody saw them on the real map.

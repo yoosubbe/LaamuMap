@@ -9,7 +9,7 @@ def S(u=None,p='own-pass-99'):
   if u:r=s.post(B+'login',json=dict(username=u,password=p));assert r.ok,r.text
   return s
 a=S('admin01','admin-pass-1');v=S()
-for name,rights in(('namesyes',['edit']),('namesno',['mapsvg'])):
+for name,rights in(('namesyes',['edit','names']),('namesno',['mapsvg'])):
   if a.post(B+'users',json=dict(username=name,password='first-pass-1',rights=rights)).ok:s=S();s.post(B+'login',json=dict(username=name,password='first-pass-1'));s.post(B+'password',json=dict(old='first-pass-1',password='own-pass-99'))
 e=S('namesyes');get=lambda s=e:s.get(B+'names').json();post=lambda i,**k:e.post(B+f'names/{i}',json=k);sh=lambda:{s['id']:s for s in e.get(B+'map').json()['shapes']}
 r=get();L=r['open'];c0=len(L);d0=len(r['done']);ok('hundreds of names',c0>500,c0);ok('houses and roads, guessed and by sound',{(x['kind'],x['how']) for x in L}=={(k,h) for k in('house','road') for h in('meaning','sound')});ok('the number for the menu',e.get(B+'names/count').json()['n']==c0)
