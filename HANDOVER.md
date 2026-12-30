@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.22.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.24.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -492,6 +492,8 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.20.0 | A tick for every button of the menu, for groups and for one person, by island. Module kit 1.9.0, Meter reading 1.12.0, Cables 1.4.0 |
 | 2.21.0 | The new menu on the phone: what waits on top, a card for each group, the circle of the person opens it, Categories is a round button at the top right |
 | 2.22.0 | People stay signed in until 90 days without use. Limits for devices, for a group or one person. Everyone sees their devices and can sign one out |
+| 2.23.0 | Drawings bend to his points and drives, on every island. Blue broken lines where nobody confirmed a block yet. Came inside 2.24.0 |
+| 2.24.0 | Steps for each island, one list of everything that changed by itself, going back |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -528,6 +530,30 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
 
+## Built in 2.24.0: steps for each island
+His words (30 December 2026): "make sure the app is adjuting blocks as it gets enough data for the places i allowed, can you keep a settings or something like that for me to chose between no drawing, map drawn, points not marked, roads are unsure or not adjusted with actual data etc.. so once i check every step. so it can focus on the next step but keep all the other checked steps open for corrections, i will approve the changes of checked once, i will need to see the automatic changes an be able to revert back 3 or for steps", then "build" to the pictures in `map-steps/` of the project files. 2.23.0 was never published alone, both came as 2.24.0.
+- **Four steps** (Settings, Islands): Map drawn, Points, Roads, Blocks, in `island_steps`. Each is Not started, Unsure or Checked. No row = nobody said anything, and then everything goes on as before 2.24.0. The right is `map` on that island.
+- **`rulesOf` in `steps.js`** says what may change by itself: a checked step asks, a step that is not started does nothing and asks nothing. `learn.js`, `drives.js` and `fit.js` ask it. Steps do not wait for each other.
+- **One switch for each island**, "May adjust by itself" (`locations.auto`, null = as the drawings had it), Fonadhoo too. It is about blocks and roads. If a whole drawing bends by itself stays the switch of that drawing (`drawings.fit`).
+- **Roads:** a change of the shape of a driven road is listed in `road_changes` and can be undone. `driven_roads.held`: undone, so it asks. `wish`: what the drives want, shown as a question. "Leave it" asks again after 2 more drives.
+- **Bends on an island where the drawing or its points are checked** become a question too (`hold` in `fit.js`, setting `fit_wait`, with a picture of the part that moves most).
+- **Changes by itself:** blocks, parts, bends and roads of an island in one list. Undo one, 1 to 4 steps, or back to any moment: one transaction, newest first, all or nothing. The page sends what it showed; if the list changed meanwhile, nothing happens. A block that was changed by hand after the move is refused with that reason.
+- "What is missing" counts the roads of the open map inside the shore that were not driven both ways, and shows them on the map.
+- Different from the pictures: the switch of an island does not say "Only the step it works on now", because he chose that blocks go on without waiting for Points and Roads.
+- Tests: `steps.py`, `bendstep.mjs`.
+
+## Built in 2.23.0: drawings bend to points and drives
+His words (30 December 2026): "i want the app to adjust the drawing of mine to make it accurate, skew move, resize etc. but don't delete anything, i want my drawings to be marked as red line in blue color, that means it's not accurate, it can get faded as it gets acuracy. the points i set on the maps are exactly where i was standing", "the app can use the existing datas to fix where i have already drove and marked", "it needs not only gan map, it will need to fix all the other islands like this". Sample: `fit-to-points/1 Your drawing bends to your drive.jpg`.
+- `fitting.js`: finds the drawn road of every drive (up to 64 m off, with the roads of the open map as a help), makes one smooth move out of points and roads, and gives every block one move, turn, skew and size, so walls stay straight. Nothing is deleted. Plots keep their ids and everything on them (`moveSpots` in `islands.js`).
+- It runs once after the update with everything that was collected before (setting `fit_first`), then after every saved drive and new point. Only when something is 3 m or more off, so it does not creep. A drive answers after at most 4 seconds of it, the rest goes on behind.
+- Fonadhoo never bends by itself. Settings, Islands, Fonadhoo, "Bend it now".
+- The points are never called wrong. From the third point on the whole drawing stays and only bends. A point that is 60 m or more off waits until somebody presses "Bend it now". A point that was set while the drawing was within 4 m of the GPS counts little (`place_points.was`).
+- Every bend is a row of `map_moves` with `fit` (the bend itself, 5 to 100 kB). Undo works it out backwards, so everything that came onto the map meanwhile goes along. Newest first. After an undo the drawing does not bend by itself (`drawings.fit`) until the switch is on again or "Bend it now". Putting an older drawing back takes the points along and marks the bends as undone.
+- Blue broken lines (`GET fit/lines`, `setBlue` in `map.js`): the outer edge of every block that is not sure. They fade with every drive and point (setting `fit_clear`). Only for the rights map, editmap or collect, on their islands. None on an island where "The position is right" is on, and none on Fonadhoo.
+- The green along the shore and the shore itself stay, they come from satellite pictures and the open map.
+- A file that was downloaded before a bend can not be uploaded any more, as with the other moves.
+- Known limits: Accurate to within the road: a drive in the left lane can not say where in the road the houses end, so about 3 to 4 m stay. Far from every drive and point nothing is known, there the drawing hardly moves and stays blue.
+
 ## Built in 2.22.0: stay signed in, and device limits
 His words (30 December 2026): "i want it to keep signed in. set a device limit for users, i can create groups for it and asign people to groups so i can set a limit to that group, but also i might set a limit for specific user, and it overrides group rules for them", then "build" to the pictures in `device-limits/` of the project files.
 - **Signed in until:** Sign out, signed out by an admin or on another device, a new password (all other devices), the account turned off, or 90 days without use. `devices.js` on the server does it: `stay` moves the 90 days at most once an hour, `start` makes a sign-in, `enter` counts with the row of the person locked. Before it was a fixed 12 hours.
@@ -538,7 +564,7 @@ His words (30 December 2026): "i want it to keep signed in. set a device limit f
 - A device is one browser on one address. No internet address and no place is kept, only the kind, the first sign-in and the last use.
 - **On the phone:** `store 'in'` remembers who is signed in here. Signed out from elsewhere: "This device was signed out", the copies go, the store `queue` with waiting work stays. Start without a connection: "No connection. You are still signed in", and it opens by itself (`noNet` in `app.js`).
 - Also: open menus close when a mode, the side menu or a drive starts (the account menu stayed open over a drive in his screenshots).
-- **Next SQL file: `031.sql`** (`030.sql` belongs to 2.23.0, drawings that fit his points). Tests: `devices.py`, `devices.py pages`.
+- **Next SQL file: `031.sql`** (`030.sql` belongs to 2.23.0). Tests: `devices.py`, `devices.py pages`.
 
 ## Built in 2.21.0: the new menu on the phone
 His "build" (30 December 2026) to the two pictures in `menu-redesign/` of the project files. He did not choose between the two ideas, so Idea 1 (recommended) is built. The computer stays as it was, and so does the menu of people who are not signed in.

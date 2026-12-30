@@ -1,6 +1,6 @@
 // The map itself: search, houses, names, the menu, signing in. Everything else is in its own file or in a module.
 import { lifted, $, h, put, icon, toast, store, api, apiMap, hook, safe, ask, form, input, select, sw, btn, page, closePage, mayLeave, clean, share, seg, num } from './ui.js';
-import { M, KIND, bizAt, roadNameAt, setMap, find, unitOf, partsOf, title, norm, nodv, redraw, kick, select as pick, show, home, homeNext, isleAt, zoomBy, pad, blockOf, view, toScreen, boxOf, atFit, lineAt, start, atStart, LAND, MARK } from './map.js';
+import { M, KIND, bizAt, roadNameAt, setMap, setBlue, find, unitOf, partsOf, title, norm, nodv, redraw, kick, select as pick, show, home, homeNext, isleAt, zoomBy, pad, blockOf, view, toScreen, boxOf, atFit, lineAt, start, atStart, LAND, MARK } from './map.js';
 import { app, mods, call, callEach, of, openMods, saveMods, keptMods, dropMods, sendLeft } from './mods.js';
 import { setNames, called, groupOf, keyOf, inMenu } from './menu.js';
 import { keep, saveMap, savedMap } from './db.js';
@@ -89,12 +89,14 @@ M.fill = (s, u) => {
 M.fade = (s, u) => !picker && !M.preview && !!now()?.fade?.(u, s);
 const needsCopy = () => mods.some(m => of(m, 'modes').some(x => x.offline && x.can()));
 // The map that is saved on this phone, and the mark that says what is in it. "tag": what the server has now, when it knows that already.
-let copy9 = null;
+let copy9 = null, blueNo = 0;
+// How sure the place of every block is. It comes after the map, and without internet there is none.
+const blueOf = () => { const n = ++blueNo; if (M.drafts && M.place) api('GET', 'fit/lines', undefined, { silent: true }).then(r => { if (n === blueNo) setBlue(r.L); }).catch(() => {}); };
 async function loadMap(tag, early) {
   const who = me?.username ?? '', mine = copy9?.user === who && copy9.tag ? copy9 : null; let b = mine && tag && tag === mine.tag ? mine.b : null, done = null;
   if (!b) { const r = early ?? await apiMap(mine?.tag); if (r) { copy9 = { user: who, ...r }; saveMap(who, r.tag, r.b, needsCopy()); } b = (r ?? mine).b; }
   // It was unpacked already while the server was asked. That one is used once: the map writes into it.
-  if (copy9.m) { if (copy9.b === b) done = copy9.m; copy9.m = null; } const m = done ?? unpack(b), first = Number(store.get('isle')); if (first) M.first = first; M.drafts = ['map', 'editmap', 'collect'].some(r => can(r)); setMap(m); bitsOf(m.bits); setPlace(m); locReady();
+  if (copy9.m) { if (copy9.b === b) done = copy9.m; copy9.m = null; } const m = done ?? unpack(b), first = Number(store.get('isle')); if (first) M.first = first; M.drafts = ['map', 'editmap', 'collect'].some(r => can(r)); M.blue = null; setMap(m); blueOf(); bitsOf(m.bits); setPlace(m); locReady();
 }
 
 /* ---------- the top of the screen, and the search ---------- */

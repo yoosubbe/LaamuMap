@@ -30,6 +30,7 @@ import { blockRoutes } from './blocks.js';
 import { drivenOn, widthsOn, driveRoutes, spotsOnce } from './drives.js';
 import { learnRoutes } from './learn.js';
 import { stepRoutes } from './steps.js';
+import { fitRoutes } from './fit.js';
 import { rideRoutes, firstVisit } from './rides.js';
 import { statsRoutes, counting } from './stats.js';
 import { islandRoutes, hiddenAt, islandsOf, others, detailsOf, spotOf, finder, SHOWN, isleSql, sight } from './islands.js';
@@ -404,8 +405,8 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   on('GET', 'shell', null, async ({ user }) => ({ build: BUILD, files: user && !user.must_change_password ? mine(user).flatMap(m => m.files) : [], ...(user && !user.must_change_password && { modules: mine(user), location: location.name }) }));
   const updates = updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveConfig, onStop, host, version: VERSION, isLocal, check: (u, p) => verify(p, u.password_hash) });
   const stats = statsRoutes({ dataDir, on, need, q, tx, log, save, setting, calm, ipOf, isHttps, version: VERSION, cuts: async () => { if (await setting('public') !== true || !(await q('SELECT 1 FROM map_versions WHERE is_current'))[0]) return null; if (!bits9) await mapOf(null); return { n: bits9.size, b: [...bits9.values()].reduce((s, b) => s + b.length, 0), first: (await mapOf(null)).gz.length }; } });
-  const learn = learnRoutes({ on, need, q, tx, log, changed, setting, host, rev: () => rev }); stepRoutes({ on, need, q, tx, log, changed, learn });
-  colorRoutes({ on, need, tx, log, save, setting, changed, islesOf }); menuRoutes({ on, need, tx, log, save }); blockRoutes({ on, need, q, tx, log }); driveRoutes({ version: VERSION, on, need, q, tx, log, changed, learn }); rideRoutes({ on, need, str, q, tx, log, save, setting, calm, ipOf, changed });
+  const fit = host.fit = fitRoutes({ on, need, q, tx, log, changed, setting, host }), learn = learnRoutes({ on, need, q, tx, log, changed, setting, host, rev: () => rev }); stepRoutes({ on, need, q, tx, log, changed, learn, fit });
+  colorRoutes({ on, need, tx, log, save, setting, changed, islesOf }); menuRoutes({ on, need, tx, log, save }); blockRoutes({ on, need, q, tx, log }); driveRoutes({ version: VERSION, on, need, q, tx, log, changed, learn: { ...learn, after: async track => { await fit.after(track); return learn.after(); }, self: () => learn.self() + fit.self() } }); rideRoutes({ on, need, str, q, tx, log, save, setting, calm, ipOf, changed });
   svgRoutes({ dataDir, colors: async () => colorsOf(await setting('map_colors')), on, need, q, tx, log, host, location: async () => (await q('SELECT name FROM locations ORDER BY position LIMIT 1'))[0]?.name ?? 'Island', coastNow });
   const share = shareRoutes({ q, setting, revision: Object.assign(() => rev, { start: Date.now() }) });
 
@@ -528,7 +529,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     }
   };
   let server;
-  const start = async () => { await readyModules(); await tx(settleRights); await new Promise((ok, no) => { server = http.createServer(handler).once('error', no).listen(config.port, config.lan ? '0.0.0.0' : '127.0.0.1', ok); }); };
+  const start = async () => { await readyModules(); await tx(settleRights); await new Promise((ok, no) => { server = http.createServer(handler).once('error', no).listen(config.port, config.lan ? '0.0.0.0' : '127.0.0.1', ok); }); host.fit.first(); };
   const stop = async () => { await stats.flush(); await close(); }, close = () => new Promise(r => { if (!server) return r(); server.close(() => r()); server.closeAllConnections(); });
   return { start, stop };
 }

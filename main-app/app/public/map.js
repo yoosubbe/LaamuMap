@@ -227,6 +227,9 @@ function shopSigns(c, d, P, k, vis, dark) {
 export const bizAt = (x, y) => { if (view.k < .8 || M.layer === 'google') return null; let best = null; for (const e of M.biz.values()) { if (!signed(e.biz) || e.biz.p && M.guest()) continue; const [a, b] = toScreen(e.biz.x, e.biz.y), r = sized(view.k) + 7, d = Math.hypot(x - a, y - b), on = d < r || e.lw && Math.abs(y - b) < 11 && (e.lw > 0 ? x > a && x < a + e.lw : x < a && x > a + e.lw); if (on && (!best || d < best.d)) best = { e, d }; } return best?.e ?? null; };
 // The road whose name is under the finger.
 export const roadNameAt = (x, y) => { if (view.k < .7) return null; let best = null; for (const r of M.roads) for (const [X, Y, a] of r.s) { const [p, q] = toScreen(X, Y), t = a * Math.PI / 180 + Math.atan2(S, C), u = (x - p) * Math.cos(t) + (y - q) * Math.sin(t), v = Math.abs((y - q) * Math.cos(t) - (x - p) * Math.sin(t)), w = Math.min(15, 6.2 * view.k) * .3 * (r.en || r.dv).length + 6; if (Math.abs(u) < w && v < 14 && (!best || v < best.v)) best = { r, v }; } return best?.r ?? null; };
+// The broken blue edge of blocks that nobody confirmed yet by a drive or a point. It fades as the place gets surer. Only people who work on the map get it (fit.js).
+export function setBlue(L) { M.blue = L.map(([a, R]) => { const E = [], p = new Path2D(); for (const r of R) for (let i = 0, x = 0, y = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; E.push([x / 2, y / 2]); i ? p.lineTo(x / 2, y / 2) : p.moveTo(x / 2, y / 2); } return { ...box({}, E), a, path: p }; }); redraw(); }
+const blue = (c, k, vis) => { if (!M.blue?.length || M.preview || k < .2) return; const q = Math.min(1, Math.max(.5, k / 1.3)); c.save(); c.lineCap = 'butt'; c.lineJoin = 'round'; c.strokeStyle = '#1769d2'; c.lineWidth = 2.6 * q / k; c.setLineDash([8 * q / k, 5 * q / k]); for (const b of M.blue) if (vis(b)) { c.globalAlpha = Math.min(1, b.a * (k < .4 ? .7 : 1)); c.stroke(b.path); } c.restore(); };
 const strokes = (c, k, vis) => {
   const hair = .75 / k, on = over(); if (on && M.layer === 'google') return; c.lineJoin = 'miter';
   const lines9 = vis ? lines.filter(l => seen9(l, vis)) : lines; if (on) { c.globalAlpha = .6; c.strokeStyle = '#fff'; for (const l of lines9) if (l.s) { c.lineWidth = Math.max(l.w, hair) + 2 / k; c.stroke(l.path); } c.globalAlpha = 1; }
@@ -257,7 +260,7 @@ function render1() {
   layer = { x: view.x, y: view.y, k, w, h, d, a: angle() }; o.setTransform(1, 0, 0, 1, 0, 0); if (on) o.clearRect(0, 0, off.width, off.height); else { o.fillStyle = tinted() ? LAND.sea : '#fff'; o.fillRect(0, 0, off.width, off.height); }
   world(o, d, w, h, view.x, view.y, k); const vis = s => s.x1 > L && s.x0 < R && s.y1 > T && s.y0 < B;
   if (tinted()) shore(o, vis); o.lineJoin = 'round'; for (const s of M.shapes) if (vis(s)) { const c = M.fill(s, unitOf(s)); if (c) { o.fillStyle = o.strokeStyle = c; o.lineWidth = 1.1; if (on) o.globalAlpha = .5; o.fill(s.path); if (!on) o.stroke(s.path); o.globalAlpha = 1; } }
-  strokes(o, k, vis); const V = M.units.filter(vis), a = Math.min(1, Math.max(0, (k - .85) / .5)), nm = !on || M.layer === 'both';
+  strokes(o, k, vis); blue(o, k, vis); const V = M.units.filter(vis), a = Math.min(1, Math.max(0, (k - .85) / .5)), nm = !on || M.layer === 'both';
   if (a > 0 && nm) { o.globalAlpha = a; names(o, d, P, k, V.filter(u => !u.place), '#231f20'); o.globalAlpha = 1; }
   if (k > .3 && nm) names(o, d, P, k, V.filter(u => u.place && placeSize(u) * k > 8.5), '#231f20', true);
   if (k > .62 && nm) { o.globalAlpha = Math.min(1, (k - .62) / .25); roadNames(o, d, P, k, vis); o.globalAlpha = 1; }

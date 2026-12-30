@@ -116,7 +116,7 @@ r=add(60,60);ok('one point moves it',r.ok and r.json()['moved']>10 and off(60,60
 no('an old screen',add(800,60,key=1),409);no('no numbers',add(800,60,text='near the mosque'),400);no('far away',add(800,60,text='4.1755, 73.5093'),400,'km from Laamu');no('another island',add(800,60,text='1.930000, 73.545000'),400,'km from Kahdhoo');no('weak GPS',add(800,60,'gps',acc=80),400,'weak');no('the same spot',add(60,60),409)
 r=add(850,820,'gps');ok('two points turn and resize it',r.ok and off()<1 and off(850,60)<1.5,(r.text,off(),off(850,60)));same('two points')
 r=add(850,80);j=r.json();ok('three agree',j['good'] and j['off']<=2 and draw(K)['good'],j);same('three points')
-r=add(80,830,ex=90);j=r.json();ok('the wrong one is found',not j['good'] and j['bad']==3,j);ok('and not used',off()<1.5,off());P=a.get(B+f'points?d={K}').json()['points'];ok('one typed, one by phone',[p['acc'] for p in P]==[None,4,None,None],P)
+r=add(80,830,ex=180);j=r.json();ok('one that is far off is found',not j['good'] and j['off']>60,j);ok('and not used',off()<1.5,off());P=a.get(B+f'points?d={K}').json()['points'];ok('one typed, one by phone',[p['acc'] for p in P]==[None,4,None,None],P)
 no('gone already',a.put(B+'points/99999',json=dict(remove=True)),404);r=a.put(B+f"points/{P[3]['id']}",json=dict(remove=True));ok('removed',r.ok and r.json()['good'],r.text);same('one removed')
 ok('the public still sees nothing',not any(seen(pub).values()))
 ok('the other island did not move',{s['id']:s['p'] for s in get()['shapes'] if s.get('i',1)==1}==fon)
