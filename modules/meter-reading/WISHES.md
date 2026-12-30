@@ -221,3 +221,15 @@ His words: "each person should download their meter reading as an excel list, an
 - **From the dashboard:** "from their dash board when they click the the statistics of done to check etc". A tap on Done, To confirm, No access or To read (also in the ring), Meters, Done today or To check opens the list with that filter; Back goes back to the dashboard. A reader gets the own list. Who sees everyone gets the list of all readers, or of the one that is chosen, with the name of the reader on each line, and the Excel of exactly that. Average and Days left cannot be tapped.
 - The server checks it: an Excel of others only for who may see everyone (`seesSql`, by island).
 - Samples: `my-reading-list/` in the project files.
+
+## 21. Lists between friends, and who sees everything (30 December 2026): waiting for "build"
+His words, with "All meters" crossed out in the menu of a reader: "people should not see all list if they don't have the rights, but if someone uploads a friends list they can see, and someone can ask another friend to get his list done, the receiving person has to accept or reject, show me"
+
+- **All meters and Houses go away for people who only read.** They have those ticks because `sql/008.sql` gave them to everyone with `meters`. The new SQL takes `meter-reading.list` and `meter-reading.houses` away from every person, group and single tick with `read` and without any of: `meter-reading.edit`, `.move`, `.delete`, `prelist`, `addmeters`, `assign`, `check`, `meter-reading.all`, `meter-reading.report`, `settings`. The owner can tick them again. This is his wish, so here an update may take something away.
+- **A friend's list that someone uploads** is seen by who uploaded it, as "Taken over from ..." (works already). It must also show under My reading list and in its Excel.
+- **Ask a friend**, on My reading list: everything that is not read yet, or only chosen houses; then one person who reads on the same island (only names are sent, not their numbers); then a few words if they like. Both must have `read` on the island of every meter.
+- **The friend accepts or rejects.** A number on My reading list in the menu, and a card on top of the page: who asks, how many meters, which houses, the words. Before accepting no readings are shown. Accept: the meters come on their list, "From ...". Reject: nothing happens, and the asker sees it.
+- **The asker** sees Waiting, Accepted with how many are read, or Rejected, and can take the request back while it waits. The meters stay on both lists, a meter that one reads is done on both. A request ends with the month. No request twice for the same meters to the same person.
+- It works inside the app only: no message goes to a phone that has the app closed. Needs internet.
+- Whoever sees everyone sees the lists of both. History gets a line for asked, accepted, rejected and taken back.
+- Samples: `lists-between-friends/` in the project files.
