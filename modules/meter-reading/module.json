@@ -4,7 +4,7 @@
   "icon": "bolt",
   "tone": "yellow",
   "about": "Meters, monthly readings, checking and reading lists",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "kit": "1.9.0",
   "needs": "2.20.0",
   "see": "meters",
@@ -15,6 +15,27 @@
       "text": "Photo and number, every month",
       "menu": "read",
       "icon": "gauge",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.dash",
+      "name": "Dashboard",
+      "text": "Numbers and charts. Readers see only their own",
+      "menu": "dash",
+      "icon": "chart",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.test",
+      "name": "Test mode",
+      "text": "Switch it on or off for everyone who reads",
+      "menu": "test",
+      "icon": "spin",
+      "whole": true,
       "needs": [
         "meters"
       ]

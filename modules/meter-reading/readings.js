@@ -7,6 +7,7 @@ import { CODE, CODE_COLS } from './codes.js';
 import { numberOf, serialOf, choose, agreed, whole } from './dial.js';
 import { sampleRoutes } from './samples.js';
 import { trialRoutes } from './trial.js';
+import { dashRoutes } from './dash.js';
 import { can, whereSql, at, workbook, bareJpeg, okPlace, toLl, distance, location, businesses } from './kit.js';
 import { LOC, here, islands } from './island.js';
 const ZONE = 5 * 3600e3; // Maldives time
@@ -22,7 +23,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Every island on its own: someone can check readings on one island and only read on another. isle: a number, or 'any'.
 const ALL9 = ['meter-reading.all', 'check', 'assign', 'meter-reading.report'];
 export const seesAll = (u, isle) => ALL9.some(r => can(u, r, isle)) || can(u, 'meters', isle) && !can(u, 'read', isle);
-const seesSql = (u, m = 'm') => `(${[...ALL9.map(r => here(u, r, m)), `${here(u, 'meters', m)} AND NOT ${here(u, 'read', m)}`].join(' OR ')})`;
+export const seesSql = (u, m = 'm') => `(${[...ALL9.map(r => here(u, r, m)), `${here(u, 'meters', m)} AND NOT ${here(u, 'read', m)}`].join(' OR ')})`;
 const onList = (u, meter) => `EXISTS(SELECT 1 FROM reading_lists WHERE user_id=${Number(u.id)} AND meter_id=${meter} AND month>='${monthOf()}-01')`;
 export const hidden = (u, meter = 'm.id') => `(NOT coalesce(${seesSql(u)},false) AND NOT ${onList(u, meter)})`;
 // Readings of one meter, newest first, with everything the history needs.
@@ -49,9 +50,10 @@ export function readingRoutes(app) {
     need(ok, 'Your account does not have the right to enter readings on this island. This reading was not saved.', 403); return true;
   };
   const maySee = async (user, by, meter) => { const i = await isleOf(meter); return can(user, 'meters', i) && (seesAll(user, i) || String(by) === String(user.id) || (await q(`SELECT ${onList(user, Number(meter))} ok`))[0].ok); };
+  const listed = async (t, user, meter, M) => (await t('SELECT 1 FROM reading_lists WHERE user_id=$1 AND meter_id=$2 AND month=$3 LIMIT 1', [user, meter, M])).length > 0;
   const give = (res, file) => { const f = file && path.join(dir, file); need(f && fs.existsSync(f), 'The photo was not found.', 404); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' }); fs.createReadStream(f).pipe(res); return res; };
   const month = v => { v = v || monthOf(); need(/^20\d\d-(0[1-9]|1[0-2])$/.test(v), 'Choose a month.'); return v + '-01'; };
-  const S9 = sampleRoutes(app), T = trialRoutes(app, { UUID, okTime, parse, second, place9, picture, monthOf, REASONS });
+  const S9 = sampleRoutes(app), T = trialRoutes(app, { UUID, okTime, parse, second, place9, picture, monthOf, REASONS }); dashRoutes(app, T);
   // Everything a reader needs for the month, also kept on the phone for work without internet.
   on('GET', 'month', at(['read', 'check', 'assign', 'meter-reading.all', 'meter-reading.report']), async ({ user, url }) => {
     const M = month(url.searchParams.get('m')), all = await q('SELECT l.meter_id::int id,u.username by,l.own,l.name,l.taken_from f FROM reading_lists l LEFT JOIN users u ON u.id=l.given_by WHERE l.user_id=$1 AND l.month=$2', [user.id, M]), given = all.filter(x => !x.own), own = all.filter(x => x.own), every = seesAll(user, 'any'), now = M === monthOf() + '-01';
@@ -92,7 +94,9 @@ export function readingRoutes(app) {
         const [m] = await t('SELECT m.*,a.name_en,a.name_dv FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1', [meter]); need(m, 'This meter is no longer in the list.', 404);
         const [p] = await t("SELECT value::float v,back::float b FROM counted WHERE meter_id=$1 AND month<$2 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1", [m.id, M]), back = m.net ? whole(sent, m.kind) : null; value = whole(value, m.kind); if (p) { p.v = whole(p.v, m.kind); p.b = whole(p.b, m.kind); }
         const [u] = await t("SELECT avg(d)::float a FROM (SELECT value-lag(value) OVER (ORDER BY month) d,month FROM readings WHERE meter_id=$1 AND month<$2 AND status='accepted' ORDER BY month DESC LIMIT 6) x WHERE d>=0", [m.id, M]);
-        const flags = []; if (p && +value < p.v) flags.push('lower'); if (p && u.a > 0 && value - p.v > u.a * 3) flags.push('high'); if (m.net) flags.push(...backFlags(back, p?.b)); if (!L) flags.push(noPlace(why)); if (gone) flags.push('ended');
+        const flags = []; if (p && +value < p.v) flags.push('lower'); if (p && u.a > 0 && value - p.v > u.a * 3) flags.push('high'); if (m.net) flags.push(...backFlags(back, p?.b)); if (!L) flags.push(noPlace(why));
+        // A reader reads the meters of their own lists. Work from an older phone, or after the list changed, is kept, and someone looks at it.
+        if (!await listed(t, reader, m.id, M) && !can(user, 'check', await isleOf(m.id))) flags.push('notlisted'); if (gone) flags.push('ended');
         // With the map matched to the world, a reading taken far from the house is noticed.
         if (L) { const place = await setting('place'); if (okPlace(place)) { const [s] = await t("SELECT points FROM plot_shapes s JOIN addresses a ON a.id=s.address_id WHERE s.map_version_id=(SELECT id FROM map_versions WHERE is_current) AND (a.id=$1 OR a.place_id=$1) LIMIT 1", [m.address_id]); if (s) { const X = s.points.map(p => p[0]), Y = s.points.map(p => p[1]), c = toLl(place, (Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Y) + Math.max(...Y)) / 2); if (distance(c.lat, c.lng, lat, lng) > 90 + 2 * Math.min(acc, 100)) flags.push('far'); } } }
         if ((await t("SELECT 1 FROM counted WHERE meter_id=$1 AND month=$2 LIMIT 1", [m.id, M])).length) flags.push('second');
@@ -181,7 +185,7 @@ export function readingRoutes(app) {
       await log(t, user, 'Missing reading added', `${m.name_en || m.name_dv || 'Plot'}, ${m.kind} ${m.meter_number}, ${M.slice(0, 7)}`); return {};
     });
   });
-  on('GET', 'readings/([0-9a-f-]{36})/photo', at('meters', byWork), async ({ user, m, res }) => { const X = await T.get(m[1]); if (X) { need(can(user, 'settings') || await maySee(user, X.added_by, X.meter_id), 'The photo was not found.', 404); return give(res, X.photo_file); } const [r] = await q('SELECT photo_file f,read_by,meter_id FROM readings WHERE id=$1', [m[1]]); need(r && await maySee(user, r.read_by, r.meter_id), 'The photo was not found.', 404); return give(res, r.f); });
+  on('GET', 'readings/([0-9a-f-]{36})/photo', at('meters', byWork), async ({ user, m, res }) => { const X = await T.get(m[1]); if (X) { need(can(user, 'meter-reading.test') || await maySee(user, X.added_by, X.meter_id), 'The photo was not found.', 404); return give(res, X.photo_file); } const [r] = await q('SELECT photo_file f,read_by,meter_id FROM readings WHERE id=$1', [m[1]]); need(r && await maySee(user, r.read_by, r.meter_id), 'The photo was not found.', 404); return give(res, r.f); });
   on('GET', 'meters/(\\d+)', at('meters', c => I.meters([c.m[1]])), async ({ user, m }) => {
     const [x] = await q(`SELECT m.id::int,m.kind,m.label,m.meter_number number,m.fee,m.net,m.address_id a,${names},${hidden(user)} hid,(${historySql(240, user)}) h FROM meters m LEFT JOIN addresses a ON a.id=m.address_id WHERE m.id=$1`, [m[1]]); need(x, 'Not found.', 404); return x;
   });
@@ -209,7 +213,7 @@ export function readingRoutes(app) {
       LEFT JOIN LATERAL (SELECT * FROM counted WHERE meter_id=m.id AND month=$1 ORDER BY (status='accepted') DESC,taken_at DESC LIMIT 1) r ON true LEFT JOIN users u ON u.id=r.read_by LEFT JOIN users c ON c.id=r.checked_by LEFT JOIN LATERAL (SELECT kind,reason,note FROM meter_reading_visits WHERE meter_id=m.id AND month=$1 AND done_at IS NULL ORDER BY taken_at DESC LIMIT 1) x ON true
       LEFT JOIN LATERAL (SELECT value,back,month,taken_at FROM counted WHERE meter_id=m.id AND month<$1 ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true WHERE ${here(user, 'meter-reading.report')} AND (m.active AND m.address_id IS NOT NULL OR r.id IS NOT NULL) ORDER BY a.name_en NULLS LAST,a.id,m.kind,m.id`, [M]);
     const S = new Map((await businesses.list(q)).map(b => [Number(b.id), b.en || b.dv]));
-    const F = { lower: 'Lower than last month', high: 'Unusually high', nolocation: 'No location', gallery: 'Photo from the gallery', second: 'Second reading', far: 'Far from the house', noback: 'Second number missing', backlow: 'Sent back is lower than last month', ended: 'The right ended before it arrived' };
+    const F = { lower: 'Lower than last month', high: 'Unusually high', nolocation: 'No location', gallery: 'Photo from the gallery', second: 'Second reading', far: 'Far from the house', noback: 'Second number missing', backlow: 'Sent back is lower than last month', notlisted: 'Not on the list of this reader', ended: 'The right ended before it arrived' };
     const B = r => r.v != null && r.last != null ? between({ m: r.lm, v: r.last, at: r.la }, { m: M.slice(0, 7), v: r.v, at: r.at }, prices, r.fee, r.kind === 'electricity') : null;
     const rows = R.map(r => [r.en, r.dv, r.n, r.kind === 'water' ? 'Water' : 'Electricity', r.label, r.meter_number, r.last, r.v, r.v != null && r.last != null ? Math.round((r.v - r.last) * 1e4) / 1e4 : null, B(r)?.days ?? null, r.kind === 'electricity' && !r.net ? B(r)?.bill?.total ?? null : null, r.at && new Date(r.at.getTime() + ZONE).toISOString().slice(0, 16).replace('T', ' '), r.username, r.cb, r.lat, r.lng, r.acc && Math.round(r.acc), r.lat != null ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}` : null, r.v == null ? r.vk === 'photo' ? 'To confirm' : r.vk ? 'No access' : 'Not read' : r.status === 'check' ? 'To check' : 'Accepted', [...(r.flags ?? []).map(f => F[f] ?? f), r.v == null && REASONS[r.vr], r.v == null && r.vn].filter(Boolean).join(', '), r.sub, r.ctype, S.get(r.business) ?? null, r.ln, r.net ? 'Yes' : null, r.lb, r.b, r.b != null && r.lb != null ? Math.round((r.b - r.lb) * 1e4) / 1e4 : null, r.cn, r.cc]);
     const b = workbook(M.slice(0, 7), ['English name', 'Dhivehi name', 'Plot number', 'Type', 'Meter', 'Meter number', 'Last reading', 'This reading', 'Used', 'Days', 'Bill MVR (estimate)', 'Time', 'Read by', 'Checked by', 'Latitude', 'Longitude', 'Accuracy (m)', 'Map link', 'Status', 'Notes', 'Sub', 'Customer type', 'Business', 'Reading list name', 'Net meter', 'Sent back, last', 'Sent back, this', 'Sent back in this time', 'Name of the code', 'Category'], rows, [24, 24, 12, 12, 20, 16, 13, 13, 11, 8, 18, 17, 14, 14, 12, 12, 13, 30, 12, 28, 15, 14, 24, 24, 11, 15, 15, 15, 20, 18]);

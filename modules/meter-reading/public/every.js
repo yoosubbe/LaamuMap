@@ -15,13 +15,13 @@ const people = () => {
 };
 export function everyPanel(month, pen) {
   if (!R.month) return { title: 'Everyone', sub: 'Loading the meters', ids: [], empty: 'Loading the meters' };
-  const U = [...R.by.keys()].map(id => find(id)).filter(u => u && of(u.id).length), all = U.flatMap(u => of(u.id)), done = all.filter(isDone).length, C = U.filter(u => needsCheck(u.id)), N = { all: U.length, check: C.length }; for (const [k] of STATES) N[k] = U.filter(u => has(of(u.id), k)).length;
+  const U = [...R.by.keys()].map(id => find(id)).filter(u => u && of(u.id).length), all = U.flatMap(u => of(u.id)), done = all.filter(isDone).length, C = U.filter(u => needsCheck(u.id)), N = { all: all.length, check: all.filter(m => m.s === 'check' || m.lt > 0).length }; for (const [k] of STATES) N[k] = all.filter(m => stateOf(m) === k).length;
   if (tab === 'check' && !C.length) tab = 'all';
   const L = (tab === 'check' ? C : U.filter(u => has(of(u.id), tab))).filter(u => !words || [u.en, u.dv, u.n, ...of(u.id).flatMap(m => [m.no, m.sub, m.ln])].some(t => norm(t).includes(words))).sort((a, b) => title(a).localeCompare(title(b), 'en', { numeric: true })), name = who && R.people.find(p => p.id === who)?.name;
   return {
     title: `${R.test ? 'Test, ' : ''}${name ?? 'Everyone'}, ${monthName(R.month)}`, sub: `${num(done)} of ${num(all.length)} meters done`, short: `${name ? `${name}, ` : ''}${num(done)} of ${num(all.length)}`, bar: all.length ? done / all.length : 0, tool: month && { icon: 'file', name: 'Months and Excel', go: () => month() },
     top: [people(), app.wide() && find9, pen], colors: colours(N, tab, pick9, C.length ? [['check', 'To check']] : []), ids: L.map(u => u.id),
-    row(u) { const M9 = of(u.id), s = tab === 'check' ? 'check' : tab === 'all' ? together9(M9) : tab, m = M9.find(x => stateOf(x) === s) ?? M9[0], w = isDone(m) ? m.rb : m.vis?.by ?? R.people.find(p => p.ids.includes(m.id))?.name; return { icon: m.k === 'water' ? 'drop' : 'bolt', tone: m.k === 'water' ? 'drop' : 'bolt', text: [s === 'access' ? whyOf(m.vis) : M9.length > 1 ? `${M9.length} meters` : isDone(m) ? num(said(m).v) : null, w].filter(Boolean).join(', ') || 'On nobody\'s list', end: s === 'check' ? tag('To check', 'na9') : tag(stateName[s], stateTone[s]) }; },
+    row(u) { const M9 = of(u.id), s = tab === 'check' ? 'check' : tab === 'all' ? together9(M9) : tab, m = M9.find(x => stateOf(x) === s) ?? M9[0], w = isDone(m) ? m.rb : m.vis?.by ?? R.people.find(p => p.ids.includes(m.id))?.name; return { icon: m.k === 'water' ? 'drop' : 'bolt', tone: m.k === 'water' ? 'drop' : 'bolt', text: [s === 'access' ? whyOf(m.vis) : M9.length > 1 ? `${M9.length} meters` : isDone(m) ? num(said(m).v) : null, w].filter(Boolean).join(', ') || 'On nobody\'s list', end: s === 'check' ? tag('To check', 'ck9') : tag(stateName[s], stateTone[s]) }; },
     empty: words ? 'Nothing found' : all.length ? 'Nothing here' : 'No meters yet'
   };
 }

@@ -2,7 +2,7 @@
 const { chromium } = require('playwright'), U = process.env.FM_URL ?? 'http://localhost:8080', H = { 'X-App': '1' }, dir = process.argv[2]; let bad = 0;
 const ok = (n, c, x = '') => { console.log(c ? 'ok ' : 'BAD', n, c ? '' : String(x).slice(0, 400)); if (!c) bad++; };
 async function open(b, who, pass, w, h, size = '') {
-  const m = w < 900, c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: m, isMobile: m, deviceScaleFactor: 1 }), g = await c.newPage(); g.setDefaultTimeout(9000); let i = 0;
+  const m = w < 900, c = await b.newContext({ geolocation: { latitude: 1.8, longitude: 73.5 }, permissions: ['geolocation'], viewport: { width: w, height: h }, hasTouch: m, isMobile: m, deviceScaleFactor: 1 }), g = await c.newPage(); g.setDefaultTimeout(9000); let i = 0;
   g.on('pageerror', e => ok(`${who}: no error`, false, e.message)); await c.request.post(U + '/api/login', { data: { username: who, password: pass }, headers: H }); await g.goto(U); await g.waitForTimeout(2000);
   await g.evaluate(async () => { const f = x => import(performance.getEntriesByType('resource').map(e => e.name).find(n => n.includes(x))); window.app = (await f('/mods.js')).app; window.all = await f('/all.js'); }); if (size) await g.evaluate(s => { document.documentElement.dataset.size = s; }, size);
   g.pic = async n => { if (dir) { await g.waitForTimeout(400); await g.screenshot({ path: `${dir}/${who}${size}-${w}-${String(++i).padStart(2, '0')}-${n}.png` }); } }; g.list = async () => { await g.evaluate(() => all.metersPage()); await g.waitForSelector('.all6'); }; g.page9 = () => g.innerText('#page'); g.find9 = async t => { await g.fill('#page .find input', t); await g.waitForTimeout(150); };
