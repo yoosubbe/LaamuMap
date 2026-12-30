@@ -17,7 +17,7 @@ export const hoursOf = (need, str) => (v, w) => { v = str(v, 11); if (!v) return
 export async function shopOf(q, user, a, isle) {
   const [s] = await q('SELECT s.public,s.phone,s.week,s.friday,s.note,c.icon FROM shops s JOIN addresses a ON a.id=s.address_id JOIN categories c ON c.id=a.category_id WHERE s.address_id=$1', [a]); if (!s || !SHOP.includes(s.icon) || !s.public && !can(user, 'edit', isle)) return undefined; delete s.icon; return s;
 }
-export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host, islesOf }) {
+export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host, islesOf, spend }) {
   const hours = hoursOf(need, str), dir = path.join(dataDir, 'requests'); fs.mkdirSync(dir, { recursive: true });
   const sent = new Map(), slow = ip => { const now = Date.now(); if (sent.size > 20000) sent.clear(); const L = (sent.get(ip) ?? []).filter(t => now - t < 36e5); need(L.length < 30, 'You sent many requests. Try again in an hour.', 429); L.push(now); sent.set(ip, L); };
   // The islands of a request: those of its house and of the plot it goes to, or the one where the road is.
@@ -85,8 +85,8 @@ export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, d
   on('PUT', 'roads/(\\d+)', at(['edit', 'requests'], async c => (await q('SELECT location_id i FROM closed_roads WHERE id=$1', [c.m[1]])).map(r => r.i)), ({ user, m }) => tx(async t => { const [r] = await t('UPDATE closed_roads SET opened_at=now() WHERE id=$1 AND opened_at IS NULL RETURNING why', [m[1]]); need(r, 'This road is already open.', 409); await log(t, user, 'Road opened', r.why); return {}; }).then(r => { changed(); return r; }));
   on('PUT', 'address/(p\\d+)/door', at('edit', c => islesOf([c.m[1]])), ({ user, m, body }) => tx(async t => { const [a] = await t('SELECT * FROM addresses WHERE id=$1', [m[1]]); need(a && !a.place_id, 'This address was not found.', 404); need(body.remove, 'Bad request.'); await t('UPDATE addresses SET door_x=NULL,door_y=NULL WHERE id=$1', [a.id]); await log(t, user, 'Door mark removed', named(a)); return {}; }).then(r => { changed(); return r; }));
   // Where directions should end. For a home only the middle of the right side, for public places the entrance.
-  on('GET', 'way/(p\\d+)', 'open', async ({ req, user, m }) => {
-    calm(req, 300); const [a] = await q(`SELECT a.id,a.is_place,a.door_x x,a.door_y y,c.icon FROM addresses a LEFT JOIN categories c ON c.id=a.category_id WHERE a.id=$1 AND (${homeSql(user, 'a.location_id')} OR ${SHOWN})`, [m[1]]); if (a?.x == null) return {}; if (a.is_place || OPEN.includes(a.icon)) return { stop: [a.x, a.y] };
+  on('GET', 'way/(p\\d+)', 'open', async ({ req, res, user, who, m }) => {
+    calm(req, 300); await spend({ req, res, who }, 'way', m[1]); const [a] = await q(`SELECT a.id,a.is_place,a.door_x x,a.door_y y,c.icon FROM addresses a LEFT JOIN categories c ON c.id=a.category_id WHERE a.id=$1 AND (${homeSql(user, 'a.location_id')} OR ${SHOWN})`, [m[1]]); if (a?.x == null) return {}; if (a.is_place || OPEN.includes(a.icon)) return { stop: [a.x, a.y] };
     const [P] = await shapes(q, a.id); if (!P) return {}; const C = real({ p: P }), K = C.length > 2 ? C : P; let best = null; K.forEach((p, i) => { const n = K[(i + 1) % K.length], d = gapTo([p, n], a.x, a.y); if (!best || d < best.d) best = { d, s: [(p[0] + n[0]) / 2, (p[1] + n[1]) / 2] }; }); return { stop: best.s.map(v => Math.round(v * 10) / 10) };
   });
   on('PUT', 'address/(p\\d+)/shop', at('edit', c => islesOf([c.m[1]])), ({ user, m, body }) => tx(async t => {

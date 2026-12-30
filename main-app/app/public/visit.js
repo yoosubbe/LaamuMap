@@ -6,7 +6,8 @@ import { distance } from './geo.js';
 import { G } from './layers.js';
 import { beat } from './count.js';
 let F = null, asking = null;
-export const visitIs = f => { F = f ?? null; ride = null; };
+// "new": accepted while registering, when the map was still closed.
+export const visitIs = f => { F = f ?? null; ride = null; if (F && store.get('accepted') === 'new') store.set('accepted', String(F.v)); };
 export const accepted = () => !!F && Number(store.get('accepted')) >= F.v, mine = () => store.get('rides') !== 'off';
 // Are the rides of this person used? For the words where the app asks for the place.
 export const rides = () => !G.app.me() && !!F?.rides && mine();
@@ -22,6 +23,8 @@ export const welcome = () => asking ??= new Promise(ok => {
   const terms = async () => { const t = await api('GET', 'terms'); put(box, h('h2', {}, 'Terms of use'), h('.trms', { tabIndex: 0 }, parts(t.terms), mySwitch(t.rides)), btn('Back', 'left', first, '.soft')); box.querySelector('.trms').focus({ preventScroll: true }); };
   document.body.append(d); first();
 }).finally(() => { asking = null; });
+// The terms in a window over the page to register.
+export const readTerms = safe(async () => { const t = await api('GET', 'terms'); $('ovl')?.remove(); const d = h('', { id: 'ovl', role: 'dialog', 'aria-label': 'Terms of use' }, h('div', {}, h('h2', {}, 'Terms of use'), h('.trms', { tabIndex: 0 }, parts(t.terms)), btn('Back', 'left', () => d.remove(), '.soft'))); document.body.append(d); d.querySelector('.trms').focus({ preventScroll: true }); });
 export const termsPage = safe(async () => { const t = await api('GET', 'terms'); page('Terms of use', null, parts(t.terms), !G.app.me() && mySwitch(t.rides)); });
 
 /* ---------- the rides ---------- */

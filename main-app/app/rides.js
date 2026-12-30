@@ -5,21 +5,22 @@ import { okPlace, distance, fromLl, toLl, metresPerUnit } from './public/geo.js'
 import { even, thin } from './public/measure.js';
 import { placeNow } from './islands.js';
 import { VISITS, ISLES, OLD, counting } from './stats.js';
+import { ACCOUNTS, saysAccounts } from './free.js';
 const r6 = v => Math.round(v * 1e6) / 1e6, MOST = 6000;
 // The texts as the app has them. A person can change them in Settings, Public map, First visit.
 export const TEXT = { title: 'LaamuMaps', about: 'When you ride with the map open and location on, your ride is used to correct the roads on the map.\n\nYour name and phone are not saved with it.',
   terms: 'The map\nIt helps you find places. It can have mistakes, so follow the road and the signs.\n\nYour place\nYour phone asks you before the map can see it.\n\nYour rides\nUsed only to correct the map. The start and the end of a ride are left out. Your name, phone and the time are not saved with it.\n\nWhat you send us\nA correction or a name you send is checked, and can then be shown on the map.' };
 const OFF = 'By using this map you agree to the terms of use.';
 // The terms with the part about counting visits, also when somebody wrote own terms, and without it when nothing is counted.
-const withVisits = (t, on) => { const L = t.split(/\n\s*\n/).filter(p => ![VISITS, ISLES, ...OLD].includes(p.trim())), at = r => L.findIndex(p => r.test(p.trim())), v = at(/^your visits\b/i); if (on && v < 0) { const i = at(/^your rides\b/i); L.splice(i < 0 ? L.length : i + 1, 0, VISITS); }
+const withVisits = (t, on, free) => { const L = t.split(/\n\s*\n/).filter(p => ![VISITS, ISLES, ACCOUNTS, ...OLD].includes(p.trim())), at = r => L.findIndex(p => r.test(p.trim())), v = at(/^your visits\b/i); if (on && v < 0) { const i = at(/^your rides\b/i); L.splice(i < 0 ? L.length : i + 1, 0, VISITS); }
   // Somebody wrote an own part about visits: the islands (2.19.0) are said too.
-  else if (on && !/\bislands?\b/i.test(L[v])) L.splice(v + 1, 0, ISLES); return L.join('\n\n'); };
+  else if (on && !/\bislands?\b/i.test(L[v])) L.splice(v + 1, 0, ISLES); if (free && at(/^free accounts\b/i) < 0) L.push(ACCOUNTS); return L.join('\n\n'); };
 // Counting came later (2.15.0), and then the islands (2.19.0), so while it is on everyone reads and accepts the terms once more each time. Before that nothing of it is counted.
-export const firstVisit = async setting => { const f = await setting('first_visit') ?? {}, rides = f.rides !== false; return { v: (f.v ?? 1) + (await counting(setting) ? 2 : 0), title: f.title || TEXT.title, about: f.about || (rides ? TEXT.about : OFF), rides }; };
+export const firstVisit = async setting => { const f = await setting('first_visit') ?? {}, rides = f.rides !== false; return { v: (f.v ?? 1) + (await counting(setting) ? 2 : 0) + (await saysAccounts(setting) ? .5 : 0), title: f.title || TEXT.title, about: f.about || (rides ? TEXT.about : OFF), rides }; };
 
 export function rideRoutes({ on, need, str, q, tx, log, save, setting, calm, ipOf, changed }) {
-  on('GET', 'terms', null, async ({ req }) => { calm(req, 300); const f = await setting('first_visit') ?? {}; return { terms: withVisits(f.terms || TEXT.terms, await counting(setting)), rides: f.rides !== false }; });
-  on('GET', 'firstvisit', 'settings', async () => { const f = await setting('first_visit') ?? {}; return { ...await firstVisit(setting), terms: withVisits(f.terms || TEXT.terms, await counting(setting)), first: { ...TEXT, terms: withVisits(TEXT.terms, await counting(setting)), off: OFF } }; });
+  on('GET', 'terms', null, async ({ req }) => { calm(req, 300); const f = await setting('first_visit') ?? {}; return { terms: withVisits(f.terms || TEXT.terms, await counting(setting), await saysAccounts(setting)), rides: f.rides !== false }; });
+  on('GET', 'firstvisit', 'settings', async () => { const f = await setting('first_visit') ?? {}; return { ...await firstVisit(setting), terms: withVisits(f.terms || TEXT.terms, await counting(setting), await saysAccounts(setting)), first: { ...TEXT, terms: withVisits(TEXT.terms, await counting(setting), await saysAccounts(setting)), off: OFF } }; });
   on('PUT', 'firstvisit', 'settings', ({ user, body }) => tx(async t => {
     const was = await setting('first_visit') ?? {}, now = { v: (was.v ?? 1) + (body.again === true ? 1 : 0), rides: body.rides !== false, title: str(body.title, 60), about: str(body.about, 600), terms: str(body.terms, 6000) }; if (now.title === TEXT.title) now.title = ''; if ([TEXT.about, OFF].includes(now.about)) now.about = ''; now.terms = withVisits(now.terms, false); if (now.terms === TEXT.terms) now.terms = '';
     need(!/council|meter[\s-]*read/i.test(`${now.title} ${now.about} ${now.terms}`), 'Everyone reads this. Choose other words.');
@@ -30,8 +31,8 @@ export function rideRoutes({ on, need, str, q, tx, log, save, setting, calm, ipO
 
   // How much one address sends is only counted in memory, for one day.
   let day = '', sent = new Map(); const today = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10);
-  on('POST', 'rides', null, async ({ req, user, body }) => {
-    calm(req, 60); need(!user && (await setting('public')) === true && (await firstVisit(setting)).rides, 'Not used.', 409); const P = await placeNow(q); need(okPlace(P), 'Not used.', 409);
+  on('POST', 'rides', null, async ({ req, user, free, body }) => {
+    calm(req, 60); need(!user && (free || (await setting('public')) === true) && (await firstVisit(setting)).rides, 'Not used.', 409); const P = await placeNow(q); need(okPlace(P), 'Not used.', 409);
     const T = body.p; need(Array.isArray(T) && T.length > 9 && T.length <= 400 && T.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)), 'Bad request.'); let m = 0; for (let i = 1; i < T.length; i++) { const d = distance(...T[i - 1], ...T[i]); need(d < 120, 'Bad request.'); m += d; } const o = toLl(P, 5000, 5000); need(m >= 150 && m <= 1500 && T.every(p => Math.abs(p[0] - o.lat) < .3 && Math.abs(p[1] - o.lng) < .3), 'Bad request.');
     const d = today(); if (d !== day) { day = d; sent = new Map(); } const k = ipOf(req), n = (sent.get(k) ?? 0) + 1; need(n <= 200 && sent.size < 20000, 'Too many requests. Wait a minute and try again.', 429); sent.set(k, n);
     await q('INSERT INTO public_rides(day,track,metres) VALUES($1,$2,$3)', [d, JSON.stringify(T.map(p => p.map(v => Math.round(v * 1e5) / 1e5))), Math.round(m)]); if (Math.random() < .05) await q('DELETE FROM public_rides WHERE id NOT IN (SELECT id FROM public_rides ORDER BY day DESC LIMIT $1)', [MOST]); return {};

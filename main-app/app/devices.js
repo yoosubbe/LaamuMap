@@ -5,8 +5,8 @@ import { deviceOf } from './stats.js';
 const DAYS = 90, MAX = 20, sha = t => crypto.createHash('sha256').update(t).digest(), tokenOf = req => /(?:^|;\s*)fm=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1];
 const kindOf = (req, touch) => (k => k === 'Other device' ? 'Device' : k)(deviceOf(req.headers['user-agent'], { touch: touch ? 5 : 0 }).kind);
 export const LIMIT = { min: 1, max: MAX };
-// The limit that counts: the person's own, otherwise the highest of the groups, otherwise none. 0: no limit.
-export const limitOf = u => u.limits?.devices ?? u.mostDevices ?? 0;
+// The limit that counts: the person's own, otherwise the highest of the groups, otherwise none. 0: no limit. k: "devices", or one of the limits for a day (free.js).
+export const limitOf = (u, k = 'devices') => u.limits?.[k] ?? u.most?.[k] ?? 0;
 
 export function createDevices({ q, isHttps }) {
   // The database is written at most once an hour for each device. What happened since then is only remembered here.
@@ -43,5 +43,5 @@ export function createDevices({ q, isHttps }) {
     if (max && left.length >= max) return { full: { devices: left.map(face), max } };
     return { set: await start(t, req, res, id, { kind: kindOf(req, body.touch === true) }), gone };
   }
-  return { start, stay, trim, enter, list, face, out };
+  return { start, stay, trim, enter, list, face, out, kindOf };
 }

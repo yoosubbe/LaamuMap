@@ -32,6 +32,7 @@ import { learnRoutes } from './learn.js';
 import { stepRoutes } from './steps.js';
 import { fitRoutes } from './fit.js';
 import { rideRoutes, firstVisit } from './rides.js';
+import { freeRoutes, accessOf, freeOk, settleFree } from './free.js';
 import { statsRoutes, counting } from './stats.js';
 import { islandRoutes, hiddenAt, islandsOf, others, detailsOf, spotOf, finder, SHOWN, isleSql, sight } from './islands.js';
 import { seedGan, cleanGan, vergeGan, ganRoutes } from './gan.js';
@@ -113,7 +114,8 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const shown = async () => { const o = []; for (const m of host.on()) if (m.man.open?.length && await m.hooks.visitors?.()) o.push({ main: `m/${m.id}/${m.man.open[0]}`, files: m.man.open.map(f => `m/${m.id}/${f}`) }); return o; };
   const userOf = async req => { const token = /(?:^|;\s*)fm=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1], user = token ? (await q("SELECT u.*,json_build_object('id',s.id,'kind',s.kind,'used_at',s.used_at) device FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active", [sha(token)]))[0] : null; if (user) { await withGrants(q, [user], host.offRights()); user.rights = user.everywhere; } return { token, user }; };
 
-  on('GET', 'state', null, async ({ req, user }) => ({ setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: (await setting('public')) === true, search: (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), first: !user && (await setting('public')) === true ? await firstVisit(setting) : undefined, count: await counting(setting), map: user?.must_change_password || !user && (await setting('public')) !== true ? undefined : mapTag(user), location: (await setting('public')) === true || user ? location.name : undefined, menu: (await setting('public')) === true || user ? menuFor(await setting('menu_names'), user) : undefined, modules: user ? user.must_change_password ? [] : mine(user) : (await setting('public')) === true ? await shown() : [] }));
+  // Free accounts are visitors with a name (free.js): "user" stays empty for them, "who" is the account. free: the account may use the map now.
+  on('GET', 'state', null, async ({ req, user, who, account, free }) => { const A = await accessOf(setting), seen = A.who === 'all' || !!free, caps = await daily.capsOf(who), offer = !user && !account && A.join ? await daily.capsOf({ limits: (await q('SELECT limits FROM people_groups WHERE free'))[0]?.limits }) : undefined; return { setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: seen, join: !account && !user && A.join || undefined, offer, caps: Object.keys(caps).length ? caps : undefined, account: account ? { username: account.username, prefs: account.prefs ?? {}, state: free ? 'on' : account.approved ? 'closed' : 'waiting' } : undefined, search: !free && (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), first: !user && seen ? await firstVisit(setting) : undefined, count: await counting(setting), map: user?.must_change_password || !user && !seen ? undefined : mapTag(user), location: seen || user ? location.name : undefined, menu: seen || user ? menuFor(await setting('menu_names'), user) : undefined, modules: user ? user.must_change_password ? [] : mine(user) : seen ? await shown() : [] }; });
   on('GET', 'leftover', '', async ({ user }) => leftover(user));
   // The person's own settings. They follow the account to every device.
   on('PUT', 'prefs', '', async ({ user, body }) => { need(['s', 'n', 'l', 'x'].includes(body.size), 'Choose a text size.'); await q("UPDATE users SET prefs=prefs||jsonb_build_object('size',$2::text) WHERE id=$1", [user.id, body.size]); return {}; });
@@ -210,13 +212,13 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const loadDetails = (id, K) => q(`SELECT f.id,f.label,f.kind,f.choices,coalesce(d.value,'') value FROM detail_fields f
     LEFT JOIN address_details d ON d.field_id=f.id AND d.address_id=$1 WHERE NOT f.hidden AND f.about=ANY($2) ORDER BY f.position,f.id`, [id, K]);
   // A place that stands by itself, for its window.
-  on('GET', 'address/b(\\d{1,9})', 'open', async ({ req, user, m }) => { if (!user) calm(req, 300); const b = await oneAlone(q, user, Number(m[1])); need(b, 'This place was not found.', 404); const { i, ...biz } = b; return { id: 'b' + b.id, alone: true, i, biz: [biz] }; });
-  on('GET', 'address/(p\\d+)', 'open', async ({ req, user: who, m }) => {
+  on('GET', 'address/b(\\d{1,9})', 'open', async ({ req, res, user, who, m }) => { if (!user) calm(req, 300); const b = await oneAlone(q, user, Number(m[1])); need(b, 'This place was not found.', 404); await daily.spend({ req, res, who }, 'open', 'b' + b.id); const { i, ...biz } = b; return { id: 'b' + b.id, alone: true, i, biz: [biz] }; });
+  on('GET', 'address/(p\\d+)', 'open', async ({ req, res, user: who, who: person, m }) => {
     if (!who) calm(req, 300);
     const [a] = await q(`SELECT id,name_en en,name_dv dv,plot_number n,is_address h,category_id c,is_place pl,place_id g,mark st,location_id i FROM addresses a WHERE id=$1 AND (${homeSql(who, 'a.location_id')} OR ${SHOWN})`, [m[1]]);
     // On an island where they have no right, a person gets the same as someone who did not sign in.
     need(a, 'This address was not found.', 404); const user = home(who, a.i) ? who : null; if (!looseOn(await seesLoose(user), a.i)) need((await q(`SELECT 1 FROM addresses a WHERE id=$1 AND ${PLACED}`, [a.g ?? a.id])).length, 'This address was not found.', 404);
-    if (!user && (await setting('public_marks')) !== true) delete a.st;
+    await daily.spend({ req, res, who: person }, 'open', a.g ?? a.id); if (!user && (await setting('public_marks')) !== true) delete a.st;
     a.biz = a.g ? undefined : await ofHouse(q, user, a.id);
     // While a module looks after contact numbers, the old number is only shown, and only until the module has its own lines.
     const K = boxes(user, a.i); if (K.length) { a.details = await loadDetails(a.id, K); if (host.keeps('contact')) { const old = (await q(`SELECT id FROM detail_fields WHERE ${CONTACT}`)).map(f => f.id); if (K.includes('contact')) a.contact = await houses.contactOf(q, a.id) ?? undefined; a.details = a.details.filter(d => !old.includes(d.id)); } }
@@ -279,7 +281,8 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
 
   // Every right there is, in groups: the main app first, then the modules.
   // People and groups: groups.js. Nobody can give, or act on an account with, rights that they do not have themselves.
-  peopleRoutes({ on, need, str, q, tx, log, host, hash, pass, uname, devices });
+  const daily = freeRoutes({ on, need, str, q, tx, log, save, setting, ipOf, isHttps, hash, pass, uname, devices, changed });
+  peopleRoutes({ on, need, str, q, tx, log, host, hash, pass, uname, devices, usedBy: daily.usedBy });
   // Old and new values can hold owner details, so only people who may see those get them.
   on('GET', 'history', at('history'), async ({ user }) => {
     // Lines without an island are about the whole app. Only someone with the history of all islands gets those.
@@ -354,7 +357,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     await log(t, user, 'Addresses imported', `${rows.length} rows`); return { saved: rows.length };
   }).then(r => { changed(); return r; }));
 
-  on('GET', 'settings', 'settings', async ({ req }) => ({ version: VERSION, public: (await setting('public')) === true, canUpdate: !!process.env.FM_CAN_UPDATE, details: (await q('SELECT 1 FROM drawings WHERE details IS NOT NULL LIMIT 1')).length ? (await setting('details_on')) === true : undefined, modules: moduleList(), net: { mode: config.net?.mode ?? 'off', host: config.net?.host ?? '', hasToken: !!config.net?.token, ...tunnel.status() }, here: hostOf(req), failed: updates.failed(), port: config.port, lan: !!config.lan, addresses: lanAddresses(), database: (await q('SHOW server_version'))[0].server_version, counts: [['Addresses', (await q('SELECT count(*)::int n FROM addresses WHERE is_address'))[0].n], ...(await host.ask('counts')).flat()] }));
+  on('GET', 'settings', 'settings', async ({ req }) => ({ version: VERSION, public: (await setting('public')) === true, register: (await accessOf(setting)).who === 'free', canUpdate: !!process.env.FM_CAN_UPDATE, details: (await q('SELECT 1 FROM drawings WHERE details IS NOT NULL LIMIT 1')).length ? (await setting('details_on')) === true : undefined, modules: moduleList(), net: { mode: config.net?.mode ?? 'off', host: config.net?.host ?? '', hasToken: !!config.net?.token, ...tunnel.status() }, here: hostOf(req), failed: updates.failed(), port: config.port, lan: !!config.lan, addresses: lanAddresses(), database: (await q('SHOW server_version'))[0].server_version, counts: [['Addresses', (await q('SELECT count(*)::int n FROM addresses WHERE is_address'))[0].n], ...(await host.ask('counts')).flat()] }));
   on('PUT', 'settings', 'settings', async ({ user, body }) => {
     const port = Number(body.port), lan = !!body.lan;
     need(Number.isInteger(port) && port >= 1024 && port <= 65535, 'Use a port from 1024 to 65535.');
@@ -392,7 +395,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host });
   placeRoutes({ on, need, str, q, tx, log, changed, host, islesOf });
   photoRoutes({ on, need, str, q, tx, log, dataDir, islesOf });
-  fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host, islesOf });
+  fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host, islesOf, spend: daily.spend });
   islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host }); ganRoutes({ on, need, q, tx, log, setting }); nameRoutes({ on, need, str, q, tx, log, changed });
   businessRoutes({ on, need, str, q, tx, log, changed, host, islesOf, hours: hoursOf(need, str) });
   landRoutes({ on, need, str, q, tx, log, changed, host, islesOf }); editRoutes({ on, need, q, tx, log, changed, host });
@@ -449,7 +452,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     res.end(`<!DOCTYPE html><meta charset="utf-8"><title>Google Maps</title><style>html,body,#g{margin:0;height:100%;overflow:hidden;background:#e4e8ea}</style><div id="g"></div><script nonce="${nonce}" src="/gframe.js"></script><script nonce="${nonce}" async src="https://maps.googleapis.com/maps/api/js?key=${g.key}&v=weekly&loading=async&callback=fmReady"></script>`); return res;
   });
 
-  const small9 = new Map();
+  const small9 = new Map(), OWN9 = /^\/api\/(logout|password|prefs|limits|devices(\/out)?)$/, isFree = u => !!u?.free && !u.must_change_password;
   const handler = async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('X-Robots-Tag', 'noindex');
     res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'; frame-src 'self'; manifest-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
@@ -467,10 +470,14 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
         need(['localhost', '127.0.0.1', os.hostname().toLowerCase(), ...(config.lan ? lanAddresses() : []), ...out].includes(name), 'This web address is not set up yet. Open the app on the server computer and add it in Settings, under Internet access.', 403);
         need(!out.includes(name) || isHttps(req), 'Open this address with https:// so that passwords are protected.', 403);
         if (req.method !== 'GET') need(req.headers['x-app'] === '1' && (!req.headers.origin || req.headers.origin === `${isHttps(req) ? 'https' : 'http'}://${req.headers.host}`), 'Refused.', 403);
-        const { token, user } = await userOf(req); if (user) await devices.stay(req, res, token, user.device, url.searchParams.get('t') === '1');
+        const { token, user: known } = await userOf(req); if (known) await devices.stay(req, res, token, known.device, url.searchParams.get('t') === '1');
+        // A free account is a visitor in every request, except for its own password, devices and settings. free: it may use the map, also when visitors may not.
+        const account = isFree(known) ? known : null, free = !!account && freeOk(account, await accessOf(setting)), who = account && !free ? null : known;
         for (const r of routes) {
           const m = r.method === req.method && r.re.exec(url.pathname); if (!m) continue; if (r.mod && !host.isOn(r.mod)) need(false, 'This part of the app is switched off.', 404);
-          if (r.right === 'open' ? user || (await setting('public')) !== true : r.right !== null) {
+          const user = account && !(r.right === '' && OWN9.test(url.pathname)) ? null : known;
+          if (r.right === 'open' ? !free && (user || (await setting('public')) !== true) : r.right !== null) {
+            need(user || !account, r.right === 'open' ? account?.approved ? 'The map is closed for free accounts now.' : 'Your account waits for approval.' : 'Your account does not have the right to do this.', 403);
             need(user, 'Please sign in.', 401);
             if (user.must_change_password) need(/^\/api\/(password|logout)$/.test(url.pathname), 'Change your password first.', 403);
             if (r.right?.rights) need(r.right.rights.some(x => can(user, x, 'any')), 'Your account does not have the right to do this.', 403);
@@ -479,14 +486,14 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
           if (req.method !== 'GET' && move.paused() && !/^\/api\/(login|logout|internet)$/.test(url.pathname)) need(false, move.moved() ? 'The map has moved to a new server. Close this one.' : 'The map is moving to a new server. Try again in a few minutes.', 503);
           let body;
           if (req.method !== 'GET') {
-            const max = r.raw === true ? 60e6 : r.raw || (user ? 5e6 : 20000), parts = []; let n = 0;
+            const max = r.raw === true ? 60e6 : r.raw || (user && !account ? 5e6 : 20000), parts = []; let n = 0;
             for await (const c of req) { n += c.length; need(n <= max, 'This is too large.', 413); parts.push(c); }
             body = Buffer.concat(parts);
             if (!r.raw) { try { body = JSON.parse(body.toString() || '{}'); } catch { need(false, 'Bad request.'); } need(body && typeof body === 'object', 'Bad request.'); }
           }
           // The islands that this request touches. The right has to count on each of them.
           let isles = null; if (r.right?.rights && r.right.find) { isles = [...new Set([await r.right.find({ req, url, user, m, body })].flat().filter(i => i != null).map(Number))]; need(isles.every(i => r.right.rights.some(x => can(user, x, i))), 'Your account does not have the right to do this on this island.', 403); }
-          const out2 = await now9.run(isles, () => r.fn({ req, res, url, user, token, m, body, send, isles })); if (user && req.method !== 'GET' && url.pathname !== '/api/beat' && !/^\/api\/edit\/\d+\/draft$/.test(url.pathname)) wrote++; return out2 === res ? undefined : await send(200, out2);
+          const out2 = await now9.run(isles, () => r.fn({ req, res, url, user, who, account, free, token, m, body, send, isles })); if (user && !account && url.pathname !== '/api/use' && req.method !== 'GET' && url.pathname !== '/api/beat' && !/^\/api\/edit\/\d+\/draft$/.test(url.pathname)) wrote++; return out2 === res ? undefined : await send(200, out2);
         }
         need(false, 'Not found.', 404);
       }
@@ -507,7 +514,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
       // The files of the modules. Nobody gets them without the right to open that module, and nothing between here and the phone keeps them.
       const mf = /^\/v\/(\w+)\/m\/([a-z0-9-]+)\/([\w@.+\/-]+)$/.exec(url.pathname);
       if (mf) {
-        need(mf[1] === BUILD, 'This version is not here any more.', 404); const name = `m/${mf[2]}/${mf[3]}`, { user } = await userOf(req), ok = user ? !user.must_change_password && [...mine(user), ...await leftover(user)].some(x => x.files.includes(name)) : (await setting('public')) === true && (await shown()).some(x => x.files.includes(name)); need(ok, 'Not found.', 404);
+        need(mf[1] === BUILD, 'This version is not here any more.', 404); const name = `m/${mf[2]}/${mf[3]}`, { user: known } = await userOf(req), account = isFree(known), user = account ? null : known, ok = user ? !user.must_change_password && [...mine(user), ...await leftover(user)].some(x => x.files.includes(name)) : ((await setting('public')) === true || account && freeOk(known, await accessOf(setting))) && (await shown()).some(x => x.files.includes(name)); need(ok, 'Not found.', 404);
         const f = path.join(host.mods.find(x => x.id === mf[2]).dir, 'public', ...mf[3].split('/')); if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=2592000');
         res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] ?? 'application/octet-stream', 'Cache-Control': 'private, max-age=31536000, immutable', Vary: 'Cookie' }); return void fs.createReadStream(f).pipe(res);
       }
@@ -521,7 +528,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
       res.writeHead(200, H);
       fs.createReadStream(f).pipe(res);
     } catch (e) {
-      if (e.status) return send(e.status, { error: e.message });
+      if (e.status) return send(e.status, { error: e.message, ...e.more });
       if (e.code === 'EEXIST') return send(409, { error: 'This photo was already sent.' });
       if (e.code === '23505') return send(409, { error: e.constraint?.startsWith('users') ? 'That username is already used.' : e.constraint === 'category_name' ? 'That name is already used.' : host.say(e.constraint ?? '') ?? 'This is already there.' });
       console.error(new Date().toISOString(), req.method, url.pathname, e.code ?? '', e.message);
@@ -529,7 +536,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     }
   };
   let server;
-  const start = async () => { await readyModules(); await tx(settleRights); await new Promise((ok, no) => { server = http.createServer(handler).once('error', no).listen(config.port, config.lan ? '0.0.0.0' : '127.0.0.1', ok); }); host.fit.first(); };
+  const start = async () => { await readyModules(); await tx(async t => { await settleRights(t); await settleFree(t); }); await new Promise((ok, no) => { server = http.createServer(handler).once('error', no).listen(config.port, config.lan ? '0.0.0.0' : '127.0.0.1', ok); }); host.fit.first(); };
   const stop = async () => { await stats.flush(); await close(); }, close = () => new Promise(r => { if (!server) return r(); server.close(() => r()); server.closeAllConnections(); });
   return { start, stop };
 }

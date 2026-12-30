@@ -22,7 +22,7 @@ export function placeRoutes({ on, need, str, q, tx, log, changed, host, islesOf 
     const c = cat(body); await t('UPDATE categories SET name=$2,color=$3,icon=$4 WHERE id=$1', [m[1], ...c]);
     await log(t, user, 'Category changed', c[0], { name: o.name, color: o.color }, { name: c[0], color: c[1] }); return {};
   })));
-  on('PUT', 'public', 'settings', ({ user, body }) => done(tx(async t => { await t("UPDATE settings SET value=$1 WHERE key='public'", [JSON.stringify(!!body.on)]); await log(t, user, body.on ? 'Public map turned on' : 'Public map turned off'); return {}; })));
+  on('PUT', 'public', 'settings', ({ user, body }) => done(tx(async t => { await t("UPDATE settings SET value=$1 WHERE key='public'", [JSON.stringify(!!body.on)]); if (!body.on) await t("UPDATE settings SET value=value||'{\"must\":false}' WHERE key='access'"); await log(t, user, body.on ? 'Public map turned on' : 'Public map turned off'); return {}; })));
 
   const ids = b => { const L = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String))]; need(L.length && L.length <= 3000 && L.every(x => /^p\d+$/.test(x)), 'Choose at least one area.'); return L; };
   // Many plots, one category.

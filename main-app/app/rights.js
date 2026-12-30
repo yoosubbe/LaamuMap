@@ -82,10 +82,12 @@ export async function settleRights(t) {
   }
 }
 export async function withGrants(q, U, off) {
-  const ids = U.map(u => Number(u.id)), G = ids.length ? await q("SELECT p.user_id::int u,g.id,g.isles,g.rights,g.kind,(g.limits->>'devices')::int devices FROM group_people p JOIN people_groups g ON g.id=p.group_id WHERE p.user_id=ANY($1::bigint[])", [ids]) : [];
+  const ids = U.map(u => Number(u.id)), G = ids.length ? await q("SELECT p.user_id::int u,g.id,g.isles,g.rights,g.kind,g.free,g.limits FROM group_people p JOIN people_groups g ON g.id=p.group_id WHERE p.user_id=ANY($1::bigint[])", [ids]) : [];
   const X = U.filter(u => u.changed).map(u => Number(u.id)), H = X.length ? await q('SELECT user_id::int u,what,isle FROM user_has WHERE user_id=ANY($1::bigint[])', [X]) : [];
   for (const u of U) {
-    const all = G.filter(g => g.u === Number(u.id)), own = all.filter(g => g.kind === 'rights'), most = all.map(g => g.devices).filter(Boolean); u.groups = own.map(g => g.id); u.limitGroups = all.filter(g => g.kind === 'limits').map(g => g.id); u.mostDevices = most.length ? Math.max(...most) : null; u.grants = u.changed ? kept(H.filter(h => h.u === Number(u.id)), off) : grantsOf(u, own, off);
+    const all = G.filter(g => g.u === Number(u.id)), own = all.filter(g => g.kind === 'rights'), most = {}; for (const g of all) for (const k in g.limits) if (g.limits[k]) most[k] = Math.max(most[k] ?? 0, g.limits[k]); u.groups = own.map(g => g.id); u.limitGroups = all.filter(g => g.kind === 'limits').map(g => g.id); u.most = most; u.grants = u.changed ? kept(H.filter(h => h.u === Number(u.id)), off) : grantsOf(u, own, off);
+    // A free account (free.js): in the fixed group and without any right. For the server it is the same as a visitor.
+    u.free = !u.grants.size && all.some(g => g.free);
     // Someone without a group sees the map as before 2.13.0: every island.
     u.isles = !u.by_groups || [...u.grants.values()].includes(null) ? null : new Set([...u.grants.values()].flatMap(s => [...s]));
     u.everywhere = [...u.grants].filter(([, s]) => s === null).map(([r]) => r);

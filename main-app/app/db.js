@@ -130,6 +130,8 @@ export async function open(opts) {
   if (!had.has('030')) await tx(async t => { await t(fs.readFileSync(here('030.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('030')"); if (before) nothingLost(before, await countAll(t)); });
   // 2.24.0: steps for each island, and a list of the changes of roads.
   if (!had.has('031')) await tx(async t => { await t(fs.readFileSync(here('031.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('031')"); if (before) nothingLost(before, await countAll(t)); });
+  // Free accounts, and what somebody may use in one day.
+  if (!had.has('032')) await tx(async t => { await t(fs.readFileSync(here('032.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('032')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 
