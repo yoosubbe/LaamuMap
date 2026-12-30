@@ -57,5 +57,5 @@ export const fixesPage = safe(async a => {
 export const fixSettings = safe(async (back, changed) => {
   const o = await api('GET', 'options'), v = { on: true, public: false, ...o.fix }, pub = h('div'), set = k => safe(async (on, c) => { c.disabled = true; try { await api('PUT', 'options', { fix: { ...v, [k]: on } }); v[k] = on; pub.hidden = !v.on; changed(v); toast('Saved'); } catch (e) { c.checked = !on; throw e; } finally { c.disabled = false; } });
   put(pub, card(sw('Also without signing in', 'Anyone who opens the public map', v.public, set('public')))); pub.hidden = !v.on;
-  page('Address corrections', { back, sub: 'Let people tell you what is wrong' }, card(sw('People can suggest corrections', 'Shows "Suggest a correction" on every house', v.on, set('on'))), h('.gap'), pub, h('.note', {}, h('span', {}, 'Nothing on the map changes until someone with the right "Edit names" approves it. They find it under Requests in the menu.')));
+  page('Address corrections', { back, sub: 'Let people tell you what is wrong' }, card(sw('People can suggest corrections', 'Shows "Suggest a correction" on every house', v.on, set('on'))), h('.gap'), pub, h('.note', {}, h('span', {}, 'Nothing on the map changes until someone with the right "Requests" approves it. They find it under Requests in the menu.')));
 });

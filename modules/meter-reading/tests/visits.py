@@ -39,6 +39,6 @@ k=ID();v(r2,m[2],id=k,kind='photo',photo=b64(photo()));ok('others cannot remove 
 x=r2.post(B+'readings/look?meter=%d'%m[2],data=photo('000957'));ok('look while reading',x.ok and x.json()['value'] in('95','957'),x.text);ok('reading photos needs the right',S('plain01').post(B+'readings/look?meter=%d'%m[2],data=p).status_code==403)
 x=a.post(B+'meters/look',data=photo('70412345'));ok('number of a new meter',x.ok and x.json()['value']=='70412345',x.text)
 a.put(B+'users/%s'%users['taker01'],json=dict(rights=['read','meter-reading.all']));Q=S('taker01').get(B+'month').json();ok('a chosen person sees everyone',set(m)<={y['id'] for y in Q['meters']} and Q.get('people'),list(Q))
-a.put(B+'users/%s'%users['taker01'],json=dict(rights=['read']));ok('and not after it is taken away',m[0] not in mon(S('taker01')))
+a.put(B+'users/%s'%users['taker01'],json=dict(rights=['read','meter-reading.mylist']));ok('and not after it is taken away',m[0] not in mon(S('taker01')))
 c=a.get(B+'map').json()['readingColors'];ok('four colours',{'todo','confirm','access','done'}<=set(c),c);t=pub.get(B+'map').text+pub.get(B+'address/'+H[0]['id']).text;ok('nothing for people who are not signed in','readingColors' not in t and '"meters"' not in t and pub.get(B+'month').status_code==401)
 ok('excel',a.get(B+'readings.xlsx').ok);print('ALL OK' if not bad else 'BAD %s'%bad)

@@ -17,13 +17,13 @@ const ready = () => G.google && !!G.place && !app.offline(), items = () => G.ok(
 export function drawLines() { M.nets = G.ok('layers') ? call('lines') : []; if (M.line && !M.nets.includes(M.line)) M.line = null; redraw(); menuBtn(); }
 
 /* ---------- the layer menu ---------- */
-export const hasMenu = () => G.ok('layers') && (ready() || items().length > 0 || app.marks?.has() || hasExtra() || G.google && can('map', 'all'));
+export const hasMenu = () => G.ok('layers') && (ready() || items().length > 0 || app.marks?.has() || hasExtra() || G.google && can('position', 'all'));
 export const menuBtn = () => { const b = $('layb'); if (b) { b.hidden = !hasMenu(); b.classList.toggle('on', M.layer !== 'my' || M.nets.length > 0); } };
 export const closeMenu = () => { if ($('lay')) { $('lay').remove(); $('layb')?.setAttribute('aria-expanded', 'false'); } };
 export function menu() {
   if ($('lay')) return closeMenu(); const e = h('', { id: 'lay', role: 'group', 'aria-label': 'Map layers', onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); $('layb')?.focus(); } } }); document.body.append(e); $('layb')?.setAttribute('aria-expanded', 'true');
   const draw = () => { const L = items(), sws = L.filter(x => x.set), names = call('layersName'); put(e, ready() && [['my', 'My map', 'map'], ['google', 'Google', 'globe'], ['both', 'Both', 'layers']].map(([k, t, ic]) => h('button.r' + (M.layer === k ? '.on' : ''), { type: 'button', 'aria-pressed': String(M.layer === k), onclick: () => { pickLayer(k); draw(); } }, icon(ic, 19), t)),
-    G.google && !G.place && can('map', 'all') && !app.offline() && h('button.r', { type: 'button', onclick: () => { closeMenu(); matchPage(); } }, icon('globe', 19), 'Match with Google'),
+    G.google && !G.place && can('position', 'all') && !app.offline() && h('button.r', { type: 'button', onclick: () => { closeMenu(); matchPage(); } }, icon('globe', 19), 'Match with Google'),
     app.marks?.has() && h('button.r', { type: 'button', role: 'switch', 'aria-checked': String(app.marks.on()), onclick: () => { app.marks.set(!app.marks.on()); draw(); } }, icon('home', 19), 'House marks', h('span.tg' + (app.marks.on() ? '.on' : ''))),
     hasExtra() && h('button.r', { type: 'button', role: 'switch', 'aria-checked': String(!!M.extraOn), onclick: () => { M.extraOn = !M.extraOn; store.set('extra', M.extraOn); redraw(); draw(); } }, icon('note', 19), 'Extra details', h('span.tg' + (M.extraOn ? '.on' : ''))),
     sws.length > 0 && ready() && h('small.hh', {}, names.join(', ') || 'Lines'),

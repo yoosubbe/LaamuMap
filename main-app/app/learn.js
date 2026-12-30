@@ -219,7 +219,7 @@ export function learnRoutes({ on, need, q, tx, log, changed, setting, host }) {
   let busy = null, open9 = 0; const count = async () => { const o = await look(q); if (!okPlace(o.P)) return open9 = 0; const M = await moves(q); return open9 = (await asks(q, o, M, judge(o, M, await live(q)))).length; };
   let self = 0, auto9 = false; const after = () => { self = 0; busy = (busy ?? Promise.resolve()).then(async () => { self = await alone(); return self || !auto9 ? count() : open9; }).catch(e => { console.error('  Drives: ' + e.stack); return open9; }); return Promise.race([busy, new Promise(r => setTimeout(r, 6000, null))]); };
 
-  on('GET', 'drives/found', 'map', async () => {
+  on('GET', 'drives/found', 'collect', async () => {
     await busy; const o = await look(q), v = await live(q), M = await moves(q), ll = p => { const a = toLl(o.P, ...p); return [a.lat, a.lng].map(x => Math.round(x * 1e6) / 1e6); }, N = new Map((await q('SELECT d.id,d.name,l.name island FROM drawings d JOIN locations l ON l.id=d.location_id')).map(d => [d.id, d.name === d.island ? d.name : `${d.name}, ${d.island}`])), J = judge(o, M, v);
     const said = x => x.how === 'stay' ? 'You put it back, so it stays.' : x.how === 'later' ? 'It goes on when newer drives say the same.' : x.how === 'far' ? `It moved ${RULE.most} m already. Look at it yourself.` : x.how === 'tight' ? 'The road beside it would get too small.' : x.how === 'unsure' ? 'More drives are needed to be sure.' : x.how === 'few' ? 'Drive the other roads around it too.' : x.drives < ruleOf(x.b.w).drives ? `${x.drives} of ${ruleOf(x.b.w).drives} drives.` : x.days < ruleOf(x.b.w).days ? `Driven on ${x.days} of ${ruleOf(x.b.w).days} days.` : 'Drive there in both directions.';
     const at = L => { const S = new Set(L), b = boxOf(o.B.flatMap(x => x.S).filter(s => S.has(s.id)).flatMap(s => s.p)); return b[0] < 1e11 ? { at: ll([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]), houses: L } : { houses: [] }; }, G = new Map();
@@ -233,12 +233,12 @@ export function learnRoutes({ on, need, q, tx, log, changed, setting, host }) {
       last: last ? { id: last.id, name: last.name, metres: r1(last.metres), block: !!last.houses, shape: !!last.shape } : null, widths: o.R.filter(r => o.B[r.A].w === o.B[r.B].w).length, oneway: [...one.values()], bare, speed: await setting('drive_speed') ?? null };
   });
   // Yes to a question, or not now: then it comes back when there are 3 more drives.
-  on('POST', 'drives/answer', 'map', ({ user, body }) => tx(async t => {
+  on('POST', 'drives/answer', 'collect', ({ user, body }) => tx(async t => {
     await t('SELECT pg_advisory_xact_lock(1915)'); const o = await look(t), v = await live(t), M = await moves(t), J = judge(o, M, v), a = (okPlace(o.P) ? await asks(t, o, M, J) : []).find(a => a.key === body.key); need(a, 'This question is no longer open. Look at the list again.', 409);
     if (body.yes !== true) { const no = { ...await setting('drives_no'), [a.key]: o.D[0].id + 2 }; await t("INSERT INTO settings VALUES('drives_no',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [json(no)]); return {}; }
     await apply(t, o, a, J, v, user); return { metres: a.off };
   }).then(r => { changed(); after(); return r; }));
-  on('PUT', 'drives/moves/(\\d{1,9})', 'map', ({ user, m, body }) => tx(async t => {
+  on('PUT', 'drives/moves/(\\d{1,9})', 'collect', ({ user, m, body }) => tx(async t => {
     await t('SELECT pg_advisory_xact_lock(1915)'); const [r] = await t(MOVES + ' WHERE m.id=$1', [m[1]]), M9 = await moves(t); need(r, 'This move was not found.', 404);
     if (body.free === true) { need(r.undone_at, 'Bad request.'); await t('UPDATE map_moves SET free=true WHERE id=$1', [r.id]); await log(t, user, 'Block may move again', r.name); return {}; }
     need(body.back === true, 'Bad request.'); need(!r.undone_at, 'This move was already undone.', 409);

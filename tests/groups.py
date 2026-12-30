@@ -43,13 +43,13 @@ for k,i in I.items():
   D[k]['f']=max(x['id'] for x in a.get(B+'corrections').json());D[k]['road']=next(x['id'] for x in m['roads'] if (x.get('i') or 1)==i)
 
 # ---------- people ----------
-READ=['meters','read'];SEE=['owner','contacts','details','seephotos','meters','seelines'];BOSS=[r for r in PART]
+READ=['meters','read','meter-reading.list'];SEE=['owner','contacts','details','seephotos','meters','seelines'];BOSS=[r for r in PART]
 g={}
-for n,isles,rights in(('Fonadhoo readers',[I['F']],READ),('Gan readers',[I['G']],READ),('Gan office',[I['G']],BOSS),('Fonadhoo office',[I['F']],BOSS),('Nothing',[I['F']],[]),('Fonadhoo owners',[I['F']],['owner']),('Gan phones',[I['G']],['contacts','meters']),('Office',None,BOSS)):
+for n,isles,rights in(('Fonadhoo readers',[I['F']],READ),('Gan readers',[I['G']],READ),('Gan office',[I['G']],BOSS),('Fonadhoo office',[I['F']],BOSS),('Nothing',[I['F']],[]),('Fonadhoo owners',[I['F']],['owner']),('Gan phones',[I['G']],['contacts','meters','meter-reading.list']),('Office',None,BOSS)):
   r=group(n,isles,rights);ok('group '+n,r.ok,r.text);g[n]=r.json()['id']
 P={}
 for n,G in(('fread',['Fonadhoo readers']),('gread',['Gan readers']),('both',['Fonadhoo readers','Gan readers']),('gboss',['Gan office']),('fboss',['Fonadhoo office']),('none',['Nothing']),('mixed',['Fonadhoo owners','Gan phones']),('office',['Office'])):P[n]=new(n,[g[x] for x in G])
-P['old']=new('old',None,['meters','read']);P['public']=(v,0);P['admin']=(a,0)
+P['old']=new('old',None,['meters','read','meter-reading.list']);P['public']=(v,0);P['admin']=(a,0)
 # A house without a place on each island, from a list that the office of that island uploads.
 for k,n in(('F','fboss'),('G','gboss')):
   s=P[n][0];no='66'+T+('1' if k=='F' else '2');row=dict(n=1,sub='',name=W[k]['loose'],phone='',no=no,kind='electricity',date='',last='');r=s.post(B+'prelist/check',json=dict(rows=[row],name='',who=''));ok(f'the {n} looks at a list',r.ok and r.json()['full'],r.text)
@@ -160,7 +160,7 @@ r=s.get(B+'lists?m='+mo).json();ok('only readers of Gan are offered',{p['usernam
 gs=lambda:{x['id']:x for x in a.get(B+'groups').json()};us=lambda:{x['id']:x for x in a.get(B+'users').json()};G=gs()
 ok('two groups on two islands do not mix',MAY['mixed']['F']=={'owner','shop'} and W['F']['contacts'] not in P['mixed'][0].get(B+'address/'+D['F']['h']).text)
 for j,why in((dict(name='x'+T,isles=[I['G']],rights=['settings']),'a right for the whole app with one island'),(dict(name='',isles=None,rights=[]),'no name'),(dict(name='y'+T,isles=[],rights=[]),'no island'),(dict(name='Gan office'+T,isles=None,rights=[]),'the same name twice'),(dict(name='z'+T,isles=[9999],rights=[]),'an island that is not there')):ok('refused: '+why,a.post(B+'groups',json=j).status_code==400)
-sub,sid=new('sub',None,['people','meters','read']);ok('nobody gives what they do not have',sub.post(B+'groups',json=dict(name='q'+T,isles=[I['G']],rights=['check'])).status_code==403 and sub.put(B+f"groups/{g['Gan office']}",json=dict(name='q'+T,isles=[I['G']],rights=[])).status_code==403 and sub.put(B+f"users/{P['none'][1]}",json=dict(groups=[g['Gan office']])).status_code==403)
+sub,sid=new('sub',None,['people','meters','read','meter-reading.list']);ok('nobody gives what they do not have',sub.post(B+'groups',json=dict(name='q'+T,isles=[I['G']],rights=['check'])).status_code==403 and sub.put(B+f"groups/{g['Gan office']}",json=dict(name='q'+T,isles=[I['G']],rights=[])).status_code==403 and sub.put(B+f"users/{P['none'][1]}",json=dict(groups=[g['Gan office']])).status_code==403)
 ok('but what they have they can',sub.post(B+'groups',json=dict(name='q'+T,isles=[I['G']],rights=READ)).ok)
 ad=next(u for u in us().values() if u['username']=='admin01');others=[u for u in us().values() if u['active'] and set(r['key'] for r in ALL)<=set(u['rights']) and u['id']!=ad['id']]
 if not others:ok('one account keeps all rights',a.put(B+f"users/{ad['id']}",json=dict(groups=[g['Nothing']])).status_code==400 or a.get(B+'users').ok,'')

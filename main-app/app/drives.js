@@ -46,9 +46,9 @@ export function driveRoutes({ on, need, q, tx, log, changed, learn, version }) {
   // Only the few numbers and spots that the page shows. Everything else is dropped.
   const found = f => ({ off: num(f?.off, 200), on: num(f?.on, 1e6), wide: num(f?.wide, 200), bare: (Array.isArray(f?.bare) ? f.bare : []).slice(0, 30).filter(good).map(p => p.map(r6)), through: (Array.isArray(f?.through) ? f.through : []).slice(0, 30).filter(t => good(t?.at)).map(t => ({ at: t.at.map(r6), name: name(t.name) })) });
   const SEE = 'SELECT d.id,d.points,d.width w,d.seen,d.drives,d.added_at at,u.username "by" FROM driven_roads d LEFT JOIN users u ON u.id=d.added_by ORDER BY d.id DESC';
-  on('GET', 'drives', 'map', async () => ({ roads: (await q(SEE)).map(({ points, ...r }) => ({ ...r, m: Math.round(long(points)) })), drives: await q('SELECT d.id,d.metres m,d.found,d.added_at at,u.username "by" FROM drives d LEFT JOIN users u ON u.id=d.added_by ORDER BY d.id DESC LIMIT 50'), ask: learn.open() }));
+  on('GET', 'drives', 'collect', async () => ({ roads: (await q(SEE)).map(({ points, ...r }) => ({ ...r, m: Math.round(long(points)) })), drives: await q('SELECT d.id,d.metres m,d.found,d.added_at at,u.username "by" FROM drives d LEFT JOIN users u ON u.id=d.added_by ORDER BY d.id DESC LIMIT 50'), ask: learn.open() }));
   // Everything that was collected, as one file (GeoJSON). For large changes of the map that someone works out on a computer. Without the names of the drivers.
-  on('GET', 'drives/file', 'map', async ({ user, res }) => {
+  on('GET', 'drives/file', 'collect', async ({ user, res }) => {
     const ll = p => [p[1], p[0]], f = (kind, coordinates, o, type = 'LineString') => ({ type: 'Feature', properties: { kind, ...o }, geometry: coordinates && { type, coordinates } }), day = d => new Date(d).toISOString();
     const D = await q('SELECT id,track,metres,found,added_at at FROM drives ORDER BY id'), R = await q('SELECT id,points,first,width,hand,spots,seen,drives,drive_id,added_at at FROM driven_roads ORDER BY id'), Y = await q('SELECT id,points,width,added_at at FROM road_widths ORDER BY id'), Z = await q('SELECT day::text,track,metres FROM public_rides ORDER BY day,id'), V = await q('SELECT m.*,d.name dn FROM map_moves m LEFT JOIN drawings d ON d.id=m.drawing_id ORDER BY m.id'), W = await q('SELECT d.id,d.name,d.width::float w,d.height::float h,d.place,l.name island FROM drawings d JOIN locations l ON l.id=d.location_id ORDER BY d.id'), B = await q('SELECT id,corners,road,added_at at FROM drawn_blocks ORDER BY id');
     const out = JSON.stringify({ type: 'FeatureCollection', app: 'LaamuMaps', version, made: day(Date.now()), place: await placeNow(q), drawings: W, features: [
@@ -60,7 +60,7 @@ export function driveRoutes({ on, need, q, tx, log, changed, learn, version }) {
       ...V.map(v => f('move', null, { id: v.id, at: day(v.at), drawing: v.drawing_id, plots: v.houses, dx: v.dx, dy: v.dy, metres: v.metres, off: v.off, parts: v.shape ?? undefined, drives: v.drives, days: v.days, undone: !!v.undone_at }))] });
     await tx(t => log(t, user, 'Driving data downloaded', `${D.length} drives`)); res.writeHead(200, { 'Content-Type': 'application/geo+json', 'Content-Disposition': `attachment; filename="laamumaps-drives-${day(Date.now()).slice(0, 10)}.geojson"`, 'Cache-Control': 'no-store' }); res.end(out); return res;
   });
-  on('POST', 'drives', 'map', ({ user, body }) => {
+  on('POST', 'drives', 'collect', ({ user, body }) => {
     need(Array.isArray(body.track), 'Bad request.'); const S = times(body.track), T = list(body.track.map(p => Array.isArray(p) ? p.slice(0, 2) : p), 2, 12000, 'This drive is too long. Save it in parts.').map((p, i) => S[i] === null ? p : [...p, S[i]]), R = (Array.isArray(body.roads) ? body.roads : []).map(r => ({ p: list(r?.p, 2, 3000, 'This road is not complete. Drive again.'), w: wide(r?.w), seen: r?.seen !== false })); need(R.length <= 60, 'Bad request.');
     return tx(async t => {
       await t('SELECT pg_advisory_xact_lock(1914)'); need((await t('SELECT count(*)::int n FROM driven_roads'))[0].n + R.length <= 1500, 'There are too many drawn roads. Remove some first.');
@@ -70,14 +70,14 @@ export function driveRoutes({ on, need, q, tx, log, changed, learn, version }) {
       await log(t, user, R.some(r => r.seen) ? 'Road drawn by driving' : 'Map checked by driving', `${Math.round(R.length ? R.reduce((s, r) => s + long(r.p), 0) : long(T))} m`); return { ...d, shaped };
     }).then(async r => { changed(); const ask = await learn.after(); return { ...r, ask, moved: learn.self() }; });
   });
-  on('PUT', 'driven/(\\d{1,9})', 'map', ({ user, m, body }) => tx(async t => {
+  on('PUT', 'driven/(\\d{1,9})', 'collect', ({ user, m, body }) => tx(async t => {
     const [r] = body.remove === true ? await t('DELETE FROM driven_roads WHERE id=$1 RETURNING id', [m[1]]) : await t('UPDATE driven_roads SET width=$2,hand=true WHERE id=$1 RETURNING id', [m[1], wide(body.w)]); need(r, 'This road was already removed.', 404); await log(t, user, body.remove ? 'Drawn road removed' : 'Width of a drawn road changed', `Road ${r.id}`); return {};
   }).then(r => { changed(); return r; }));
   // The width of a piece of the open map, set by hand. It always wins. Without a number the piece goes back to what the drives say.
-  on('PUT', 'widths', 'map', ({ user, body }) => tx(async t => {
+  on('PUT', 'widths', 'collect', ({ user, body }) => tx(async t => {
     const P = list(body.p, 2, 3000, 'Choose the road again.'), key = p => p.join(), S = new Set(P.map(key)), gone = (await t('SELECT id,points FROM road_widths')).filter(r => { const n = r.points.filter(p => S.has(key(p))).length; return n > 1 || r.points.length === n; }).map(r => r.id); if (gone.length) await t('DELETE FROM road_widths WHERE id=ANY($1)', [gone]);
     const w = body.w === null ? null : wide(body.w); if (w) { need((await t('SELECT count(*)::int n FROM road_widths'))[0].n < 2000, 'There are too many widths. Remove some first.'); await t('INSERT INTO road_widths(points,width,added_by) VALUES($1,$2,$3)', [JSON.stringify(P), w, user.id]); } await log(t, user, w ? 'Width of a road set' : 'Width of a road left to the drives', w ? `${w} m` : null); return {};
   }).then(r => { changed(); return r; }));
   // A drive with what it found. The roads that came from it stay.
-  on('PUT', 'drives/(\\d{1,9})', 'map', ({ user, m, body }) => tx(async t => { need(body.remove === true, 'Bad request.'); const [r] = await t('DELETE FROM drives WHERE id=$1 RETURNING id,track', [m[1]]); need(r, 'This drive was already removed.', 404); await better(t, r.track); await log(t, user, 'Drive removed', `Drive ${r.id}`); return {}; }).then(r => { changed(); return r; }));
+  on('PUT', 'drives/(\\d{1,9})', 'collect', ({ user, m, body }) => tx(async t => { need(body.remove === true, 'Bad request.'); const [r] = await t('DELETE FROM drives WHERE id=$1 RETURNING id,track', [m[1]]); need(r, 'This drive was already removed.', 404); await better(t, r.track); await log(t, user, 'Drive removed', `Drive ${r.id}`); return {}; }).then(r => { changed(); return r; }));
 }

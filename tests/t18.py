@@ -10,7 +10,7 @@ a=S('admin01','admin-pass-1')
 called=lambda d:any(m.get('phone') or m.get('contact') for m in d['meters']) or any(x['label']=='Contact number' and x['value'] for x in d['details'])
 # accounts of our own
 names={}
-for n,R in dict(owner01=['read'],taker01=['read'],adder01=['prelist','addmeters'],plain01=['meters']).items():
+for n,R in dict(owner01=['read','meter-reading.mylist'],taker01=['read','meter-reading.mylist'],adder01=['prelist','addmeters'],plain01=['meter-reading.list','meter-reading.houses']).items():
   U={u['username']:u for u in a.get(B+'users').json()}
   r=(a.put(B+'users/%d'%U[n]['id'],json=dict(rights=R,password='first-pass-1')) if n in U else a.post(B+'users',json=dict(username=n,password='first-pass-1',rights=R)));ok('acc '+n,r.ok,r.text)
   s=S(n,'first-pass-1');s.post(B+'password',json=dict(old='first-pass-1',password='own-pass-99'));names[n]=S(n,'own-pass-99')

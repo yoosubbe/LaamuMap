@@ -1,7 +1,7 @@
 // The islands and their drawings. Fonadhoo has the first drawing, and its numbers are the numbers of the whole map.
 // Every other drawing lies on the world with its own points, and its plots are kept in the numbers of the map.
 // When its points change, everything that stands on that drawing moves along.
-import { can, at as for9, inIsles } from './rights.js';
+import { can, at as for9, inIsles, settleRights } from './rights.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -174,14 +174,14 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
     return { ready: okPlace(await placeNow(q)), first: sure(await pointsOf(q)), islands: (await q('SELECT id,name,name_dv dv,shown,exact FROM locations ORDER BY position,id')).filter(i => can(user, 'settings') || can(user, 'map', i.id)).map(i => ({ ...i, houses: N.get(i.id)?.n ?? 0, names: N.get(i.id)?.k ?? 0, drawings: D.filter(d => d.l === i.id) })) };
   });
   const names = async (t, b, id = 0) => { const en = str(b.en, 60), dv = str(b.dv, 60) || null; need(en, 'Write the name of the island.'); need(!(await t('SELECT 1 FROM locations WHERE lower(name)=lower($1) AND id<>$2', [en, id])).length, 'There is an island with this name already.'); return [en, dv]; };
-  on('POST', 'islands', 'map', ({ user, body }) => done(tx(async t => { await t('LOCK TABLE locations IN EXCLUSIVE MODE'); const v = await names(t, body), [r] = await t('INSERT INTO locations(id,name,name_dv,position) SELECT max(id)+1,$1,$2,max(position)+1 FROM locations RETURNING id', v); await log(t, user, 'Island added', v[0]); return r; })));
+  on('POST', 'islands', 'map', ({ user, body }) => done(tx(async t => { await t('LOCK TABLE locations IN EXCLUSIVE MODE'); const v = await names(t, body), [r] = await t('INSERT INTO locations(id,name,name_dv,position) SELECT max(id)+1,$1,$2,max(position)+1 FROM locations RETURNING id', v); await settleRights(t); await log(t, user, 'Island added', v[0]); return r; })));
   on('PUT', 'islands/(\\d+)', for9(['map', 'settings'], c => [c.m[1]]), ({ user, m, body }) => done(tx(async t => {
     const [o] = await t('SELECT id,name,name_dv,shown FROM locations WHERE id=$1 FOR UPDATE', [m[1]]); need(o, 'This island was not found.', 404);
     // Who may see the map belongs to the settings, like the switch of the whole public map.
     if ('shown' in body) { need(can(user, 'settings'), 'Your account does not have the right to do this.', 403); need(o.id !== 1, 'For Fonadhoo, use the switch of the public map.'); await t('UPDATE locations SET shown=$2 WHERE id=$1', [o.id, body.shown === true]); await log(t, user, body.shown ? 'Island opened to everyone' : 'Island only after sign-in', o.name); return {}; }
     need(can(user, 'map', m[1]), 'Your account does not have the right to do this.', 403);
     if ('exact' in body) { await t('UPDATE locations SET exact=$2 WHERE id=$1', [o.id, body.exact === true]); await log(t, user, body.exact ? 'Position of the island is right' : 'Island is a draft', o.name); return {}; }
-    if (body.remove) { need(!(await t('SELECT 1 FROM businesses WHERE location_id=$1 LIMIT 1', [o.id])).length, 'There is a place with a pin on this island. Remove it first.', 409); need(o.id !== 1 && !(await t('SELECT 1 FROM drawings WHERE location_id=$1 UNION ALL SELECT 1 FROM addresses WHERE location_id=$1 LIMIT 1', [o.id])).length, 'Remove its drawings first.', 409); await t('DELETE FROM closed_roads WHERE location_id=$1', [o.id]); await t('DELETE FROM roads WHERE location_id=$1', [o.id]); need(!(await t('SELECT 1 FROM people_groups WHERE isles=ARRAY[$1::int]', [o.id])).length, 'A group of people has only this island. Change that group first.', 409); await t('UPDATE people_groups SET isles=array_remove(isles,$1::int) WHERE $1::int=ANY(isles)', [o.id]); await t('DELETE FROM locations WHERE id=$1', [o.id]); await log(t, user, 'Island removed', o.name); return {}; }
+    if (body.remove) { need(!(await t('SELECT 1 FROM businesses WHERE location_id=$1 LIMIT 1', [o.id])).length, 'There is a place with a pin on this island. Remove it first.', 409); need(o.id !== 1 && !(await t('SELECT 1 FROM drawings WHERE location_id=$1 UNION ALL SELECT 1 FROM addresses WHERE location_id=$1 LIMIT 1', [o.id])).length, 'Remove its drawings first.', 409); await t('DELETE FROM closed_roads WHERE location_id=$1', [o.id]); await t('DELETE FROM roads WHERE location_id=$1', [o.id]); need(!(await t('SELECT 1 FROM people_groups WHERE isles=ARRAY[$1::int]', [o.id])).length, 'A group of people has only this island. Change that group first.', 409); await t('UPDATE people_groups SET isles=array_remove(isles,$1::int) WHERE $1::int=ANY(isles)', [o.id]); await t('DELETE FROM locations WHERE id=$1', [o.id]); await settleRights(t); await log(t, user, 'Island removed', o.name); return {}; }
     const v = await names(t, body, o.id); await t('UPDATE locations SET name=$2,name_dv=$3 WHERE id=$1', [o.id, ...v]); await log(t, user, 'Island name changed', v[0], { name: o.name }, { name: v[0] }); return {};
   })));
 
@@ -219,7 +219,7 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
 
   /* ---------- the points ---------- */
   // Without "d" they are the points of Fonadhoo. There a person decides when they are used.
-  on('GET', 'points', for9('map', c => Number(c.url.searchParams.get('d')) ? ofDraw(c.url.searchParams.get('d')) : [1]), async ({ url }) => {
+  on('GET', 'points', for9(['map', 'position'], c => Number(c.url.searchParams.get('d')) ? ofDraw(c.url.searchParams.get('d')) : [1]), async ({ url }) => {
     const id = Number(url.searchParams.get('d')) || null; if (!id) return { points: await pointsOf(q), before: !!(await q("SELECT value FROM settings WHERE key='place_before'"))[0]?.value };
     const [d] = await q('SELECT d.id,d.location_id island,d.name,d.q,d.unsure FROM drawings d WHERE d.id=$1', [id]); need(d, 'This drawing was not found.', 404); const L = await pointsOf(q, id);
     return { drawing: { key: d.q.tx, id: d.id, island: d.island, name: d.name, unsure: d.unsure }, points: L.map(p => { const [X, Y] = toWorld(d.q, p.x, p.y); return { ...p, X, Y }; }), before: false };
@@ -231,7 +231,7 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
     return { moved, ...sure(L) };
   };
   const LAAMU = [1.86, 73.52];
-  on('POST', 'points', for9('map', c => c.body.d ? ofDraw(c.body.d) : [1]), ({ user, body }) => tx(async t => {
+  on('POST', 'points', for9(['map', 'position'], c => c.body.d ? ofDraw(c.body.d) : [1]), ({ user, body }) => tx(async t => {
     const typed = body.how === 'typed', ll = typed ? readLl(body.text) : { lat: Number(body.lat), lng: Number(body.lng) }, x = Number(body.x), y = Number(body.y), acc = typed ? null : Number(body.acc);
     need(ll, 'Write two numbers with a comma between them, such as 1.86000, 73.52000.'); need([x, y, ll.lat, ll.lng].every(Number.isFinite) && Math.abs(ll.lat) <= 85 && Math.abs(ll.lng) <= 180 && Math.abs(x) < 1e5 && Math.abs(y) < 1e5, 'Bad request.'); need(typed || acc > 0 && acc <= 30, 'The GPS is too weak here. Go to an open place and try again.');
     const d = body.d ? await one(t, body.d) : null; need(!d || body.key === d.q.tx, 'The map was moved by someone else. Put the pin again.', 409); const near = str(body.near, 80) || null;
@@ -241,5 +241,5 @@ export function islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host
     const [r] = await t('INSERT INTO place_points(x,y,lat,lng,accuracy_m,near,added_by,drawing_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [X, Y, ll.lat, ll.lng, acc, near, user.id, d?.id ?? null]); await log(t, user, 'Map point added', [d && `${d.island}, ${d.name}`, near].filter(Boolean).join(': ') || null); if (!d) return { ...r, ...ll };
     return { ...r, ...ll, ...await again(t, d, user) };
   }).then(r => { if ('moved' in r) changed(); return r; }));
-  on('PUT', 'points/(\\d+)', for9('map', async c => { const [p] = await q('SELECT coalesce(d.location_id,1) i FROM place_points p LEFT JOIN drawings d ON d.id=p.drawing_id WHERE p.id=$1', [c.m[1]]); return p ? [p.i] : []; }), ({ user, m }) => tx(async t => { const [r] = await t('DELETE FROM place_points WHERE id=$1 RETURNING near,drawing_id d', [m[1]]); need(r, 'This point was already removed.', 404); await log(t, user, 'Map point removed', r.near); return r.d ? again(t, await one(t, r.d), user) : {}; }).then(r => { if ('moved' in r) changed(); return r; }));
+  on('PUT', 'points/(\\d+)', for9(['map', 'position'], async c => { const [p] = await q('SELECT coalesce(d.location_id,1) i FROM place_points p LEFT JOIN drawings d ON d.id=p.drawing_id WHERE p.id=$1', [c.m[1]]); return p ? [p.i] : []; }), ({ user, m }) => tx(async t => { const [r] = await t('DELETE FROM place_points WHERE id=$1 RETURNING near,drawing_id d', [m[1]]); need(r, 'This point was already removed.', 404); await log(t, user, 'Map point removed', r.near); return r.d ? again(t, await one(t, r.d), user) : {}; }).then(r => { if ('moved' in r) changed(); return r; }));
 }

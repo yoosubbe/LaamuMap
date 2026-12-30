@@ -40,7 +40,7 @@ function publicItems(o) {
 }
 
 export default function start() {
-  endDraw(); reset(); const V = view(), looks = () => can('map') || can('lines');
+  endDraw(); reset(); const V = view(), looks = () => can('cables.all');
   L.where = id => { const u = find(id); return u ? title(u) : null; };
   L.more = l => draws() && !l.ro && l.part !== undefined && [h('.two', {}, btn('Details', 'pen', () => detailCard(l), '.soft'), thin(l) ? btn('Go on, move', 'fit', () => drawLine(l), '.soft') : btn('Houses', 'home', () => housesTool(l), '.soft')), btn('More tools', 'plus', () => moreCard(l, drawLine), '.soft')];
   S.more = o => draws() && !o.ro && h('.two', {}, btn('Details', 'pen', () => spotForm(o), '.soft'), btn('Move', 'fit', () => placeSpot(o), '.soft'));

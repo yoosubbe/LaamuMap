@@ -6,7 +6,7 @@ import { here, islands } from './island.js';
 export const CODE = "LEFT JOIN meter_reading_codes mc ON mc.code=CASE WHEN m.meter_number ~* '^DM' AND EXISTS(SELECT 1 FROM meter_reading_codes WHERE code='DM') THEN 'DM' ELSE m.ctype END", CODE_COLS = 'coalesce(m.code_name,mc.name) cn,coalesce(m.code_category,mc.category) cc';
 export function codeRoutes({ on, need, str, q, tx, log, changed }) {
   const words = body => { const name = str(body.name, 60) || null, cat = str(body.category, 40) || null; return [name, cat]; };
-  on('GET', 'meters/codes', at('meters'), async ({ user }) => ({ codes: await q('SELECT code,name,category FROM meter_reading_codes ORDER BY code'), used: (await q(`SELECT DISTINCT code_category c FROM meters m WHERE active AND code_category IS NOT NULL AND ${here(user, 'meters')} ORDER BY 1`)).map(x => x.c) }));
+  on('GET', 'meters/codes', at('meter-reading.list'), async ({ user }) => ({ codes: await q('SELECT code,name,category FROM meter_reading_codes ORDER BY code'), used: (await q(`SELECT DISTINCT code_category c FROM meters m WHERE active AND code_category IS NOT NULL AND ${here(user, 'meters')} ORDER BY 1`)).map(x => x.c) }));
   // What a code is called counts on every island, so this needs the right on all of them.
   on('PUT', 'meters/codes/([A-Z][A-Z0-9-]{0,9})', EDIT, ({ user, m, body }) => tx(async t => {
     const [name, cat] = words(body), [was] = await t('SELECT name,category FROM meter_reading_codes WHERE code=$1 FOR UPDATE', [m[1]]);

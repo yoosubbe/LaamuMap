@@ -45,7 +45,7 @@ export const lastEdit = async (q, island, since) => (await q('SELECT e.at,u.user
 export async function publish(t, { need, host, log, user, island, d, L }) {
   const S0 = load(await drawingOf(t, island, d)), { S, bad, touched } = play(S0, L); if (bad.length) return { bad };
   const ids = new Map(), my = id => ids.get(id) ?? id, houses = L.some(c => ['join', 'gone', 'split'].includes(c.k)), names = [], base = S0.base, cutOf = new Map(), closed = new Set(), mixed = new Set();
-  if (houses) { need(can(user, 'edit', island), 'To join, split or remove plots you also need the right “Edit names”.', 403); host.whole(); }
+  if (houses) { need(can(user, 'edit', island), 'To join, split or remove plots you also need the right “Edit names and shops”.', 403); host.whole(); }
   if (d) await keepOld(t, d, user); let no = await lastNo(t); for (const c of L) { if (c.k === 'block') ids.set(c.id, idOf(++no)); if (c.k === 'split') c.parts.slice(1).forEach(p => ids.set(p.id, idOf(++no))); }
   const row = async id => { const [a] = await t('SELECT * FROM addresses WHERE id=$1 FOR UPDATE', [my(id)]); need(a, 'A plot of this change is not on the map any more.', 409); need(!a.place_id, `${named(a)} belongs to a joined place. Split that place first.`, 409); return a; };
   const add = (id, en, dv, like, isHouse) => t('INSERT INTO addresses(id,name_en,name_dv,category_id,is_address,unverified,location_id,drawing_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [my(id), en || null, dv || null, like?.category_id ?? null, isHouse, !(en || dv), island, d?.id ?? null]);
@@ -105,7 +105,7 @@ export async function publish(t, { need, host, log, user, island, d, L }) {
 }
 
 export function editRoutes({ on, need, q, tx, log, changed, host }) {
-  const isle = c => [Number(c.m[1])], R = at('map', isle);
+  const isle = c => [Number(c.m[1])], R = at('editmap', isle);
   const pick = async (t, island, id) => {
     const [l] = await t('SELECT id,name FROM locations WHERE id=$1', [island]); need(l, 'This island was not found.', 404); if (l.id === 1) return { l, d: null };
     const D = await t('SELECT * FROM drawings WHERE location_id=$1 ORDER BY id', [island]); need(D.length, `${l.name} has no drawing yet. Add one in Settings, Islands.`, 409); const d = Number(id) ? D.find(x => x.id === Number(id)) : D[0]; need(d, 'This drawing was not found.', 404); return { l, d, D };

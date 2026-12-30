@@ -23,15 +23,16 @@ export function photoRoutes({ on, need, str, q, tx, log, dataDir, islesOf }) {
     } catch (e) { fs.rmSync(path.join(dir, id + '.jpg'), { force: true }); throw e; }
   });
   on('GET', 'photos/([0-9a-f-]{36})', '', async ({ user, m, res }) => {
-    const [p] = await q('SELECT p.id,p.status,p.added_by,a.location_id i FROM house_photos p JOIN addresses a ON a.id=p.address_id WHERE p.id=$1', [m[1]]); need(p && (p.status === 'live' && can(user, 'seephotos', p.i) || can(user, 'photos', p.i) || p.status === 'waiting' && p.added_by === user.id), 'The photo was not found.', 404);
+    const [p] = await q('SELECT p.id,p.status,p.added_by,a.location_id i FROM house_photos p JOIN addresses a ON a.id=p.address_id WHERE p.id=$1', [m[1]]); need(p && (p.status === 'live' && can(user, 'seephotos', p.i) || ['photos', 'approve'].some(r => can(user, r, p.i)) || p.status === 'waiting' && p.added_by === user.id), 'The photo was not found.', 404);
     const f = path.join(dir, p.id + '.jpg'); need(fs.existsSync(f), 'The photo was not found.', 404); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }); fs.createReadStream(f).pipe(res); return res;
   });
-  on('GET', 'photos', at('photos'), ({ user }) => q(`SELECT p.id,p.slot,p.added_at at,u.username by,a.id a,${who},(SELECT id FROM house_photos l WHERE l.address_id=p.address_id AND l.slot=p.slot AND l.status='live') now FROM house_photos p JOIN addresses a ON a.id=p.address_id JOIN users u ON u.id=p.added_by WHERE p.status='waiting' AND ${whereSql(user, 'photos', 'a.location_id')} ORDER BY p.added_at LIMIT 200`));
-  on('PUT', 'photos/([0-9a-f-]{36})', at('photos', c => ofPhoto(c.m[1])), ({ user, m, body }) => tx(async t => {
+  on('GET', 'photos', at('approve'), ({ user }) => q(`SELECT p.id,p.slot,p.added_at at,u.username by,a.id a,${who},(SELECT id FROM house_photos l WHERE l.address_id=p.address_id AND l.slot=p.slot AND l.status='live') now FROM house_photos p JOIN addresses a ON a.id=p.address_id JOIN users u ON u.id=p.added_by WHERE p.status='waiting' AND ${whereSql(user, 'approve', 'a.location_id')} ORDER BY p.added_at LIMIT 200`));
+  on('PUT', 'photos/([0-9a-f-]{36})', at(['photos', 'approve'], c => ofPhoto(c.m[1])), ({ user, m, body, isles }) => tx(async t => {
     const [p] = await t('SELECT p.*,a.name_en,a.name_dv FROM house_photos p JOIN addresses a ON a.id=p.address_id WHERE p.id=$1 FOR UPDATE OF p', [m[1]]); need(p && p.status !== 'old', 'This photo was already handled.', 409); const to = `${nameOf(p)}, ${side(p.slot)}`;
+    need(can(user, p.status === 'waiting' ? 'approve' : 'photos', isles), 'Your account does not have the right to do this.', 403); // a photo that waits is for "Photos to approve", one on the map for "Edit photos"
     if (body.remove) { await t("UPDATE house_photos SET status='old',decided_by=$2,decided_at=now() WHERE id=$1", [p.id, user.id]); await log(t, user, p.status === 'waiting' ? 'House photo refused' : 'House photo removed', to); return {}; }
     need(p.status === 'waiting', 'This photo was already handled.', 409);
     await t("UPDATE house_photos SET status='old' WHERE address_id=$1 AND slot=$2 AND status='live'", [p.address_id, p.slot]); await t("UPDATE house_photos SET status='live',decided_by=$2,decided_at=now() WHERE id=$1", [p.id, user.id]); await log(t, user, 'House photo approved', to); return {};
   }));
 }
-export const photosOf = (q, user, id, isle) => q(`SELECT p.id,p.slot,p.status s,u.username by FROM house_photos p JOIN users u ON u.id=p.added_by WHERE p.address_id=$1 AND (p.status='live' OR p.status='waiting' AND ($2 OR p.added_by=$3)) ORDER BY p.slot,p.status,p.added_at`, [id, can(user, 'photos', isle), user.id]);
+export const photosOf = (q, user, id, isle) => q(`SELECT p.id,p.slot,p.status s,u.username by FROM house_photos p JOIN users u ON u.id=p.added_by WHERE p.address_id=$1 AND (p.status='live' OR p.status='waiting' AND ($2 OR p.added_by=$3)) ORDER BY p.slot,p.status,p.added_at`, [id, can(user, 'photos', isle) || can(user, 'approve', isle), user.id]);
