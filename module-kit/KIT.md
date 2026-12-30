@@ -182,7 +182,7 @@ A house `u` has `id`, `en`, `dv`, `n` (plot number), `c` (category), `cx`, `cy`,
 - Tags: `tag(text)` grey, `'ok'` green, `'wn'` yellow.
 
 ## 6. Icons
-`ahead`, `around`, `arrow`, `ball`, `boat`, `bolt`, `cable`, `cam`, `check`, `chev`, `clock`, `colors`, `cup`, `door`, `drop`, `empty`, `eye`, `eyeoff`, `fiber`, `file`, `fit`, `food`, `gauge`, `globe`, `gov`, `health`, `higher`, `home`, `image`, `join`, `key`, `layers`, `leaf`, `left`, `list`, `lock`, `map`, `menu`, `minus`, `money`, `mosque`, `nav`, `next`, `note`, `off`, `out`, `pen`, `people`, `phone`, `pin`, `pinoff`, `plus`, `puzzle`, `road`, `ruler`, `school`, `search`, `send`, `set`, `sewer`, `share`, `shop`, `spin`, `star`, `target`, `text`, `trash`, `turnl`, `turnr`, `undo`, `up`, `user`, `warn`, `way`, `wayl`, `x`
+`ahead`, `around`, `arrow`, `ball`, `bars`, `boat`, `bolt`, `cable`, `cal`, `cam`, `check`, `chev`, `clock`, `colors`, `cup`, `door`, `drop`, `empty`, `eye`, `eyeoff`, `fiber`, `file`, `fit`, `food`, `gauge`, `give`, `globe`, `gov`, `health`, `higher`, `home`, `image`, `join`, `key`, `layers`, `leaf`, `left`, `list`, `lock`, `map`, `menu`, `minus`, `money`, `mosque`, `nav`, `next`, `note`, `off`, `out`, `pen`, `people`, `phone`, `pin`, `pinoff`, `plus`, `puzzle`, `road`, `ruler`, `scan`, `school`, `search`, `send`, `set`, `sewer`, `share`, `shop`, `spin`, `star`, `target`, `text`, `trash`, `turnl`, `turnr`, `undo`, `up`, `user`, `warn`, `way`, `wayl`, `x`
 
 An icon that is missing is asked from the main app chat.
 
