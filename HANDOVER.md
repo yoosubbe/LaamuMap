@@ -194,7 +194,7 @@ Since 2.10.0 (sample "Pictures 1 to 6", he tapped "Build it"):
 - The compass button is in My settings.
 
 **Computer (900 px and wider)**
-- One bar across the top: Map, each module and Main app, the search, what waits (names, requests, photos, with their numbers), the island, and the person. A group opens its buttons in one row under the bar. Visitors have Map, Share, Terms, the island and Sign in in the bar.
+- One bar across the top: Map, each module and Main app, the search, what waits (names, requests, photos, with their numbers), the island, and the person. A group opens its buttons in a column at the left, which stays open while someone works. Visitors have Map, Share, Terms, the island and Sign in in the bar.
 - A list (`#pan`) is on the left under the bar, a house on the right, Categories at the right under the bar, plus, minus, turn and layers at the bottom right. Pages stand in the middle.
 
 **For everyone**
@@ -586,11 +586,21 @@ He asked for cafés, takeaways, carpentry, vehicle repair, groceries, retail and
 - Power house and Utilities are businesses or places with a pin. The house category "Utility" stays as it was.
 - Test: `kinds.py`.
 
+## Next version: the buttons of a group in a column at the left (computer)
+He drew a red box down the left edge ("sho each items sub menu like this") and wrote "now build with all" on 31 December 2026. In 2.27.0 the row of buttons lay over the yellow note of Cables ("Do not use them for digging").
+- **It stays open** after a choice, a tap on the map and over pages. The name of the group closes it, or Escape when the bar or the column has the focus. Leaving a mode shows the column of the group he is in then. The button of an open page is lit (`pageAt`, `here`).
+- **Everything stands beside it:** `seatHub` sets `--h` and `hubL` (14px, or the right edge of the column plus 10). `#pan`, `.edp` and the page begin at `--h`, `--l` comes from it, and `pad.l` = `hubL` + 336 with a list.
+- **Too low for all buttons:** `low9`, the name beside the icon. Still too low: `more9`, it slides.
+- **Too narrow** (less than 600px left beside column and list): `hubOver`, it lies over the list and closes after a choice or a tap on the map.
+- While placing, pinning, driving or editing the map it is hidden and takes no room.
+- Test: `topbar.py`. Pictures: project files, `computer-look/column`.
+- Fixed on the way: `joints` in `map.js` failed when the map had causeways and no place for a moment.
+
 ## Built in 2.27.0: the computer, "Everything on top"
 His words (30 December 2026): "show me some modern ui for computer". He chose idea 1 of three pictures and then wrote "build everything". Pictures and notes: `computer-look/` in the project files. No change of the database, the server or the rights. The phone stays as it was.
 - **The bar** (`slim` in `app.js`) is still `#side.bar` with `.rl[data-g]`. New: the group `app` (Main app), and the island button stands in it. The search (`#dock`) is a separate element that `seatBar` puts over the free place `#fs9`.
 - **Too narrow or large text:** `seatBar` gives the bar `n1` (island only as a picture), `n2` (smaller names) and at last `n3` (two rows). It also sets `--t`, where the space under the bar begins. Everything on a computer is placed with `--t` and `--l`.
-- **The row of buttons** (`#hub`, `seatHub`, `hubOff`) closes when one is chosen, with Escape, or with a tap on the map. It opens over a page without closing it.
+- **The buttons of a group** (`#hub`, `seatHub`, `hubOff`): a column at the left, see the next section.
 - **A list beside the map** always shows in its mode. Its cross leaves the mode, so the extra "Reading x" button on the map is gone there.
 - **Small menus** open right under their button (`under9`). "Show what each button does" is in the menu of the person.
 - "Names to check" is always in the menu for people with that right, also at 0.
