@@ -91,7 +91,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const log = (t, user, action, target, before, after, module) =>
     t('INSERT INTO history(location_id,user_id,action,target,before,after,module) VALUES($7,$1,$2,$3,$4,$5,$6)', [user?.id ?? null, action, target ?? null, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, module ?? null, now9.getStore()?.length === 1 ? now9.getStore()[0] : null]);
   const devices = createDevices({ q, isHttps });
-  const me = u => u && { username: u.username, mustChange: u.must_change_password, rights: [...u.grants.keys()], at: Object.fromEntries([...u.grants].filter(([, s]) => s).map(([r, s]) => [r, [...s]])), isles: u.isles && [...u.isles], prefs: u.prefs ?? {} };
+  const me = u => u && { username: u.username, mustChange: u.must_change_password, rights: [...u.grants.keys()], at: Object.fromEntries([...u.grants].filter(([, s]) => s).map(([r, s]) => [r, [...s]])), isles: u.isles && [...u.isles], first: u.first && u.first !== 'last' ? u.first : undefined, prefs: u.prefs ?? {} };
   const scale = async () => { const p = await setting('place'); return okPlace(p) ? metresPerUnit(p) : await setting('unit') ?? null; };
   // The map only changes when someone edits something, so visitors get a ready-made copy.
   let rev = 0; const changed = () => { rev++; }, setting = async k => (await q('SELECT value FROM settings WHERE key=$1', [k]))[0]?.value;
