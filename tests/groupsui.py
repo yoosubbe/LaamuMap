@@ -1,6 +1,6 @@
 # The pages for groups and people (2.13.0), and the phone of a reader whose island is taken away. On a map with Fonadhoo and Gan. Everything filled in is invented.
 # The pages have a strict rule for scripts, so everything given to them is a function.
-import datetime,os,requests,sys,uuid
+import datetime,os,requests,sys,time,uuid
 from playwright.sync_api import sync_playwright
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 U=os.environ.get('FM_URL','http://localhost:8080')+'/';B=U+'api/';bad=n0=0;T=str(uuid.uuid4().int)[:5]
@@ -30,6 +30,7 @@ with sync_playwright() as p:
   quiet=lambda g:g.evaluate("[...document.querySelectorAll('button')].filter(e=>['Not now','Accept'].includes(e.textContent.trim())).forEach(e=>e.click())")
   people=lambda g:(g.evaluate("async()=>{"+IMP+"await(await I('groups')).people()}"),quiet(g),g.wait_for_timeout(300),quiet(g))
   txt=lambda g:g.locator('#page').inner_text()
+  z=requests.Session();z.headers['X-App']='1';z.post(B+'login',json=dict(username='phone'+T,password='own-pass-99'));q=z.put(B+'lists/own',json=dict(month=time.strftime('%Y-%m',time.gmtime(time.time()+18000)),meters=[MT[i][1] for i in(1,GAN)]));assert q.ok,q.text # who only reads gets only their own list (Meter reading 1.14.0)
   c0,rd=tab('phone'+T)   # the reader opens the app while all islands are allowed
   rd.evaluate("async()=>{"+IMP+"const{keep}=await I('db'),{api}=await I('ui'),{app}=await I('mods');keep.set('month',{user:app.me().username,...await api('GET','month?t=1'),known:await api('GET','meters')})}");rd.wait_for_timeout(400)
   held=lambda:rd.evaluate("async()=>{"+IMP+"const{run}=await I('db');return JSON.stringify([await run('keep','readonly',s=>s.getAll()),(await run('queue','readonly',s=>s.getAll())).length])}")

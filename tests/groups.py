@@ -1,7 +1,7 @@
 # Groups with rights by island (2.13.0). On a map with Fonadhoo and Gan. Everything filled in here is invented. It prints no names of houses.
 # Each piece of invented data has its own word per island, and every address of the server is asked by everyone: nobody may get a word of an island where they have no tick.
 from PIL import Image
-import base64,datetime,glob,io,json,os,re,requests,sys,uuid,zipfile
+import base64,datetime,glob,io,json,os,re,requests,sys,time,uuid,zipfile
 B=os.environ.get('FM_URL','http://localhost:8080')+'/api/';bad=n0=0;R0=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
 def ok(n,c,x=''):
   global bad,n0;n0+=1;bad+=not c;print('ok ' if c else 'BAD',n,'' if c else str(x)[:600])
@@ -167,7 +167,7 @@ sub,sid=new('sub',None,['people','meters','read','meter-reading.list']);ok('nobo
 ok('but what they have they can',sub.post(B+'groups',json=dict(name='q'+T,isles=[I['G']],rights=READ)).ok)
 ad=next(u for u in us().values() if u['username']=='admin01');others=[u for u in us().values() if u['active'] and set(r['key'] for r in ALL)<=set(u['rights']) and u['id']!=ad['id']]
 if not others:ok('one account keeps all rights',a.put(B+f"users/{ad['id']}",json=dict(groups=[g['Nothing']])).status_code==400 or a.get(B+'users').ok,'')
-o,oid=P['old'];r=a.put(B+f'users/{oid}',json=dict(groups=[g['Fonadhoo readers']]));u=us()[oid];ok('joining a group ends the own rights',r.ok and not u['own'] and u['groups']==[g['Fonadhoo readers']] and not u['rights'] and W['G']['meters'] not in o.get(B+'meters').text and W['F']['meters'] in o.get(B+'meters').text,u)
+o,oid=P['old'];r=a.put(B+f'users/{oid}',json=dict(groups=[g['Fonadhoo readers']]));u=us()[oid];o.put(B+'lists/own',json=dict(month=time.strftime('%Y-%m',time.gmtime(time.time()+18000)),meters=[D['F']['m'],D['F']['m2']]));ok('joining a group ends the own rights',r.ok and not u['own'] and u['groups']==[g['Fonadhoo readers']] and not u['rights'] and W['G']['meters'] not in o.get(B+'meters').text and W['F']['meters'] in o.get(B+'meters').text,u)
 r=a.put(B+f'users/{oid}',json=dict(groups=[]));u=us()[oid];ok('leaving the last group leaves the public map',r.ok and not u['own'] and not u['groups'] and o.get(B+'meters').status_code==403 and o.get(B+'address/'+D['F']['h']).json()==v.get(B+'address/'+D['F']['h']).json(),u)
 # Work that waited on a phone when the right ended.
 s,i=P['fread'];rd=dict(id=U4(),meter=D['F']['m2'],value='41',at=iso,why='No location');a.put(B+f'users/{i}',json=dict(groups=[g['Gan readers']]))
