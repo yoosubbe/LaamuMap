@@ -1,6 +1,7 @@
 // Every meter in one list: search and filters, one meter, moving it to another house, and on a computer a table for several at once.
 import { h, put, icon, api, toast, form, input, sw, seg, select, tag, btn, closePage, clean, mayLeave, ask, safe, monthName, title, num, norm, find, M, app } from '../../kit.js';
 import { loadMonth, touch } from './read.js';
+import { listPage } from './list.js';
 import { loadMetered, numberPhoto, figures, kindName, tel } from './meters.js';
 import { EDIT, MOVE, DELETE } from './parts.js';
 import { scene, dock, go, scanPage } from './scan.js';
@@ -21,7 +22,9 @@ const load = async () => { L = (await api('GET', 'meters')).sort((a, b) => !!a.a
 const changed = async () => { clean(); await app.reload(); if (app.now() === 'meters') await loadMetered().catch(() => {}); else if (can('read') || can('check')) loadMonth().catch(() => {}); await load(); };
 
 /* ---------- the list ---------- */
-export const metersPage = safe(async () => { S = { tab: 'all', words: '', most: FIRST, picked: new Set() }; await load(); list(); });
+// Who only reads finds the meters of their own lists here, and of lists from friends. The server sends no others.
+const full = () => !can('read') || ['meter-reading.all', 'check', 'assign', 'meter-reading.report', 'addmeters', EDIT, MOVE, DELETE].some(r => can(r));
+export const metersPage = safe(async () => { if (!full()) { await loadMonth(); return listPage({ whose: 'all', all: true }); } S = { tab: 'all', words: '', most: FIRST, picked: new Set() }; await load(); list(); });
 const back = safe(async () => { S.wait = null; await load(); list(); });
 function list() {
   const wide = app.wide(), some = wide && (can(MOVE) || can(DELETE)), box = h('div'), foot = h('div'), flt = h('.flt9', { role: 'group', 'aria-label': 'Show' }), N = { all: L.length }; for (const m of L) for (const k of [place(m), m.net && 'net', m.look && 'look']) if (k) N[k] = (N[k] ?? 0) + 1; const ids = new Set(L.map(m => m.id)); for (const id of S.picked) if (!ids.has(id)) S.picked.delete(id);

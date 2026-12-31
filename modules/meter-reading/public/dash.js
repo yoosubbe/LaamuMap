@@ -1,17 +1,18 @@
 // The dashboard: how the reading of this month goes. A reader sees only their own numbers. Who may see everyone sees all readers together, or one of them.
-import { h, api, toast, page, find, title, num, monthName, safe, sw, btn, app } from '../../kit.js';
-import { R, STATES, WHY, stateOf, loadMonth, whyOf } from './read.js';
+import { h, icon, api, toast, page, find, title, num, monthName, safe, sw, btn, app } from '../../kit.js';
+import { R, STATES, WHY, stateOf, loadMonth, whyOf, metersFor } from './read.js';
+import { listPage, whoseBar, whoseNow, doneToday, toCheck } from './list.js';
 // A little stronger than the colours on the map, so a thin line still shows. The name and the number are always next to it.
 const C = { todo: '#e25647', confirm: '#3f82dc', access: '#e6a812', done: '#2f9e63' }, NAME = Object.fromEntries(STATES), ORDER = ['done', 'confirm', 'access', 'todo'], INK = '#17232c', SOFT = '#566874';
 const S = (tag, a = {}, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids.flat(Infinity).filter(x => x != null && x !== false).map(x => x.nodeType ? x : String(x))); return e; };
 const count = L => { const o = { todo: 0, confirm: 0, access: 0, done: 0 }; for (const m of L) o[stateOf(m)]++; return o; }, many = (n, a = 'meter', b = 'meters') => `${num(n)} ${n === 1 ? a : b}`;
-const donut = o => {
+const donut = (o, go) => {
   const n = ORDER.reduce((s, k) => s + o[k], 0), r = 56, len = 2 * Math.PI * r; let at = 0;
   return S('svg', { viewBox: '0 0 140 140', role: 'img', 'aria-label': ORDER.map(k => `${NAME[k]} ${o[k]}`).join(', ') }, S('circle', { cx: 70, cy: 70, r, fill: 'none', stroke: '#17212a14', 'stroke-width': 17 }),
-    n > 0 && ORDER.filter(k => o[k]).map(k => { const f = o[k] / n, gap = f < 1 ? 2.5 : 0, c = S('circle', { cx: 70, cy: 70, r, fill: 'none', stroke: C[k], 'stroke-width': 17, 'stroke-dasharray': `${Math.max(1, f * len - gap)} ${len}`, 'stroke-dashoffset': -at * len, transform: 'rotate(-90 70 70)' }); at += f; return c; }),
+    n > 0 && ORDER.filter(k => o[k]).map(k => { const f = o[k] / n, gap = f < 1 ? 2.5 : 0, c = S('circle', { cx: 70, cy: 70, r, fill: 'none', stroke: C[k], 'stroke-width': 17, 'stroke-dasharray': `${Math.max(1, f * len - gap)} ${len}`, 'stroke-dashoffset': -at * len, transform: 'rotate(-90 70 70)' }); c.addEventListener('click', () => go(k)); at += f; return c; }),
     S('text', { x: 70, y: 73, 'text-anchor': 'middle', 'font-size': 30, 'font-weight': 760, fill: INK }, `${n ? Math.floor(o.done / n * 100) : 0}%`), S('text', { x: 70, y: 92, 'text-anchor': 'middle', 'font-size': 12.5, fill: SOFT }, 'done'));
 };
-const legend = o => h('.lg13', {}, ORDER.map(k => h('div', {}, h('i', { style: `background:${C[k]}` }), NAME[k], h('b', {}, num(o[k])))));
+const legend = (o, go) => h('.lg13', {}, ORDER.map(k => h('button', { type: 'button', onclick: () => go(k) }, h('i', { style: `background:${C[k]}` }), NAME[k], h('b', {}, num(o[k])), icon('next', 15))));
 const small = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}m` : n >= 1e4 ? `${Math.round(n / 1000)}k` : num(Math.round(n));
 // V: [name, number]. The last one is now, so it is darker.
 const bars = (V, { w = 330, now = true } = {}) => {
@@ -20,18 +21,18 @@ const bars = (V, { w = 330, now = true } = {}) => {
     V.map(([n, v], i) => { const x = i * g + (g - b) / 2, H = t * v / top, k = Math.min(4, H); return [v > 0 && S('path', { d: `M${x},${t + 22} v${k - H} q0,${-k} 4,${-k} h${b - 8} q4,0 4,${k} v${H - k} z`, fill: !now || i === V.length - 1 ? '#435d70' : '#9db0bd' }, S('title', {}, `${n}: ${num(v)}`)), v > 0 && S('text', { x: x + b / 2, y: 16 + t - H, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, fill: INK }, small(v)), S('text', { x: x + b / 2, y: t + 39, 'text-anchor': 'middle', 'font-size': 11.5, fill: SOFT }, n)]; }));
 };
 const stack = (name, L, go) => { const o = count(L), k = [h('span.tp13', {}, h('b', { dir: 'auto' }, name), h('span', {}, `${num(o.done)} of ${num(L.length)}`)), h('span.st13', { role: 'img', 'aria-label': ORDER.map(k => `${NAME[k]} ${o[k]}`).join(', ') }, ORDER.filter(k => o[k]).map(k => h('i', { style: `flex:${o[k]};background:${C[k]}` })))]; return go ? h('button.rw13', { type: 'button', onclick: go }, k) : h('.rw13', {}, k); };
-const box = (t, sub, ...c) => h('.card', {}, h('h3', {}, t), h('p.sb13', { dir: 'auto' }, sub), c), wide = e => { e.classList.add('w13'); return e; }, tiles = L => h('.tl13', {}, L.map(([a, b]) => h('div', {}, h('small', {}, a), h('b', {}, b))));
+const box = (t, sub, ...c) => h('.card', {}, h('h3', {}, t), h('p.sb13', { dir: 'auto' }, sub), c), wide = e => { e.classList.add('w13'); return e; }, tiles = L => h('.tl13', {}, L.map(([a, b, go]) => h(go ? 'button' : 'div', go ? { type: 'button', onclick: go } : {}, h('small', {}, a), h('b', {}, b), go && icon('next', 15))));
 const shift = (m, n) => { const d = new Date(m + '-15'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); }, today = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10), short = m => monthName(m).slice(0, 3);
 
-let who = null, turn = 0;
+let who = null, list = 'all', turn = 0;
 export const dashPage = safe(async (keep = false, fresh = true) => {
-  const my = ++turn; if (!keep) who = null; if (fresh || !R.month) await loadMonth(); if (my !== turn) return;
-  const boss = R.all, person = boss && who !== null ? R.people.find(p => p.id === who) : null; if (!person) who = null;
-  let D = null; if (!app.offline()) try { D = await api('GET', `x/meter-reading/dash?who=${boss ? person ? person.id : 'all' : 'me'}`); } catch (e) { if (e.status) throw e; } if (my !== turn) return;
-  const ids = boss ? person && new Set(person.ids) : new Set([...R.given?.ids ?? [], ...R.own?.ids ?? []]), L = ids ? R.meters.filter(m => ids.has(m.id)) : R.meters, o = count(L), left = L.length - o.done, noNet = () => h('p.none', {}, 'This part needs internet.'), pick = id => { who = id; safe(dashPage)(true, false); };
+  const my = ++turn; if (!keep) { who = null; list = 'all'; } if (fresh || !R.month) await loadMonth(); if (my !== turn) return;
+  const boss = R.all, person = boss && who !== null ? R.people.find(p => p.id === who) : null; if (!person) who = null; list = whoseNow(list); const friends = !boss && R.friends.length > 0, friend = friends && list.startsWith('f:') ? R.friends.find(f => f.key === list) : null;
+  let D = null; if (!app.offline()) try { D = await api('GET', `x/meter-reading/dash?who=${boss ? person ? person.id : 'all' : 'me'}${friends ? `&list=${encodeURIComponent(list)}` : ''}`); } catch (e) { if (e.status) throw e; } if (my !== turn) return;
+  const whose = boss ? person ? `u:${person.id}` : 'everyone' : list, L = metersFor(whose), show = tab => listPage({ whose, tab, dash: true, tabs: ['today', 'check'].includes(tab) ? [tab] : [], back: () => dashPage(true, false) }), o = count(L), left = L.length - o.done, noNet = () => h('p.none', {}, 'This part needs internet.'), pick = id => { who = id; safe(dashPage)(true, false); };
   // Every day up to today, also the days without a reading. The average is only over the days on which someone read.
   const now = today(), n = new Map(D?.days.map(d => [d.d, d.n])), days = []; for (let d = Math.max(1, +now.slice(8) - 9); d <= +now.slice(8); d++) days.push([String(d), n.get(`${now.slice(0, 8)}${String(d).padStart(2, '0')}`) ?? 0]);
-  const sum = [...n.values()].reduce((a, b) => a + b, 0), avg = n.size ? sum / n.size : 0, speed = [[boss ? 'Done today' : 'Today', D ? num(n.get(now) ?? 0) : '…'], ['Average for a day', avg ? num(Math.round(avg)) : 'Not yet'], ['Days left at this speed', !left && L.length ? 'Done' : avg ? num(Math.ceil(left / avg)) : 'Not yet']];
+  const sum = [...n.values()].reduce((a, b) => a + b, 0), avg = n.size ? sum / n.size : 0, speed = [[boss ? 'Done today' : 'Today', num(L.filter(doneToday).length), () => show('today')], ['Average for a day', avg ? num(Math.round(avg)) : 'Not yet'], ['Days left at this speed', !left && L.length ? 'Done' : avg ? num(Math.ceil(left / avg)) : 'Not yet']];
   // The months before, from the first one with a reading.
   const M6 = (V, f) => { const L6 = []; for (let i = 5; i >= (R.test ? 1 : 0); i--) { const m = shift(R.month, -i), v = f(m); if (v || L6.length) L6.push([short(m), v]); } return L6; }, old = D && M6(D.months, m => m === R.month ? sum : D.months.find(x => x.m === m)?.n ?? 0);
   const NA = L.filter(m => stateOf(m) === 'access').sort((a, b) => a.vis.at < b.vis.at ? 1 : -1); let most = 6; const naBox = h('div'), naDraw = () => naBox.replaceChildren(...NA.slice(0, most).map(m => h('.na13', {}, h('i', { style: `background:${C.access}` }), h('div', {}, h('b', { dir: 'auto' }, title(find(m.a))), h('small', { dir: 'auto' }, [`${m.k === 'water' ? 'Water' : 'Electricity'}, ${WHY[m.vis.reason] ?? whyOf(m.vis)}${m.vis.note ? `: ${m.vis.note}` : ''}`]), boss && !person && h('small', { dir: 'auto' }, `By ${m.vis.by}`)), h('em', {}, new Date(m.vis.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Indian/Maldives' })))), ...NA.length > most ? [btn(`Show ${num(Math.min(30, NA.length - most))} more`, 'arrow', () => { most += 30; naDraw(); }, '.soft')] : NA.length ? [] : [h('p.none', {}, 'Every house could be reached.')]); naDraw();
@@ -39,14 +40,15 @@ export const dashPage = safe(async (keep = false, fresh = true) => {
   const flip = safe(async (on, c) => { c.disabled = true; try { await api('PUT', 'trial', { on }); } catch (e) { c.checked = !on; c.disabled = false; throw e; } toast(on ? 'Test mode is on' : 'Test mode is off'); await dashPage(true); app.badges(); });
   const perDay = () => box('Read per day', 'Meters with a number, this month', D ? bars(days, { w: boss ? 640 : 330 }) : noNet()), kindBox = () => box('Electricity and water', 'How far each one is', kinds.length ? kinds : h('p.none', {}, 'No meters here.')), why = Object.entries(WHY).map(([k, t]) => [t.replace(/^(Door|Meter) /, '').replace(/^\w/, c => c.toUpperCase()).replace('Nobody home', 'Nobody'), NA.filter(m => m.vis.reason === k).length]);
   const used = (k, un) => { const V = M6(D?.used ?? [], m => D?.used.find(x => x.m === m && x.k === k)?.n ?? 0); return V.some(x => x[1]) && box(k === 'water' ? 'Water used' : 'Electricity used', `${un}, all meters together. Only meters that were read in the month before too.`, bars(V, { now: !R.test })); };
-  const p = page('Dashboard', monthName(R.month, true) + (boss ? '' : ', only your own list'),
+  const p = page('Dashboard', monthName(R.month, true) + (boss ? '' : friends ? ', only your lists' : ', only your own list'),
     app.can('meter-reading.test') && !app.offline() ? h('.card' + (R.test ? '.ts13' : ''), {}, sw('Test mode', R.test ? 'On for everyone who reads. Nothing counts.' : 'Off. Every reading counts.', !!R.test, flip)) : R.test && h('.card.ts13', {}, h('.sw', {}, h('div', {}, h('b', {}, 'Test mode is on'), h('small', {}, 'Nothing that is read counts now.')))),
     boss && R.people.length > 0 && h('.flt9', { role: 'group', 'aria-label': 'Whose numbers' }, [{ id: null, name: 'All readers' }, ...R.people].map(x => h('button' + (x.id === who ? '.on' : ''), { type: 'button', 'aria-pressed': String(x.id === who), dir: 'auto', onclick: () => pick(x.id) }, x.name))),
+    friends && whoseBar(list, k => { list = k; safe(dashPage)(true, false); }),
     !L.length ? h('p.none', {}, boss ? 'No meters here yet.' : 'You have no list yet. With a list your numbers show here.') : h('.dg13', {},
-      tiles(boss ? [[person ? 'On the list' : 'Meters', num(L.length)], ...speed, ['To check', num(L.filter(m => m.s === 'check' || m.lt > 0).length)]] : speed),
-      box(person?.name ?? (boss ? 'All readers' : 'My list this month'), boss && !person ? `${many(R.people.length, 'reader', 'readers')}, ${many(L.length)}` : `${many(L.length)} on the list`, h('.dn13', {}, donut(o), legend(o))),
+      tiles(boss ? [[person ? 'On the list' : 'Meters', num(L.length), () => show('all')], ...speed, ['To check', num(L.filter(toCheck).length), () => show('check')]] : speed),
+      box(person?.name ?? (boss ? 'All readers' : friend ? `List of ${friend.name}` : friends && list === 'all' ? 'All my lists this month' : 'My list this month'), boss && !person ? `${many(R.people.length, 'reader', 'readers')}, ${many(L.length)}` : `${many(L.length)} on the list`, h('.dn13', {}, donut(o, show), legend(o, show))),
       boss && !person ? wide(box('Each reader', 'Tap a name to see only that person', R.people.map(x => stack(x.name, x.ids.map(i => by.get(i)).filter(Boolean), () => pick(x.id))), nobody.length > 0 && stack("On nobody's list", nobody), !R.people.length && h('p.none', {}, 'Nobody has a list this month.'))) : boss ? wide(perDay()) : perDay(),
-      kindBox(), boss && !person && wide(perDay()), boss && !person && NA.length > 0 && box('Why no access', many(NA.length), bars(why, { now: false })), (boss ? wide : x => x)(box('No access', boss ? person ? `What ${person.name} wrote there` : 'What the readers wrote there' : 'What you wrote there', naBox)),
-      D && old.length > 1 && (person ? wide : x => x)(box(boss ? 'Read in each month' : 'My months', `Meters with a number${R.test ? '. Test readings are not here.' : ''}`, bars(old, { w: person ? 640 : 330, now: !R.test }))), D && used('electricity', 'kWh'), D && used('water', 'm³')));
+      kindBox(), boss && !person && wide(perDay()), boss && !person && NA.length > 0 && box('Why no access', many(NA.length), bars(why, { now: false })), (boss ? wide : x => x)(box('No access', boss ? person ? `What ${person.name} wrote there` : 'What the readers wrote there' : friends ? 'What was written there' : 'What you wrote there', naBox)),
+      D && old.length > 1 && (person ? wide : x => x)(box(boss || friends ? 'Read in each month' : 'My months', `Meters with a number${R.test ? '. Test readings are not here.' : ''}`, bars(old, { w: person ? 640 : 330, now: !R.test }))), D && used('electricity', 'kWh'), D && used('water', 'm³')));
   p.classList.add('pg13');
 });

@@ -211,3 +211,28 @@ His words: "the meter reading person gets only his list shown, and from that he 
 - **Test mode:** a button in the menu of the module and the switch on the dashboard, for people with the right `meter-reading.test` (the update gives it to who has the settings). Readers only see that it is on. The update switches it on once.
 - **Dashboard:** a reader sees only the own numbers, and the server sends nothing else. The manager (the rights of `seesAll`) sees all readers or one of them. While test mode is on it shows the test readings and says so.
 - Samples: `reader-dashboard/` in the project files, with `source/dash.js`.
+
+## 20. My reading list, and an Excel for each person (30 December 2026): built in 1.14.0 on 31 December
+His words: "each person should download their meter reading as an excel list, and add a button to view my reading list, a filter should be there for done, half done, to confirm, and no access etc"
+
+- **A button "My reading list"** in the menu of the module, under Reading, for everyone who reads. It opens the page that is there now behind the list button of Reading, from the closest to the farthest house. A new button is a new right with a tick (kit, section 15): the update gives it to everyone with `read`.
+- **Filters:** All, To read, Half done, To confirm, No access, Done. **Half done** is a house with more than one meter on the list, where one is read and another is not. It is about houses, the others count meters. There each house shows all its meters, with the state of each.
+- **Download as Excel** on the same page: only the own list, never another person's. It takes what the filter shows, so "No access" gives a list of only those. Columns: house, Dhivehi name, meter, meter number, sub number, last month, this month, used, state, date, reason and comment. In test mode the test readings, and the name of the file says so. It needs internet. Readings that still wait on the phone are not in it, and the page says so.
+- **From the dashboard:** "from their dash board when they click the the statistics of done to check etc". A tap on Done, To confirm, No access or To read (also in the ring), Meters, Done today or To check opens the list with that filter; Back goes back to the dashboard. A reader gets the own list. Who sees everyone gets the list of all readers, or of the one that is chosen, with the name of the reader on each line, and the Excel of exactly that. Average and Days left cannot be tapped.
+- The server checks it: an Excel of others only for who may see everyone (`seesSql`, by island).
+- Samples: `my-reading-list/` in the project files.
+
+## 21. Lists between friends, and who sees everything (30 December 2026): built in 1.14.0 on 31 December
+His words, with "All meters" crossed out in the menu of a reader: "people should not see all list if they don't have the rights, but if someone uploads a friends list they can see, and someone can ask another friend to get his list done, the receiving person has to accept or reject, show me"
+
+- Then: "all list can be there, when they goes to it, they should filter his and his friends list separately, also download the excel files separately, statistics also for him and his friend".
+- **All meters stays in the menu for everyone who reads, but shows only what the person may see.** Without the right to see everything: only the meters of the own list and of friends' lists (uploaded, or accepted), and the server sends no others (today `GET meters` sends every meter to everyone with `meters`). With the right (`seesAll`, or `addmeters`, `.edit`, `.move`, `.delete` for that island): all, as now.
+- **Whose list:** Both, My list, and one for each friend, on All meters, My reading list and the dashboard. My reading list opens on My list, All meters on Both. Under it the filters of section 20. **The Excel and the statistics are of the chosen list only.** The statistics of a friend's list are only about the meters that are on it, never about the rest of what the friend does.
+- **Houses** shows every house with its meters, so it goes away for people who only read. They got the tick from `sql/008.sql`. The new SQL takes `meter-reading.houses` from every person, group and single tick with `read` and without any of `meter-reading.edit`, `.move`, `.delete`, `prelist`, `addmeters`, `assign`, `check`, `meter-reading.all`, `meter-reading.report`, `settings`. Tell him: he can tick it again.
+- **A friend's list that someone uploads** is seen by who uploaded it, as "Taken over from ..." (works already). It must also show under My reading list and in its Excel.
+- **Ask a friend**, on My reading list: everything that is not read yet, or only chosen houses; then one person who reads on the same island (only names are sent, not their numbers); then a few words if they like. Both must have `read` on the island of every meter.
+- **The friend accepts or rejects.** A number on My reading list in the menu, and a card on top of the page: who asks, how many meters, which houses, the words. Before accepting no readings are shown. Accept: the meters come on their list, "From ...". Reject: nothing happens, and the asker sees it.
+- **The asker** sees Waiting, Accepted with how many are read, or Rejected, and can take the request back while it waits. The meters stay on both lists, a meter that one reads is done on both. A request ends with the month. No request twice for the same meters to the same person.
+- It works inside the app only: no message goes to a phone that has the app closed. Needs internet.
+- Whoever sees everyone sees the lists of both. History gets a line for asked, accepted, rejected and taken back.
+- Samples: `lists-between-friends/` in the project files.

@@ -1,6 +1,6 @@
 // The houses panel, and the reading list from paper: check it, choose who reads it, save it.
 import { $, h, put, icon, api, toast, form, input, select, card, row, item, tag, seg, btn, page, closePage, clean, ask, safe, when, monthName, num, M, find, title, norm, pinStart, app } from '../../kit.js';
-import { R, loadMonth, pickList } from './read.js';
+import { R, loadMonth } from './read.js';
 import { listPage } from './list.js';
 import { tel as nice } from './meters.js';
 import { scene, stat, dock, go, line, scanPage, whoPage } from './scan.js';
@@ -111,10 +111,10 @@ async function whose(st) {
   return choose('This is not your list', `This list belongs to ${W}. You are signed in as ${me}. Do you want to add it anyway?`, [['Add it anyway', { to: 'me' }]]);
 }
 async function save(st, to) {
-  const C = st.C, r = await api('POST', 'prelist/save', { name: st.name, who: st.who, rows: st.rows.map(r => need(r) === 'number' ? { ...r, no: r.old.no } : r), houses: C.houses.map(o => ({ id: o.id, name: o.name, rows: o.rows, also: st.also.get(o.title ?? o.name) })), waiting: st.waiting, month: st.o?.month, ...to }); clean(); await app.reload(); if (can('read') || can('check')) { await loadMonth().catch(() => {}); if (to.to === 'me' && r.list?.month === R.month) pickList(`n:true|${st.name}`); }
+  const C = st.C, r = await api('POST', 'prelist/save', { name: st.name, who: st.who, rows: st.rows.map(r => need(r) === 'number' ? { ...r, no: r.old.no } : r), houses: C.houses.map(o => ({ id: o.id, name: o.name, rows: o.rows, also: st.also.get(o.title ?? o.name) })), waiting: st.waiting, month: st.o?.month, ...to }); clean(); await app.reload(); if (can('read') || can('check')) { await loadMonth().catch(() => {}); }
   const took = to.to === 'me' && !to.mine && C.who, give = to.to && to.to !== 'me' && r.list && (st.o?.user ?? C.readers.find(p => p.id === r.list.user));
   const notes = [r.waiting > 0 && h('.note', {}, icon('clock', 21), h('span', {}, `${many(r.waiting, 'last reading waits', 'last readings wait')} for someone who checks readings.`)), r.kept > 0 && h('.note', {}, h('span', {}, `For ${many(r.kept, 'meter', 'meters')} the app had another last reading. It stays.`)), r.left > 0 && h('.note', {}, icon('bolt', 21), h('span', {}, `${many(r.left, 'new meter waits', 'new meters wait')} until someone adds ${r.left === 1 ? 'it' : 'them'}.${to.to === 'me' ? ` Then ${r.left === 1 ? 'it joins' : 'they join'} this list.` : to.to ? ' Then scan the list again, so they join it.' : ''}`))];
   if (give) return oneList(give, r.list.month, { chip: r.list.added ? `+${num(r.list.added)} new` : 'Nothing new', notes });
   scene('Saved', { back: () => can('meter-reading.houses') ? housesPage() : closePage(), sub: st.name }, h('.note.good', {}, icon('check', 21), h('span', {}, took ? `Taken over from ${took}. It is in your lists.` : r.list && !st.waiting ? 'This list is in your lists.' : C.full ? 'The houses are added.' : 'The new meters were sent to someone who can add them.')), C.full && card(row('Houses', `${num(r.houses)}${r.fresh ? `, ${num(r.fresh)} new` : ''}`), row('Meters', `${num(r.meters)}${r.added ? `, ${num(r.added)} new` : ''}`), row('Last readings', num(r.readings))), notes, took && h('.note', {}, h('span', {}, `${took} still has this list too. A meter that you read shows as done on both.`)), r.list && r.list.month !== R.month && R.month && h('p.sub', {}, `The list is for ${monthName(r.list.month, true)}.`),
-    can('addmeters') && can('meter-reading.houses') && btn('Set places on the map', 'pin', () => housesPage('no'), '.soft'), can('read') && r.list?.user === C.me && dock(go('Open the list', async () => { if (app.now() !== 'read') await app.mode('read'); pickList(`n:true|${st.name}`); listPage(); }, 'list')));
+    can('addmeters') && can('meter-reading.houses') && btn('Set places on the map', 'pin', () => housesPage('no'), '.soft'), can('read') && r.list?.user === C.me && dock(go('Open the list', () => listPage({ whose: st.name ? `n:true|${st.name}` : 'all' }), 'list')));
 }
