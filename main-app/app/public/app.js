@@ -21,6 +21,7 @@ import { countIf } from './count.js';
 import { bitsOf } from './bits.js';
 import { statistics } from './stats.js';
 import { locButton, locReady, locOff, locAsk, locLook, able } from './where.js';
+import { awaySet, line as awayLine } from './away.js';
 import { enter, leave, touched, placeTick } from './place.js';
 import { collect, collectEnd, collectLeave, collectTap, collectTick } from './collect.js';
 import { change, changeEnd, changeTap } from './change.js';
@@ -54,15 +55,15 @@ const shopCat = () => M.cats.find(c => c.icon === 'shop');
 // A business that is the whole place gives its colour to the area.
 const catOf = u => u?.whole && !(u.hush && M.guest()) ? { id: u.c, name: kindOf(u.whole)[0], icon: kindOf(u.whole)[1], color: kindOf(u.whole)[2], kind: u.whole } : M.cats.find(c => c.id === u?.c);
 
-/* ---------- lived in, under construction, empty plot ---------- */
+/* ---------- lived in, under construction, empty plot, green zone ---------- */
 let marking = null, keyShut = false, keyOpen = false, turn = Promise.resolve(); // marking: { mark, block }
 const showMarks = () => store.get('marks') !== '0', hasMarks = () => M.units.some(u => u.st), square = (k, s = 28) => h('i.mk', { style: `background:${LAND[k]};width:${s}px;height:${s}px` });
-const threeMarks = (on, pick) => h('.mk3', { role: 'group', 'aria-label': 'Lived in, under construction or empty plot' }, Object.entries(MARK).map(([k, t]) => h('button' + (k === on ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === on), onclick: () => pick(k) }, square(k), t)));
+const threeMarks = (on, pick) => h('.mk3', { role: 'group', 'aria-label': 'Lived in, under construction, empty plot or green zone' }, Object.entries(MARK).map(([k, t]) => h('button' + (k === on ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === on), onclick: () => pick(k) }, square(k), t)));
 // What the colours mean, at the bottom of the map: one line. A tap opens the whole list.
 function legend() {
   work(); const old = $('lgd'); if (mode !== 'view' || keyShut || !showMarks() || !hasMarks() || filter || hushed() || M.layer === 'google') { old?.remove(); return room(); } const used = new Set(M.units.map(u => u.st)), L = Object.keys(MARK).filter(k => used.has(k)), e = old ?? h('', { id: 'lgd' }); if (!old) $('low').append(e); e.classList.toggle('all', keyOpen);
   const flip = () => { keyOpen = !keyOpen; legend(); };
-  put(e, keyOpen ? L.map(k => h('div', {}, square(k, 24), h('span', {}, MARK[k]), k === 'empty' && h('span', { lang: 'dv', dir: 'rtl' }, 'ފަޅު ގޯތި'))) : h('button.ln9', { type: 'button', 'aria-label': 'What the colours mean', 'aria-expanded': 'false', onclick: flip }, L.map(k => h('span', {}, square(k, 15), MARK[k]))), h('button.cl9', { type: 'button', 'aria-label': 'Close the list of colours', onclick: () => { if (keyOpen) return flip(); keyShut = true; legend(); } }, icon('x', 15))); room();
+  put(e, keyOpen ? L.map(k => h('div', {}, square(k, 24), h('span', {}, MARK[k]), k === 'empty' && h('span', { lang: 'dv', dir: 'rtl' }, 'ފަޅު ގޯތި'))) : h('button.ln9' + (L.length > 3 ? '.four' : ''), { type: 'button', 'aria-label': 'What the colours mean', 'aria-expanded': 'false', onclick: flip }, L.map(k => h('span', {}, square(k, 15), MARK[k]))), h('button.cl9', { type: 'button', 'aria-label': 'Close the list of colours', onclick: () => { if (keyOpen) return flip(); keyShut = true; legend(); } }, icon('x', 15))); room();
 }
 // Work that is not finished: one card above the search, with a button to go on. Modules say it with their hook "work".
 const nameIn = id => { const w = mods.find(m => of(m, 'modes').some(x => x.id === id)), m = w ? of(w, 'modes').find(x => x.id === id) : OWN.find(x => x.id === id), c = m && called(w ? keyOf(w, m) : id, m); return !m ? '' : c.mine ? c.name : m.short ?? c.name; };
@@ -154,6 +155,8 @@ let isleNow = null; const isleTick = force => { const b = $('isle'); if (!b) ret
 // Islands whose position nobody has called right yet say so, until the note is closed.
 let noted = false; function draftNote(i) { const e = $('draft'), on = !!i?.dr && i.n > 0 && !noted && !M.preview; if (!on) return e?.remove(); if (!e) document.body.append(h('', { id: 'draft', role: 'note' }, icon('note', 17), h('span', {}, 'Draft map, may not be accurate yet'), h('button', { type: 'button', 'aria-label': 'Close this note', onclick: () => { noted = true; $('draft')?.remove(); } }, icon('x', 15)))); }
 const goIsle = id => { closeMenu(); if (id) store.set('isle', String(id)); home(id); };
+awaySet({ islands: () => choices().filter(i => i.n), go: id => goIsle(id), name: () => M.where() ? isleName(M.where()) : '', view: () => mode === 'view' && !M.preview && !waying() && !pinning() && !$('cover').firstChild,
+  free: () => !M.sel && !typing() && !$('ovl') && !$('lay') && $('veil').hidden && !document.body.classList.contains('paged') });
 function isles() {
   const L = choices(); if (L.length < 2) return home(); if ($('lay')?.classList.contains('isl')) return closeMenu(); closeMenu(); const at = M.where(), line = (id, t, s, ic) => h('button.r' + (id === at ? '.on' : ''), { type: 'button', 'aria-pressed': String(id === at), onclick: () => goIsle(id) }, icon(ic, 19), h('div', {}, t, s && h('small', {}, s)));
   const e = h('.isl', { id: 'lay', role: 'group', 'aria-label': 'Choose an island', onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); $('isle')?.focus(); } } }, L.map(i => line(i.id, i.name, i.n ? i.hid ? 'Only after sign-in' : i.dr ? 'Draft, may not be accurate yet' : null : 'No drawing yet', i.n ? 'map' : 'leaf')), line(0, 'All islands', null, 'fit')); document.body.append(e); under9(e, $('isle')); e.querySelector('button').focus({ preventScroll: true });
@@ -164,7 +167,7 @@ function under9(e, at) { if (!wide() || !at) return; const z = parseFloat(getCom
 const bdg = (n, c = '') => { const e = h('em.bdg' + c, { hidden: true }); badges.push([e, n]); return e; };
 function whoMenu(at) {
   if ($('lay')?.classList.contains('who9')) return closeMenu(); closeMenu(); const line = (ic, t, f, n) => h('button.r', { type: 'button', onclick: async () => { closeMenu(); await go2(f); } }, icon(ic, 19), h('div', {}, t), n > 0 && h('em.bdg.in9', {}, n)), T = k => called(k, LINES[k]).name;
-  const e = h('.isl.who9', { id: 'lay', role: 'group', 'aria-label': who().username, onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); at?.focus(); } } }, h('b.hh', { dir: 'auto' }, who().username), line('user', 'My settings', my9), !offline && can('requests') && line('note', T('requests'), () => fixesPage(P9), newFixes), !offline && (canFix || can('edit') || can('requests')) && line('send', T('mine'), () => minePage()), !offline && can('approve') && newPhotos > 0 && line('image', T('photos'), () => photosPage(), newPhotos), wide() && G9words() && about9(() => { closeMenu(); hubKey = ''; seatHub(); markSide(); sideBadges(); }), line('out', 'Sign out', signOut)); document.body.append(e);
+  const e = h('.isl.who9', { id: 'lay', role: 'group', 'aria-label': who().username, onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); at?.focus(); } } }, h('b.hh', { dir: 'auto' }, who().username), line('user', 'My settings', my9), !offline && can('requests') && line('note', T('requests'), () => fixesPage(P9), newFixes), !offline && (canFix || can('edit') || can('requests')) && line('send', T('mine'), () => minePage()), !offline && can('approve') && newPhotos > 0 && line('image', T('photos'), () => photosPage(), newPhotos), wide() && G9words() && about9(() => { closeMenu(); hubKey = ''; room(); markSide(); sideBadges(); }), line('out', 'Sign out', signOut)); document.body.append(e);
   under9(e, at);
   e.querySelector('button').focus({ preventScroll: true });
 }
@@ -196,7 +199,7 @@ Object.assign(app, {
   sheet: (k, c) => { sheet(k, c); room(); }, shut: f => shut(f), base: () => { if (!G.busy && !choosing) base(); }, head: (u, x) => head(u, x), bubble: (...a) => bubble(...a), select: id => pick(id), unpick: () => { popOff(); search?.hide(); pick(null); if (location.pathname !== '/') history.replaceState(null, '', '/'); }, unpop: () => popOff(),
   chips: () => chips(), room: () => room(), badges: () => sideBadges(), menu: () => { chips(); side(undefined, true); }, tone: id => { const m = mods.find(m => m.id === id); return id === 'main' ? 'green' : m ? toneOf(m) : 'slate'; }, ownMenu: () => ({ map: [['map', LINES.map], ...OWN.map(m => [m.id, m])], app: Object.entries(LINES).filter(([k]) => k !== 'map') }), room: () => room(), lines: () => drawLines(), lineAt: (x, y) => lineAt(x, y), reload: async () => { await loadMap(); chips(); }, boot: () => boot(), side: on => { if (!wide()) side(on); },
   choose: o => startPicker(o), pickOne: (t, test, done, cancel) => pickOne(t, test, done, cancel), busy: o => { G.busy = o; if (o) panelOff(); document.body.classList.toggle('busy', !!o); }, busyNow: () => !!G.busy,
-  autoFollow: () => { if (!autoFol || !now()?.follow) return false; autoFol = false; return true; }, painted: () => { isleTick(); popPlace(); placeTick(); collectTick(); turnTick(); pinTick(); }, photos: () => countPhotos(), signIn: () => { wantSearch = false; signIn(); },
+  autoFollow: () => { if (!autoFol || !now()?.follow) return false; autoFol = false; return true; }, painted: () => { isleTick(); awayLine(); popPlace(); placeTick(); collectTick(); turnTick(); pinTick(); }, photos: () => countPhotos(), signIn: () => { wantSearch = false; signIn(); },
   leaving: async f => { if (await mayLeave()) { clean(); f(); } }, way: u => P9.way(u), alike, merge: mergePair, undoMerge, panel: () => { if (!hushed()) base(); }, front: id => toFront(id),
   fixes: () => fixesPage(P9), setPublic: v => { isPublic = v; }, setFix: v => { canFix = v; }, preview: v => { M.preview = v; }
 });
@@ -204,11 +207,11 @@ Object.assign(app, {
 panelSet({ open: (u, far) => openUnit(u, far), room: () => room(), leave: () => setMode('view'), find: () => { document.body.classList.add('finding'); room(); search.focus(); } });
 
 /* ---------- modes ---------- */
-const markSide = () => { const p = document.body.classList.contains('paged'); for (const x of document.querySelectorAll('.nv[data-k]')) x.classList.toggle('on', !p && x.dataset.k === mode); for (const x of $('side').querySelectorAll('.rl')) x.classList.toggle('on', x.dataset.g === (hub ?? (p ? pageAt : groupAt()))); };
+const markSide = () => { const p = document.body.classList.contains('paged'); for (const x of document.querySelectorAll('.nv[data-k], #hub .nv')) x.classList.toggle('on', p ? !!x.closest('#hub') && !!pageAt && x.dataset.p === here : x.dataset.k === mode); for (const x of $('side').querySelectorAll('.rl')) x.classList.toggle('on', x.dataset.g === (hub ?? (p ? pageAt : groupAt()))); };
 async function setMode(k) {
-  closeMenu();
+  here = null; closeMenu();
   if (k === mode && !document.body.classList.contains('paged')) return; if (G.busy) return toast('Finish what you are doing on the map first.'); pinEnd(); if (!await mayLeave()) return; clean(); if (choosing) endChoose(true); endMarks(); const m = modes().find(x => x.id === k); if (!m) return;
-  if (!await collectLeave()) return; leave(); collectEnd(); changeEnd(); panelOff(); mode = k; hub = null; pageAt = null; if (wide()) side(); autoFol = !!m.follow; if (!alone(k)) store.set('mode', k); sift(null); M.dots = k === 'edit' && can('edit'); put($('page')); document.body.classList.remove('paged'); await shut(true); markSide(); chips(); redraw();
+  if (!await collectLeave()) return; leave(); collectEnd(); changeEnd(); panelOff(); mode = k; if (hub) hub = groupAt(); pageAt = null; if (wide()) side(); autoFol = !!m.follow; if (!alone(k)) store.set('mode', k); sift(null); M.dots = k === 'edit' && can('edit'); put($('page')); document.body.classList.remove('paged'); await shut(true); markSide(); chips(); redraw();
   if (alone(k)) { if (!wide()) side(false); return k === 'place' ? enter() : k === 'change' ? change() : collect(); }
   if (m.follow && M.me && app.autoFollow() && !isTurning()) along(); base();
   if (m.enter) try { await m.enter(); } catch (e) { toast(e.message); } if (mode === k) { chips(); redraw(); app.base(); }
@@ -224,7 +227,7 @@ function sheet(kids, kind = '') {
 const seen9 = e => !!e && e.offsetHeight > 0, topOf = e => innerHeight - e.getBoundingClientRect().top;
 const room = () => {
   seatBar(); seatHub(); const C = document.body.classList, css = document.documentElement.style, W = wide(), pb = $('wcd') ?? $('rqb') ?? $('pbot') ?? (W ? null : $('edp')) ?? document.querySelector('.pick'), s = pb ?? $('mbar') ?? (!W && !$('sheet').childElementCount && seen9($('strip')) ? $('strip') : $('sheet')), on = s.childElementCount > 0, was = M.units.length > 0 && atFit(), pl = pad.l, pr = pad.r;
-  pad.l = W ? (C.contains('pan') || C.contains('editing')) && !C.contains('paged') ? 350 : 14 : 0; pad.r = W && $('sheet').childElementCount && !pb ? 372 : 0;
+  pad.l = W ? hubL + ((C.contains('pan') || C.contains('editing')) && !C.contains('paged') ? 336 : 0) : 0; pad.r = W && $('sheet').childElementCount && !pb ? 372 : 0;
   const card = (!W || pb) && on ? Math.max(0, topOf(s)) : 0, dock = !W && !card && !C.contains('finding') && seen9($('dock')) ? topOf($('dock')) : 0; css.setProperty('--lo', (card || dock) + 'px');
   pad.b = card || (W ? 0 : Math.max(dock, ...['lgd', 'wrk'].map($).filter(seen9).map(topOf))); const rb = $('rbar'), sb = $('side'); pad.t = W && sb.firstChild ? sb.getBoundingClientRect().bottom + 14 : seen9(rb) ? rb.getBoundingClientRect().bottom : 80; css.setProperty('--rb', pad.t + 'px'); C.toggle('tall', pad.b > innerHeight * .46); css.setProperty('--up', pad.b + 'px'); seatLoc(); if (pl !== pad.l || pr !== pad.r) { if (was) home(); else if (atStart()) start(); }
 };
@@ -336,7 +339,7 @@ async function pickOne(text, test, done, cancel) { await closePage(true); await 
 /* ---------- the menu ---------- */
 // The same lines for everyone's screen: on a phone a panel with large buttons, on a computer a slim bar with one panel beside it.
 const mayset = () => ['fields', 'map', 'import', 'settings', 'history'].some(r => can(r));
-let badges = [], hub = null, pageAt = null; // badges: [element, how many]. hub: the group whose panel is open on a computer. pageAt: the group of the page that is open.
+let badges = [], hub = null, pageAt = null; // badges: [element, how many]. hub: the group whose column is open on a computer. pageAt: the group of the page that is open.
 const TONES = ['yellow', 'blue', 'green', 'slate', 'teal', 'orange', 'red'], toneOf = m => { if (TONES.includes(m.tone)) return m.tone; const used = mods.map(x => x.tone), free = ['blue', 'teal', 'orange', 'red', 'yellow'].filter(t => !used.includes(t)); return free[mods.filter(x => x.name && !TONES.includes(x.tone)).indexOf(m) % free.length]; };
 const groupAt = () => mods.find(m => modesOf(m).some(x => x.id === mode))?.id ?? 'map';
 // [{ id, name, icon, tone, L: [{ key, icon, name, about, short, k: its mode, pg: it opens a page, n: its number, go }] }]
@@ -348,9 +351,11 @@ function groups() {
   O.push({ id: 'app', name: 'Main app', icon: 'set', tone: 'slate', L: [...offline ? [] : [can('names') && line('checknames', () => namesPage(n => { newNames = n; sideBadges(); }), { pg: true, n: () => newNames }), can('requests') && line('requests', () => fixesPage(P9), { pg: true, n: () => newFixes }), (canFix || can('edit') || can('requests')) && me && line('mine', () => minePage(), { pg: true }), can('approve') && line('photos', () => photosPage(), { pg: true, n: () => newPhotos }), can('people') && line('people', people, { pg: true }), can('stats') && line('stats', () => statistics(), { pg: true }), mayset() && line('settings', () => settings(), { pg: true })], line('share', () => share('LaamuMaps')), !me && !offline && !!hasTerms && line('terms', () => termsPage(), { pg: true })].filter(Boolean) }); return O;
 }
 const G9words = () => groups().some(g => g.L.length > 1);
-const words9 = () => store.get('about') === '1', run9 = (l, g) => async () => { if (!await mayLeave()) return; clean(); if (wide()) hubOff(); else side(false); await l.go(); if (l.pg && document.body.classList.contains('paged')) pageAt = wide() && !me ? l.key : g.id; markSide(); };
+const words9 = () => store.get('about') === '1', run9 = (l, g) => async () => { if (!await mayLeave()) return; clean(); if (wide()) hubTap = false; else side(false); await openLine(l, g); };
+// Opens a line of the menu, and remembers a page for a start within half an hour.
+const openLine = async (l, g) => { if (hub) hub = g.id; await l.go(); if (l.pg && document.body.classList.contains('paged')) { pageAt = wide() && !me ? l.key : g.id; here = l.key; } if (wide()) room(); markSide(); };
 // One line of the menu: a button with its picture and its name, or with its small line too.
-const tile9 = (l, g) => h('button.nv', { type: 'button', 'data-k': l.k || null, title: wide() && !words9() ? l.about : null, onclick: run9(l, g) }, h('i.t-' + g.tone, {}, icon(l.icon, 21), l.n && bdg(l.n)), h('span', { dir: 'auto' }, l.name, words9() && l.about && h('small', {}, l.about)));
+const tile9 = (l, g) => h('button.nv', { type: 'button', 'data-k': l.k || null, 'data-p': l.key, title: wide() && !words9() ? l.about : null, onclick: run9(l, g) }, h('i.t-' + g.tone, {}, icon(l.icon, 21), l.n && bdg(l.n)), h('span', { dir: 'auto' }, l.name, words9() && l.about && h('small', {}, l.about)));
 const about9 = again => h('button.ab9', { type: 'button', role: 'switch', 'aria-checked': String(words9()), onclick: () => { store.set('about', words9() ? '0' : '1'); again(); } }, wide() ? 'Show what each button does' : 'Show descriptions', h('span.tg' + (words9() ? '.on' : '')));
 const go9 = f => async () => { if (await mayLeave()) { clean(); side(false); f(); } };
 const WAITS = ['checknames', 'requests', 'photos'];
@@ -385,11 +390,11 @@ function side(on, quiet) {
 // The bar on top of a computer: the map, every module and the main app, then the search, what waits, the island and the person. Visitors have only a few lines, so those stand in the bar themselves.
 function slim(s, G9) {
   const T = G9.find(g => g.id === 'app'), tab = (g, pic, t, f, a) => h('button.rl', { type: 'button', 'data-g': g, onclick: f, ...a }, pic, h('span', { dir: 'auto' }, t)), one = (l, g) => tab(l.key, icon(l.icon, 18), l.short ?? l.name, run9(l, g));
-  const open = g => async () => { if (g.L.length < 2) return run9(g.L[0], g)(); closeMenu(); search?.hide(); hub = hub === g.id ? null : g.id; seatHub(); markSide(); sideBadges(); };
-  put(s, h('button.lg', { type: 'button', 'aria-label': 'Show the whole island', onclick: async () => { if (!await mayLeave()) return; clean(); hubOff(); await closePage(true); pageAt = null; markSide(); home(); } }, icon('pin', 23)),
+  const open = g => async () => { if (g.L.length < 2) return run9(g.L[0], g)(); closeMenu(); search?.hide(); hub = hub === g.id ? null : g.id; hubTap = true; room(); markSide(); sideBadges(); };
+  put(s, h('button.lg', { type: 'button', 'aria-label': 'Show the whole island', onclick: async () => { if (!await mayLeave()) return; clean(); if (hubOver) hubOff(); await closePage(true); pageAt = null; markSide(); home(); } }, icon('pin', 23)),
     h('.list', {}, me ? G9.map(g => tab(g.id, h('u.t-' + g.tone), g.name, open(g), g.L.length > 1 && { 'aria-expanded': 'false' })) : G9.flatMap(g => g.L.map(l => one(l, g)))), h('span', { id: 'fs9' }),
     h('.en9', {}, me && T.L.filter(l => WAITS.includes(l.key)).map(l => h('button.rb', { type: 'button', 'aria-label': l.name, title: l.name, onclick: run9(l, T) }, icon(l.icon, 21), bdg(l.n))), isleBtn(icon('chev', 15)),
-      who() ? h('button.rb.who9', { type: 'button', 'aria-label': 'You and your settings', title: who().username, onclick: e => { hubOff(); whoMenu(e.currentTarget); } }, av('i')) : [joins && h('button.rl.jn8', { type: 'button', onclick: () => registerPage() }, h('span', {}, 'Make a free account')), h('button.rl.sgr', { type: 'button', onclick: () => signIn() }, icon('user', 19), h('span', {}, 'Sign in'))]));
+      who() ? h('button.rb.who9', { type: 'button', 'aria-label': 'You and your settings', title: who().username, onclick: e => whoMenu(e.currentTarget) }, av('i')) : [joins && h('button.rl.jn8', { type: 'button', onclick: () => registerPage() }, h('span', {}, 'Make a free account')), h('button.rl.sgr', { type: 'button', onclick: () => signIn() }, icon('user', 19), h('span', {}, 'Sign in'))]));
   isleTick(true);
 }
 // The bar never cuts anything off: when it is too narrow its parts get smaller, and at last it takes two rows. The search stands in its free part.
@@ -399,27 +404,31 @@ function seatBar() {
   const r = f.getBoundingClientRect(); const w = Math.min(r.width, 460); d.left = r.left + (r.width - w) / 2 + 'px'; d.width = w + 'px'; d.top = r.top + 'px'; css.setProperty('--t', s.getBoundingClientRect().bottom + 14 + 'px');
 }
 document.fonts?.ready.then(() => room());
-// Under the bar: the buttons of one group in a row. It closes when one is chosen, or with a tap on the map.
-let hubKey = '';
+// At the left under the bar: the buttons of one group in a column. It stays open while someone works, and everything else stands beside it (--h, hubL).
+// Too low for all buttons: the name stands beside the icon ('low9'). Too narrow for a column beside the list: it lies over it and closes after a choice (hubOver).
+let hubKey = '', hubL = 14, hubOver = false, hubTap = false;
 function seatHub() {
-  const p = $('pan'), g = wide() && hub && !M.preview && me ? groups().find(g => g.id === hub) : null, old = $('hub'); document.body.classList.toggle('pan', !!p && wide()); for (const x of $('side').querySelectorAll('.rl[aria-expanded]')) x.setAttribute('aria-expanded', String(!!g && x.dataset.g === hub)); if (!g) { old?.remove(); hubKey = ''; return; }
-  const k = JSON.stringify([g.id, words9(), g.name, g.L.map(l => [l.key, l.name, l.about])]), e = old ?? h('', { id: 'hub', role: 'group' }); if (k === hubKey && old) return;
-  hubKey = k; badges = badges.filter(([x]) => !e.contains(x)); e.setAttribute('aria-label', g.name); put(e, h('.mnt' + (words9() ? '.wr9' : '.rw9'), {}, g.L.map(l => tile9(l, g)))); if (!old) $('side').after(e);
+  const B = document.body.classList, css = document.documentElement.style, p = $('pan'), g = wide() && hub && !M.preview && me ? groups().find(g => g.id === hub && g.L.length > 1) : null, old = $('hub'), none = () => { $('hub')?.remove(); hubKey = ''; hubL = 14; hubOver = false; css.setProperty('--h', '14px'); }; B.toggle('pan', !!p && wide());
+  const say = on => { for (const x of $('side').querySelectorAll('.rl[aria-expanded]')) x.setAttribute('aria-expanded', String(on && x.dataset.g === hub)); }; say(!!g); if (!g) return none();
+  const k = JSON.stringify([g.id, words9(), g.name, g.L.map(l => [l.key, l.name, l.about]), innerWidth, innerHeight, css.getPropertyValue('--t'), getComputedStyle(document.documentElement).getPropertyValue('--z'), document.fonts?.status]), e = old ?? h('', { id: 'hub', role: 'group' });
+  if (k !== hubKey || !old) { const top = old?.scrollTop ?? 0, at = e.contains(document.activeElement) ? document.activeElement.dataset.p : null, same = e.dataset.g === g.id; hubKey = k; e.dataset.g = g.id; badges = badges.filter(([x]) => !e.contains(x)); e.setAttribute('aria-label', g.name); e.classList.remove('low9', 'more9'); put(e, h('.mnt' + (words9() ? '.wr9' : '.rw9'), {}, g.L.map(l => tile9(l, g)))); if (!old) $('side').after(e); const high = () => e.scrollHeight > e.clientHeight + 1; if (!words9()) e.classList.toggle('low9', high()); e.classList.toggle('more9', high()); if (same) e.scrollTop = top; if (at) e.querySelector(`[data-p="${at}"]`)?.focus(); }
+  const w = e.offsetWidth; hubOver = w > 0 && innerWidth - (w + 24 + (p && !B.contains('paged') ? 336 : 0)) < 600; if (hubOver && !hubTap) { hub = null; say(false); none(); return markSide(); }
+  hubL = w && !hubOver ? w + 24 : 14; css.setProperty('--h', hubL + 'px');
 }
-function hubOff() { if (hub === null) return; hub = null; seatHub(); markSide(); }
-addEventListener('keydown', e => { if (e.key !== 'Escape' || !$('hub')) return; const g = hub; hubOff(); $('side').querySelector(`.rl[data-g="${g}"]`)?.focus(); });
+function hubOff() { if (hub === null) return; hub = null; room(); markSide(); }
+addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented || !$('hub') || !hubOver && !$('hub').contains(document.activeElement) && !$('side').contains(document.activeElement)) return; const g = hub; hubOff(); $('side').querySelector(`.rl[data-g="${g}"]`)?.focus(); });
 const sideBadges = () => { for (const [e, n, all] of badges) { let v = 0; try { v = n(); } catch {} e.textContent = v > 99 ? '99+' : v || (all ? '0' : ''); e.hidden = !v && !all; if (all) e.classList.toggle('no', !v); } seatBar(); };
 let newPhotos = 0; const countPhotos = async () => { if (can('requests') && !offline) try { newFixes = (await api('GET', 'corrections', null, { silent: true })).length; sideBadges(); } catch {} if (can('names') && !offline) try { newNames = await countNames(); sideBadges(); } catch {} if (!can('approve') || offline) return; try { newPhotos = (await api('GET', 'photos', null, { silent: true })).length; sideBadges(); } catch {} };
-$('veil').addEventListener('click', () => side(false)); hook.page = () => { if (!document.body.classList.contains('paged')) pageAt = null; markSide(); room(); };
+$('veil').addEventListener('click', () => side(false)); hook.page = () => { if (!document.body.classList.contains('paged')) pageAt = here = null; markSide(); room(); };
 { // Pull the menu down to close it.
   let y0 = null, d = 0; const s = $('side'), off = () => { y0 = null; s.style.transform = ''; }; lifted(off); s.addEventListener('pointerdown', e => { if (!wide() && e.target.closest('.gr,.brand')) { y0 = e.clientY; d = 0; } }); addEventListener('pointermove', e => { if (y0 !== null) { d = Math.max(0, e.clientY - y0); s.style.transform = d > 4 ? `translateY(${d}px)` : ''; } }); addEventListener('pointerup', () => { if (y0 === null) return; off(); if (d > 70) side(false); }); addEventListener('pointercancel', off); }
 
 /* ---------- account and start ---------- */
 const passwordPage = forced => { const f = form('Save password', async f => { if (f.get('password') !== f.get('again')) throw Error('The two new passwords are not the same.'); await api('POST', 'password', { old: f.get('old'), password: f.get('password') }); clean(); if (forced) boot(); else { await closePage(true); toast('Password changed'); } }, input('Current password', 'old', '', { type: 'password', autocomplete: 'current-password', required: true }), input('New password (at least 8 characters)', 'password', '', { type: 'password', autocomplete: 'new-password', required: true, minLength: 8 }), input('New password again', 'again', '', { type: 'password', autocomplete: 'new-password', required: true })); if (forced) cover('Choose your password', 'You were given a first password. Pick your own to continue.', f); else page('Change password', null, f); };
-async function signOut() { for (const m of mods) if (m.hooks.leave && await m.hooks.leave() === false) return; try { await api('POST', 'logout'); } catch (e) { if (e.status !== 401) return toast(e.message); } store.set('in', ''); await keep.wipe(); copy9 = null; await dropMods(); me = acct = null; boot(); }
+async function signOut() { for (const m of mods) if (m.hooks.leave && await m.hooks.leave() === false) return; try { await api('POST', 'logout'); } catch (e) { if (e.status !== 401) return toast(e.message); } store.set('in', ''); began = null; store.set('left', ''); await keep.wipe(); copy9 = null; await dropMods(); me = acct = null; boot(); }
 const eyeBox = l => { const i = l.querySelector('input'), b = h('button.eye', { type: 'button', 'aria-label': 'Show the password', onclick: () => { const on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-label', on ? 'Hide the password' : 'Show the password'); put(b, icon(on ? 'eyeoff' : 'eye', 19)); } }, icon('eye', 19)); l.append(b); return l; };
 const lined = (ic, l) => { l.classList.add('lined'); const t = l.firstChild, i = l.querySelector('input'); i.placeholder = t.textContent; const s = h('span.vh', {}, t.textContent); t.replaceWith(s); l.prepend(icon(ic, 18)); return l; };
-const loginForm = () => { const f = form('Sign in', async f => { const enter = async out => { try { await api('POST', 'login', { username: f.get('username'), password: f.get('password'), touch: ipad, out }, { silent: true }); } catch (e) { if (e.status !== 409 || !e.data?.devices) throw e; const [t, s, c] = choose(e.data, enter, form, () => signIn()); cover(t, s, c); return; } clean(); await boot(); }; await enter(); }, lined('user', input('Username', 'username', '', { required: true, autocomplete: 'username', autocapitalize: 'none' })), eyeBox(lined('lock', input('Password', 'password', '', { type: 'password', autocomplete: 'current-password', required: true })))); f.dataset.loose = '1'; f.lastChild.prepend(icon('out', 18)); return f; };
+const loginForm = () => { const f = form('Sign in', async f => { const enter = async out => { try { await api('POST', 'login', { username: f.get('username'), password: f.get('password'), touch: ipad, out }, { silent: true }); } catch (e) { if (e.status !== 409 || !e.data?.devices) throw e; const [t, s, c] = choose(e.data, enter, form, () => signIn()); cover(t, s, c); return; } clean(); began = null; store.set('left', ''); await boot(); }; await enter(); }, lined('user', input('Username', 'username', '', { required: true, autocomplete: 'username', autocapitalize: 'none' })), eyeBox(lined('lock', input('Password', 'password', '', { type: 'password', autocomplete: 'current-password', required: true })))); f.dataset.loose = '1'; f.lastChild.prepend(icon('out', 18)); return f; };
 const signIn = () => cover(look0?.title || 'LaamuMaps', look0?.note, loginForm(), !!joins && h('button.link.jn9', { type: 'button', onclick: () => registerPage() }, 'Make a free account'), isPublic ? { back: true } : joins ? { back: () => startPage(), word: 'Back' } : { back: false });
 // The page before the map: a small card in the middle, with the logo, a title and a note on top.
 const cover = (t, s, ...k) => { const o = k.at(-1)?.back !== undefined ? k.pop() : {}; put($('cover'), h('.cv', {}, h('.in3', { role: 'dialog', 'aria-label': t }, h('.tp', {}, h('img', { src: look0?.logo ? '/api/logo?v=' + look0.logo : '/icon.svg', alt: '' }), h('h1', { dir: 'auto' }, t), s && h('p', { dir: 'auto' }, s)), k.flat().some(Boolean) && h('.cc', {}, k), o.back && h('button.bk2', { type: 'button', onclick: () => { clean(); wantSearch = false; if (o.word) return o.back(); put($('cover')); start9(); } }, icon(o.word ? 'left' : 'map', 17), o.word ?? 'Back to the map')))); if (matchMedia('(pointer:fine)').matches || wantSearch) $('cover').querySelector('input')?.focus({ preventScroll: true }); };
@@ -430,7 +439,7 @@ let wait9 = 0; const later9 = () => { clearTimeout(wait9); wait9 = setTimeout(as
 
 M.hold = s => { if (mode !== 'edit' || marking || !s || picking || G.busy || M.preview || document.body.classList.contains('paged')) return false; if (M.places.has(s.g)) { toast('This belongs to a joined place. Split it first.'); return true; } mayLeave().then(y => { if (!y) return; clean(); const L = freeOf(blockOf([s.id])); startChoose(choosing && M.picks ? [...M.picks, ...L] : L); }); return true; };
 M.tap = (s, p) => { closeMenu(); if (pinning() && pinTap(s)) return; if (mode === 'collect') return collectTap(p); if (mode === 'change') return void changeTap(s, p).catch(e => toast(e.message)); if (M.preview || mode === 'place' || pinning() || document.body.classList.contains('busy') && !picking && !G.busy) return; if (layerTap(p)) return; if (marking) return markTap(s); if (!picking && !choosing && !picker && !waying()) { const l = isleAt(...p); if (l) return goIsle(l); const c = roadAt(...p); if (c) return roadCard(c); if (mode === 'view' || mode === 'edit') { const b = bizAt(...p); if (b) return openUnit(b); } if (mode === 'edit' && (!s || !unitOf(s).h)) { const r = roadNameAt(...p); if (r) return mayLeave().then(y => { if (y) { clean(); roadEdit(r); } }); } } if (wayTap(unitOf(s))) return; if (!picking && !choosing && !picker && (closeMenu(), call('tap', p).some(Boolean))) return; const u = unitOf(s); if (picker) { if (!s) return; if (!picker.block) return void pickHouse(u); const L = [...new Set([...blockOf([s.id])].map(i => unitOf(M.byId.get(i))))].filter(x => picker.can(x.id)); if (!L.length) return toast(picker.none ?? 'No house in this block can be chosen'); const out = L.every(x => picker.ids.has(x.id)); for (const x of L) out ? picker.ids.delete(x.id) : pickHouse(x, true); return pickCard(); } if (picking) { if (u) picking(u); return; } if (choosing) { if (!s) return; if (M.places.has(s.g)) return toast('This belongs to a joined place. Split it first.'); { const on = M.picks.has(s.id), B = whole ? freeOf(blockOf([s.id])) : [s.id]; for (const i of B) on ? M.picks.delete(i) : M.picks.add(i); } chooseCard(); return kick(); } if (u && mode === 'view' && !u.h && !u.en && !u.dv) return M.sel || M.line ? shut() : undefined; if (u) openUnit(u); else if (M.sel || M.line) shut(); };
-M.down = () => { hubOff(); touched(); search?.hide(); closeMenu(); };
+M.down = () => { if (hubOver) hubOff(); touched(); search?.hide(); closeMenu(); };
 let zoomEnd = null; lifted(() => zoomEnd?.());
 function tools() {
   const hold = (ic, t, f) => { let a, b; const end = () => { clearTimeout(a); clearInterval(b); zoomEnd = null; }; return h('button.zm', { type: 'button', 'aria-label': t, onpointerdown: () => { zoomEnd?.(); zoomEnd = end; zoomBy(f); a = setTimeout(() => b = setInterval(() => zoomBy(f ** .35), 90), 380); }, onpointerup: end, onpointerleave: end, onpointercancel: end, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoomBy(f); } } }, icon(ic, 21)); };
@@ -442,6 +451,28 @@ const seatLoc = () => { const to = $('locs'); if (!loc) return; const at = !wide
 const linked = () => /^\/h\/([pb]\d+)/.exec(location.pathname)?.[1] ?? /^#([pb]\d+)$/.exec(location.hash)?.[1];
 // The first visit comes before the question for the place.
 let hasTerms = false; const start9 = async () => { await welcome(); if (!$('cover').firstChild) locAsk(); };
+/* ---------- the first page ---------- */
+// me.first: the button that this person's groups, or the person alone, start with. Without it the app opens as it always did, in the way to use the map that was used last.
+// Whoever comes back within half an hour stays where they were, because a phone loads the app again by itself. began: who the app has opened for. here: the page of the menu that is open.
+const HALF = 30 * 6e4; let began = null, here = null;
+const lineOf = key => { const [a, b] = key.includes('/') ? key.split('/') : [null, key]; for (const g of groups()) if (a ? g.id === a : !mods.some(m => m.id === g.id)) { const l = g.L.find(l => l.key === key || l.k === b); if (l) return { l, g }; } return null; };
+const leftAt = () => { try { const [u, at, page] = JSON.parse(store.get('left')); return u === me?.username && Date.now() - at < HALF && at <= Date.now() ? { page } : null; } catch { return null; } };
+const leaving9 = () => { if (began) store.set('left', JSON.stringify([began, Date.now(), here])); };
+// What a start opens: { mode } and, for a page, { go }. null: as it always did.
+function startWith() {
+  if (!me?.first || offline || began === me.username || linked() || wantSearch) return null;
+  const was = leftAt(); if (was) { const x = was.page && lineOf(was.page); return x?.l.pg ? { go: x } : null; }
+  const x = lineOf(me.first); return x?.l.k && !alone(x.l.k) ? { mode: x.l.k } : { mode: 'view', go: x };
+}
+// The app was not closed but nobody looked at it for a long time: that is opening it again. Never while somebody is in the middle of something.
+async function firstAgain() {
+  const x = lineOf(me.first); if (x?.l.k) return setMode(x.l.k); if (document.body.classList.contains('paged')) await closePage(true); if (mode !== 'view') await setMode('view'); if (x) await openLine(x.l, x.g);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return leaving9(); if (!began || !me?.first || offline || leftAt() || typing() || choosing || picking || marking || $('cover').firstChild) return;
+  const who9 = began; began = null; firstAgain().catch(e => toast(e.message)).finally(() => { began = who9; });
+});
+addEventListener('pagehide', leaving9);
 async function boot() {
   clearTimeout(wait9); wait9 = 0;
   picking = null; choosing = whole = false; panelOff(); dropPicker(); clean(); wayEnd(); pinEnd(); leave(); collectEnd(); changeEnd(); popOff(); locOff(); resetLayers(); newPhotos = newFixes = newNames = 0; M.preview = false; document.querySelectorAll('.pick,.ask').forEach(e => e.remove()); for (const i of ['top', 'dock', 'chips', 'tool', 'sheet', 'page', 'side']) put($(i)); $('sheet').className = ''; $('side').className = ''; hub = null; badges = []; mods.length = 0; loc = null; $('veil').hidden = true; document.body.className = ''; pick(null); M.picks = null; M.hits = new Set(); sift(null); offline = false;
@@ -456,12 +487,12 @@ async function boot() {
   const had9 = offline ? null : await keep.get('me'), of9 = u => JSON.stringify([u?.username, [...u?.rights ?? []].sort(), Object.entries(u?.at ?? {}).sort(), u?.isles ?? null]); if (had9 && of9(had9) !== of9(me)) { await keep.wipe(); await dropMods(); copy9 = null; } else copy9 = await saved9; if (copy9 && copy9.user !== (me?.username ?? '')) { copy9 = null; await keep.del('map'); }
   if (me?.mustChange) return passwordPage(true);
   await openMods(s.modules); if (kept) { setMap(kept); setPlace(kept); } if (offline && !modes().some(m => m.offline)) return noNet();
-  put($('cover')); const want = store.get('mode'), has = modes(); mode = me && !alone(want) && has.some(m => m.id === want) ? want : 'view'; if (offline) mode = has.find(m => m.offline).id; autoFol = !!now()?.follow; M.dots = mode === 'edit' && can('edit');
+  put($('cover')); const want = store.get('mode'), has = modes(); mode = me && !alone(want) && has.some(m => m.id === want) ? want : 'view'; const first9 = startWith(); if (first9?.mode) { mode = first9.mode; store.set('mode', mode); } if (offline) mode = has.find(m => m.offline).id; autoFol = !!now()?.follow; M.dots = mode === 'edit' && can('edit');
   if (!offline && needsCopy()) { keep.set('me', me); saveMods(s); }
   topBar(); tools(); hub = mode === 'view' ? null : groupAt(); pageAt = null; side(false, true);
   if (!offline) { try { const e9 = await early9; await loadMap(s.map, e9); } catch (e) { return cover('LaamuMaps', e.message, btn('Try again', null, boot)); } } chips(); redraw(); base(); await callEach('boot', mode); chips(); app.base();
   if (me && !offline) sendLeft(me.username).then(n => n && toast(`${n} ${n === 1 ? 'reading was' : 'readings were'} still on this phone. Sent, and someone checks ${n === 1 ? 'it' : 'them'}.`));
-  if (offline) toast('No internet. You can keep working.'); const u = find(linked()); if (u) openUnit(unitOf(u), true); else if (linked()) { history.replaceState(null, '', '/'); toast('This address is not on the map.'); } if (wantSearch && me) search.focus(); wantSearch = false; countPhotos(); start9();
+  if (offline) toast('No internet. You can keep working.'); const u = find(linked()); if (u) openUnit(unitOf(u), true); else if (linked()) { history.replaceState(null, '', '/'); toast('This address is not on the map.'); } if (wantSearch && me) search.focus(); wantSearch = false; began = me?.username ?? null; here = null; if (first9?.go) await openLine(first9.go.l, first9.go.g).catch(e => toast(e.message)); countPhotos(); start9();
   for (const f of ['16px Faruma', '16px Figtree', '600 16px Figtree']) document.fonts.load(f, f.includes('Fa') ? 'އ' : 'a').then(redraw);
 }
 // Glass costs work to draw, so simple phones get plain panels.

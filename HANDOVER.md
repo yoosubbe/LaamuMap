@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.29.2**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 31 December 2026. Newest version: **2.30.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -194,7 +194,7 @@ Since 2.10.0 (sample "Pictures 1 to 6", he tapped "Build it"):
 - The compass button is in My settings.
 
 **Computer (900 px and wider)**
-- One bar across the top: Map, each module and Main app, the search, what waits (names, requests, photos, with their numbers), the island, and the person. A group opens its buttons in one row under the bar. Visitors have Map, Share, Terms, the island and Sign in in the bar.
+- One bar across the top: Map, each module and Main app, the search, what waits (names, requests, photos, with their numbers), the island, and the person. A group opens its buttons in a column at the left, which stays open while someone works. Visitors have Map, Share, Terms, the island and Sign in in the bar.
 - A list (`#pan`) is on the left under the bar, a house on the right, Categories at the right under the bar, plus, minus, turn and layers at the bottom right. Pages stand in the middle.
 
 **For everyone**
@@ -502,6 +502,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.29.0 | A logo has two sizes, zoomed out and zoomed in |
 | 2.29.1 | The causeway joins Fonadhoo without sand across the road |
 | 2.29.2 | The picture of shared links shows the whole atoll in 3D |
+| 2.30.0 | Green zone, uninhabited islands, a first page for groups and people, a card for people outside the map, a column of buttons on a computer, reading lists |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -537,6 +538,21 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## New in 2.30.0
+His words on 31 December 2026: "now build with all", to the samples that waited. Meter reading 1.14.0 is in its own notes, the column of buttons in its own part below. The grass strip on the causeway is not in it: he says later where it goes.
+- **Green zone** ("include green zone", 30 December): the fourth mark of a plot, `zone` in `MARKS` (`colors.js`) and `MARK` (`public/map.js`), first colour `#cbe5b6`, changed in Settings, Map colours. `037.sql`. The four choices stand two by two (`.mk3`), and the list of colours on a phone takes two rows with four (`.ln9.four`). Visitors get it only with the same switch as the other marks. Test: `tests/zone.py`.
+- **First page** ("have a setting for the fist page for groups and users when they open"): `first_page` of `people_groups` and `users` (`038.sql`), the key of a button in the menu, so keys of modes and pages must stay the same. Empty: the page used last, as before. The own choice wins, then the first group with a choice. It gives no right. Within half an hour someone comes back to where they were (`startWith`, `firstAgain` in `public/app.js`; `public/first.js`). Free accounts and visitors always get the map. Test: `tests/firstpage.mjs`.
+- **Outside the map** ("if someone access this map from where there is no map drawn show a message and offer them go to an island"): `public/away.js`. More than 500 metres from every island, the open land and the driven roads. The card comes once at the start in View, later a small line with "Other islands". Everything is worked out on the phone, the place is not sent. Test: `tests/away.py`; a test phone that starts at sea sets `away` to 1.
+
+### All the islands of Laamu, also where nobody lives
+His words (31 December 2026): "can you draw the other islands that i dont have a drawing the map that are drawn are islands that habitat islands, all the other islands are not available is uninhabited islands". To the sample: "that looks good", then "now build with all". Colour 1 of the sample: the same as the other islands.
+- They are land of the open map (`openmap.js`, `ground`), not rows of `locations`: no houses, no rights, not in the list of islands, and they cannot be searched yet. The reef goes around the whole atoll.
+- `isles` in `openmap.js`: name, place and size of 37 islands, 27 of them new. The name comes when the island is large enough on the screen (`openNames`). Names are from OpenStreetMap, only in English.
+- The map can be moved as far as the last island (`layOpen` widens `M.edge`).
+- Make it again: `python3 tools/openmap.py <project files>/uninhabited-islands/open-map`. The folder of the nine islands is the older one.
+- Left to do: 8 islands have no name (A to H in `uninhabited-islands/2 Islands without a name.jpg`). He was asked. A name goes into `names.json` there.
+- Test: `tests/allislands.py`.
 
 ## New in 2.29.2: the first link picture shows Laamu Atoll
 `public/og.jpg` is the whole atoll in 3D, with the credits of OpenStreetMap and Copernicus in it. He wrote "looks good" to it (31 December 2026). A picture that he chose in Settings, Link picture and text, wins over it. How it was made: `laamu-link-picture/` in the project files.
@@ -577,11 +593,21 @@ He asked for cafés, takeaways, carpentry, vehicle repair, groceries, retail and
 - Power house and Utilities are businesses or places with a pin. The house category "Utility" stays as it was.
 - Test: `kinds.py`.
 
+## New in 2.30.0: the buttons of a group in a column at the left (computer)
+He drew a red box down the left edge ("sho each items sub menu like this") and wrote "now build with all" on 31 December 2026. In 2.27.0 the row of buttons lay over the yellow note of Cables ("Do not use them for digging").
+- **It stays open** after a choice, a tap on the map and over pages. The name of the group closes it, or Escape when the bar or the column has the focus. Leaving a mode shows the column of the group he is in then. The button of an open page is lit (`pageAt`, `here`).
+- **Everything stands beside it:** `seatHub` sets `--h` and `hubL` (14px, or the right edge of the column plus 10). `#pan`, `.edp` and the page begin at `--h`, `--l` comes from it, and `pad.l` = `hubL` + 336 with a list.
+- **Too low for all buttons:** `low9`, the name beside the icon. Still too low: `more9`, it slides.
+- **Too narrow** (less than 600px left beside column and list): `hubOver`, it lies over the list and closes after a choice or a tap on the map.
+- While placing, pinning, driving or editing the map it is hidden and takes no room.
+- Test: `topbar.py`. Pictures: project files, `computer-look/column`.
+- Fixed on the way: `joints` in `map.js` failed when the map had causeways and no place for a moment.
+
 ## Built in 2.27.0: the computer, "Everything on top"
 His words (30 December 2026): "show me some modern ui for computer". He chose idea 1 of three pictures and then wrote "build everything". Pictures and notes: `computer-look/` in the project files. No change of the database, the server or the rights. The phone stays as it was.
 - **The bar** (`slim` in `app.js`) is still `#side.bar` with `.rl[data-g]`. New: the group `app` (Main app), and the island button stands in it. The search (`#dock`) is a separate element that `seatBar` puts over the free place `#fs9`.
 - **Too narrow or large text:** `seatBar` gives the bar `n1` (island only as a picture), `n2` (smaller names) and at last `n3` (two rows). It also sets `--t`, where the space under the bar begins. Everything on a computer is placed with `--t` and `--l`.
-- **The row of buttons** (`#hub`, `seatHub`, `hubOff`) closes when one is chosen, with Escape, or with a tap on the map. It opens over a page without closing it.
+- **The buttons of a group** (`#hub`, `seatHub`, `hubOff`): a column at the left, see the next section.
 - **A list beside the map** always shows in its mode. Its cross leaves the mode, so the extra "Reading x" button on the map is gone there.
 - **Small menus** open right under their button (`under9`). "Show what each button does" is in the menu of the person.
 - "Names to check" is always in the menu for people with that right, also at 0.
@@ -753,7 +779,7 @@ Sample pictures and notes: `rights-by-group/` in the project files. The rules ar
 On 29 December 2026 he chose "Build, blocks move by themselves" on the card "Build these nine islands, and may driving data move blocks by itself?" (thread "Add nine more Laamu islands"), then wrote "update the maps". Data and samples: `nine-islands` in the project files, with a `READ-ME.md`.
 
 **The islands.** Isdhoo, Kalaidhoo, Dhabidhoo, Maabaidhoo, Mundhoo, Maamendhoo, Hithadhoo, Kunahandhoo, Maavah: 3,399 plots, 2,229 with a name (English only). `node tools/isles.mjs <project files>/nine-islands` makes `main-app/app/isles.json` (never commit it: names of houses). `isles.js` puts them on the map once (`isles` in the settings), after Fonadhoo has a place. An island that someone added already and that has a drawing or houses is left alone, one without gets the drawing. They start closed to people who are not signed in. `PRIVATE names left off.json` (names of persons) is never read by the tool.
-- The open map covers them too: `python3 tools/openmap.py <project files>/nine-islands/open-map`.
+- The open map covers them too: `python3 tools/openmap.py <project files>/nine-islands/open-map` (now `uninhabited-islands/open-map`).
 - "All islands" now shows the whole atoll, and names of islands that are close together stand under each other (better on phones since 2.11.1).
 - Places are a few metres exact. Kalaidhoo and Maavah are the least sure.
 

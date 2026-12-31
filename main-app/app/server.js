@@ -91,7 +91,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const log = (t, user, action, target, before, after, module) =>
     t('INSERT INTO history(location_id,user_id,action,target,before,after,module) VALUES($7,$1,$2,$3,$4,$5,$6)', [user?.id ?? null, action, target ?? null, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, module ?? null, now9.getStore()?.length === 1 ? now9.getStore()[0] : null]);
   const devices = createDevices({ q, isHttps });
-  const me = u => u && { username: u.username, mustChange: u.must_change_password, rights: [...u.grants.keys()], at: Object.fromEntries([...u.grants].filter(([, s]) => s).map(([r, s]) => [r, [...s]])), isles: u.isles && [...u.isles], prefs: u.prefs ?? {} };
+  const me = u => u && { username: u.username, mustChange: u.must_change_password, rights: [...u.grants.keys()], at: Object.fromEntries([...u.grants].filter(([, s]) => s).map(([r, s]) => [r, [...s]])), isles: u.isles && [...u.isles], first: u.first && u.first !== 'last' ? u.first : undefined, prefs: u.prefs ?? {} };
   const scale = async () => { const p = await setting('place'); return okPlace(p) ? metresPerUnit(p) : await setting('unit') ?? null; };
   // The map only changes when someone edits something, so visitors get a ready-made copy.
   let rev = 0; const changed = () => { rev++; }, setting = async k => (await q('SELECT value FROM settings WHERE key=$1', [k]))[0]?.value;
@@ -234,7 +234,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     const id = m[1];
     const [old] = await t('SELECT name_en,name_dv,plot_number,is_address,category_id,mark,location_id FROM addresses WHERE id=$1 FOR UPDATE', [id]);
     need(old, 'This address was not found.', 404);
-    const now = { name_en: str(body.en) || null, name_dv: str(body.dv) || null, plot_number: str(body.n, 20) || null, is_address: body.h !== false, category_id: Number(body.c) || null, mark: 'st' in body ? body.st || null : old.mark }; need(now.mark === null || now.mark in MARKS, 'Choose lived in, under construction or empty plot.');
+    const now = { name_en: str(body.en) || null, name_dv: str(body.dv) || null, plot_number: str(body.n, 20) || null, is_address: body.h !== false, category_id: Number(body.c) || null, mark: 'st' in body ? body.st || null : old.mark }; need(now.mark === null || now.mark in MARKS, 'Choose lived in, under construction, empty plot or green zone.');
     const cats = new Map((await t('SELECT id,name FROM categories')).map(c => [c.id, c.name])); need(!now.category_id || cats.has(now.category_id), 'This category was removed. Choose another.');
     await t('UPDATE addresses SET name_en=$2,name_dv=$3,plot_number=$4,is_address=$5,category_id=$6,mark=$7,unverified=false,updated_at=now() WHERE id=$1', [id, ...Object.values(now)]);
     const before = {}, after = {};
