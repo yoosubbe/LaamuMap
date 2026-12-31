@@ -25,7 +25,7 @@ for x in a.get(B+'drives').json()['drives']:a.put(B+f"drives/{x['id']}",json=dic
 with sync_playwright() as p:
   b=p.chromium.launch();HD={'X-App':'1'}
   def person(name='admin01',size=(390,844)):
-    c=b.new_context(viewport=dict(width=size[0],height=size[1]),has_touch=True,is_mobile=True,device_scale_factor=2 if SHOT else 1,service_workers='block',permissions=['geolocation'],geolocation=dict(latitude=1.83,longitude=73.52,accuracy=5))
+    c=b.new_context(viewport=dict(width=size[0],height=size[1]),has_touch=True,is_mobile=True,device_scale_factor=2 if SHOT else 1,service_workers='block',permissions=['geolocation'],geolocation=dict(latitude=1.83,longitude=73.52,accuracy=5));c.add_init_script("localStorage.setItem('away','1')") # the card of away.js is not the matter here
     if name:assert c.request.post(B+'login',data=dict(username=name,password='admin-pass-1'),headers=HD).ok
     g=c.new_page();g.on('pageerror',lambda e:ok('no error',False,str(e)));g.on('console',lambda m:m.type=='error' and 'status of' not in m.text and ok('no error',False,m.text));g.set_default_timeout(8000);g.goto(H+'/');g.wait_for_timeout(2300);return c,g
   c,g=person();J=lambda js,*x:g.evaluate("async v=>{"+FIND+js+"}",*x or[None]);body=lambda:g.inner_text('body');shot=lambda n:SHOT and g.screenshot(path=f'{SHOT}/{n}.png');put=lambda q,w=60,acc=5:(c.set_geolocation(dict(latitude=q[0],longitude=q[1],accuracy=acc)),g.wait_for_timeout(w))

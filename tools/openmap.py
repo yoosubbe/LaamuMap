@@ -1,4 +1,4 @@
-# python3 tools/openmap.py <gan-map folder>   ->  main-app/app/public/openmap.js   (needs shapely)
+# python3 tools/openmap.py /mnt/project-files/uninhabited-islands/open-map   ->  main-app/app/public/openmap.js   (needs shapely)
 # The open map of the four islands: beach, reef, land, roads and airport, in the look of the Fonadhoo drawing.
 # Roads and coast are from OpenStreetMap and Overture Maps (ODbL), water, beach and the green edge from Copernicus Sentinel-2.
 # The file stays open data, apart from the houses and drives in the app.
@@ -73,10 +73,12 @@ for n, L in sorted(names.items()):
     if any(m.distance(s) < 500 for s in seen): continue
     a, b = g.interpolate(max(0, g.length / 2 - 12)), g.interpolate(min(g.length, g.length / 2 + 12)); seen.append(m); label.append([n, *steps([(m.x, m.y)]), round(math.degrees(math.atan2(-(b.y - a.y), b.x - a.x)))])
 spots = [['Airport', *steps([field.centroid.coords[0]])]] + [['Harbour', *steps([G(f).centroid.coords[0]])] for f in use if kind(f) == 'marina']
-head = '''// The open map of Fonadhoo, Kahdhoo, Maandhoo and Gan. Made by tools/openmap.py, do not change it by hand.
+# Islands where nobody lives: their name, and how large they are in hectares.
+isles = [[o['name'], *steps([((o['at'][0] - LNG) * KX, (o['at'][1] - LAT) * KY)]), o['ha']] for o in sorted(json.load(open(os.path.join(sys.argv[1], 'names.json'))), key=lambda o: -o['ha'])] if os.path.exists(os.path.join(sys.argv[1], 'names.json')) else []
+head = '''// The open map of Laamu Atoll. Made by tools/openmap.py, do not change it by hand.
 // (c) OpenStreetMap contributors, Overture Maps Foundation: Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
 // Beach, water and the green edge: contains modified Copernicus Sentinel data 2025-2026.
 // All places are steps in millionths of a degree, longitude first, from "from". An area is a list of its edge and its holes.
 '''
-out = dict(**{'from': [LAT, LNG]}, areas=A, lines=lines, streets=streets, ways=[dict(p=steps(w.coords), w=n) for w, n in ways], roads=label, spots=spots); t = head + 'export const OPEN = ' + json.dumps(out, separators=(',', ':'), ensure_ascii=False) + ';\n'
+out = dict(**{'from': [LAT, LNG]}, areas=A, lines=lines, streets=streets, ways=[dict(p=steps(w.coords), w=n) for w, n in ways], roads=label, spots=spots, isles=isles); t = head + 'export const OPEN = ' + json.dumps(out, separators=(',', ':'), ensure_ascii=False) + ';\n'
 assert not re.search('council|meter read', t, re.I); to = os.path.join(os.path.dirname(__file__), '../main-app/app/public/openmap.js'); open(to, 'w').write(t); print(len(t) // 1024, 'KB', {k: (len(v), sum(len(s) for q in v for s in q) // 2) for k, v in A.items()}, len(streets), 'roads', len(label), 'names', spots)

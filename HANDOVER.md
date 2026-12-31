@@ -538,6 +538,15 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
 
+## Next update: all the islands of Laamu, also where nobody lives
+His words (31 December 2026): "can you draw the other islands that i dont have a drawing the map that are drawn are islands that habitat islands, all the other islands are not available is uninhabited islands". To the sample: "that looks good", then "now build with all". Colour 1 of the sample: the same as the other islands.
+- They are land of the open map (`openmap.js`, `ground`), not rows of `locations`: no houses, no rights, not in the list of islands, and they cannot be searched yet. The reef goes around the whole atoll.
+- `isles` in `openmap.js`: name, place and size of 37 islands, 27 of them new. The name comes when the island is large enough on the screen (`openNames`). Names are from OpenStreetMap, only in English.
+- The map can be moved as far as the last island (`layOpen` widens `M.edge`).
+- Make it again: `python3 tools/openmap.py <project files>/uninhabited-islands/open-map`. The folder of the nine islands is the older one.
+- Left to do: 8 islands have no name (A to H in `uninhabited-islands/2 Islands without a name.jpg`). He was asked. A name goes into `names.json` there.
+- Test: `tests/allislands.py`.
+
 ## New in 2.29.2: the first link picture shows Laamu Atoll
 `public/og.jpg` is the whole atoll in 3D, with the credits of OpenStreetMap and Copernicus in it. He wrote "looks good" to it (31 December 2026). A picture that he chose in Settings, Link picture and text, wins over it. How it was made: `laamu-link-picture/` in the project files.
 
@@ -579,7 +588,7 @@ He asked for cafés, takeaways, carpentry, vehicle repair, groceries, retail and
 
 ## Next version: the buttons of a group in a column at the left (computer)
 He drew a red box down the left edge ("sho each items sub menu like this") and wrote "now build with all" on 31 December 2026. In 2.27.0 the row of buttons lay over the yellow note of Cables ("Do not use them for digging").
-- **It stays open** after a choice, a tap on the map and over pages. The name of the group closes it, or Escape when the bar or the column has the focus. Leaving a mode shows the column of the group he is in then. The button of an open page is lit (`pageAt`, `pageK`).
+- **It stays open** after a choice, a tap on the map and over pages. The name of the group closes it, or Escape when the bar or the column has the focus. Leaving a mode shows the column of the group he is in then. The button of an open page is lit (`pageAt`, `here`).
 - **Everything stands beside it:** `seatHub` sets `--h` and `hubL` (14px, or the right edge of the column plus 10). `#pan`, `.edp` and the page begin at `--h`, `--l` comes from it, and `pad.l` = `hubL` + 336 with a list.
 - **Too low for all buttons:** `low9`, the name beside the icon. Still too low: `more9`, it slides.
 - **Too narrow** (less than 600px left beside column and list): `hubOver`, it lies over the list and closes after a choice or a tap on the map.
@@ -763,7 +772,7 @@ Sample pictures and notes: `rights-by-group/` in the project files. The rules ar
 On 29 December 2026 he chose "Build, blocks move by themselves" on the card "Build these nine islands, and may driving data move blocks by itself?" (thread "Add nine more Laamu islands"), then wrote "update the maps". Data and samples: `nine-islands` in the project files, with a `READ-ME.md`.
 
 **The islands.** Isdhoo, Kalaidhoo, Dhabidhoo, Maabaidhoo, Mundhoo, Maamendhoo, Hithadhoo, Kunahandhoo, Maavah: 3,399 plots, 2,229 with a name (English only). `node tools/isles.mjs <project files>/nine-islands` makes `main-app/app/isles.json` (never commit it: names of houses). `isles.js` puts them on the map once (`isles` in the settings), after Fonadhoo has a place. An island that someone added already and that has a drawing or houses is left alone, one without gets the drawing. They start closed to people who are not signed in. `PRIVATE names left off.json` (names of persons) is never read by the tool.
-- The open map covers them too: `python3 tools/openmap.py <project files>/nine-islands/open-map`.
+- The open map covers them too: `python3 tools/openmap.py <project files>/nine-islands/open-map` (now `uninhabited-islands/open-map`).
 - "All islands" now shows the whole atoll, and names of islands that are close together stand under each other (better on phones since 2.11.1).
 - Places are a few metres exact. Kalaidhoo and Maavah are the least sure.
 
