@@ -1,6 +1,7 @@
 // The way from one drawing to another: over the roads that were drawn by driving, the roads of the open map and the causeways.
 // Every drawing finds its own ways (road.js). Here they are joined: the end of such a road touches a drawing, or another road.
-import { M, onLand, openLines, openWays } from './map.js';
+import { M, onLand, openLines, openMedians, openWays } from './map.js';
+import { keepLeft } from './median.js';
 import { roads, reach, roadNear, spot, wayFrom, long } from './road.js';
 import { onEdge, within } from './cut.js';
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), JOIN = 60, TOUCH = 18, NEAR = 400; // metres
@@ -57,5 +58,5 @@ export async function across(from, to, goal, shut, u) {
     const go = [...i === 'a' ? A.go : N[i].go]; if (i !== 'a') for (const [id, l] of legs) { if (!l) continue; const [a, b] = id.split(' ').map(Number); if (b === i) go.push({ to: a, m: l.m, p: l.p }); else if (a === i) go.push({ to: b, m: l.m, p: [...l.p].reverse() }); }
     for (const s of go) { const v = d + s.m; if (!done.has(s.to) && v < (D.get(s.to) ?? 1e15)) { D.set(s.to, v); up.set(s.to, { i, p: s.p }); todo.add(s.to); } }
   }
-  if (!best) return null; const R = [best.p]; for (let i = best.i; i !== 'a'; i = up.get(i).i) R.unshift(up.get(i).p); const O = []; for (const p of R.flat()) if (!O.length || far(O.at(-1), p) > .5) O.push(p); return O.length > 1 ? O : null;
+  if (!best) return null; const R = [best.p]; for (let i = best.i; i !== 'a'; i = up.get(i).i) R.unshift(up.get(i).p); const O = []; for (const p of R.flat()) if (!O.length || far(O.at(-1), p) > .5) O.push(p); return O.length > 1 ? keepLeft(O, openMedians(), u) : null;
 }

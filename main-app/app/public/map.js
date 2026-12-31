@@ -2,6 +2,7 @@
 import { $, drawing, lifted } from './ui.js';
 import { within, onEdge } from './cut.js';
 import { mouths, onBeach } from './joint.js';
+import { medians } from './median.js';
 import { metresPerUnit, fromLl } from './geo.js';
 import { KIND, CELL, cellOf, kindOf, HOUSEKIND, levelsOf, levelFor } from './kinds.js';
 import { beside, closest, openShape, ownShore } from './measure.js';
@@ -66,6 +67,8 @@ function layOpen() {
   // The causeways between the islands. Where someone drove, the drives say how they run. Other roads move a little with every drive.
   const u = metresPerUnit(M.place), D = M.driven.filter(d => !d.h), trace9 = p => { const q = new Path2D(); p.forEach((a, i) => i ? q.lineTo(...a) : q.moveTo(...a)); return q; }, { strips, streets: all9, own, go } = openShape(laidOM.ways, laidOM.streets, D, u, M.widths), streets = beside(all9, rings9, u);
   laidOM.go = go; laidOM.strips = strips.map(w => ({ ...w, path: trace9(w.p), by: w.by.map(x => ({ ...x, path: trace9(x.p) })) })); laidOM.beach = strips.flatMap(s => s.by.flatMap(b => onBeach(coast9, b.p, b.w, u).map(p => ({ w: b.w, path: trace9(p) })))); laidOM.mouths = strips.flatMap(s => s.by.flatMap(b => mouths(coast9, b.p, b.w, u))).map(o => ({ shape: trace9(o.shape), seam: trace9(o.seam), sides: o.sides.map(trace9) })); M.own = own.map(o => ({ u: o.w, path: trace9(o.p) }));
+  // The grass strip in the middle. Only the drawings whose box the causeway touches are asked for land.
+  laidOM.medians = strips.flatMap(s => { const b = box({}, s.p), R = rings9.filter(r => r.x0 < b.x1 && r.x1 > b.x0 && r.y0 < b.y1 && r.y1 > b.y0); return medians(s.p, Math.min(...s.by.map(x => x.w)), (x, y) => R.some(r => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1) && onLand(x, y), u); }).map(o => ({ ...o, path: trace9(o.p) }));
   laidOM.byWide = new Map(); laidOM.near = streets.map(({ p, w, no, ok }) => { const path = trace9(p); if (!laidOM.byWide.has(w)) laidOM.byWide.set(w, new Path2D()); laidOM.byWide.get(w).addPath(path); return { ...box({}, p), path, w, p, no, ok }; });
   // For people who may change the map: the pieces that no drawing shows and that were not driven enough yet. They are a draft.
   laidOM.draft = []; if (M.drafts) { const e = 40 / u, C = 90, seen = new Set(); for (const s of P) for (let x = Math.floor((s.x0 - e) / C); x <= (s.x1 + e) / C; x++) for (let y = Math.floor((s.y0 - e) / C); y <= (s.y1 + e) / C; y++) seen.add(x + ' ' + y);
@@ -86,6 +89,7 @@ export function openAt(x, y, r) {
 export const openLines = () => laidOM?.near ?? [];
 // The causeways too, as they are drawn now.
 export const openWays = () => laidOM?.strips ?? [];
+export const openMedians = () => laidOM?.medians ?? [];
 // The land that a drawing shows, with its roads and avenues: there one can go from road to road, also far from the plots.
 export const openGround = c => { for (const p of grounds) c.fill(p, p.rule); };
 // Does the screen show something of the open map now: a road, a causeway, a jetty, the airport, a name, or land that no drawing covers?
@@ -124,8 +128,10 @@ function shore(c, vis) {
   // The real coast. The land outside a drawing is green, with sand along the water.
   for (const i of M.islands) if (i.path && !laidOM) { c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(i.path); c.fillStyle = LAND.wild; c.fill(i.path); }
   c.strokeStyle = LAND.sand; c.lineWidth = 32; c.stroke(coast); if (laidOM) joints(c); c.fillStyle = LAND.road; c.fill(coast, 'evenodd'); if (laidOM) { c.strokeStyle = LAND.road; c.lineWidth = 2; for (const o of laidOM.mouths) c.stroke(o.seam); for (const p of grounds) if (seen9(p, vis)) c.fill(p, p.rule); c.fillStyle = c.strokeStyle = LAND.road; c.lineWidth = halfRoad * 2; if (vis) { for (const s of M.shapes) if (s.w && vis(s)) c.stroke(s.path); } else c.stroke(others9()); } else for (const p of grounds) if (seen9(p, vis)) c.fill(p, p.rule); drivenRoads(c);
-  c.fillStyle = LAND.plot; for (const s of M.shapes) if (!vis || vis(s)) c.fill(s.path);
+  if (laidOM) grass(c); c.fillStyle = LAND.plot; for (const s of M.shapes) if (!vis || vis(s)) c.fill(s.path);
 }
+// The grass strip of the causeways, with a thin line around it. From far away the road is too thin for it.
+function grass(c) { const t = c.getTransform(), k = Math.hypot(t.a, t.b); if (k < .12 || !laidOM.medians.length) return; c.save(); c.lineCap = c.lineJoin = 'round'; for (const o of laidOM.medians) { const w = Math.min(Math.max(o.w, 1.8 / k), o.road / 3); for (const [col, by] of [[LAND.line, 1.6 / k], [LAND.green, 0]]) { c.strokeStyle = col; c.lineWidth = w + by; c.stroke(o.path); } } c.restore(); }
 // The causeways go on over the beach of the drawing, without sand between them.
 function joints(c) { const t = c.getTransform(), k = Math.hypot(t.a, t.b), O = laidOM.mouths; c.save(); c.lineCap = 'butt'; c.lineJoin = 'round'; const road = (col, by) => { c.strokeStyle = col; for (const o of laidOM.beach) { c.lineWidth = o.w + by; c.stroke(o.path); } }; road(LAND.line, 1.6 / k); for (const [col, w] of [[LAND.sand, 14 / metresPerUnit(M.place)], [LAND.line, 1.6 / k]]) { c.strokeStyle = col; c.lineWidth = w; for (const o of O) for (const s of o.sides) c.stroke(s); } c.lineCap = 'round'; road(LAND.road, 0); c.fillStyle = LAND.road; for (const o of O) c.fill(o.shape); c.restore(); }
 // Roads drawn by driving. A road that a drawing shows already is not drawn a second time.
