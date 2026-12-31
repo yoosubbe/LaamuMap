@@ -53,7 +53,7 @@ with sync_playwright() as p:
   people(g);g.get_by_role('tab',name='People').click();g.locator('button.it',has_text='phone'+T).click();t=txt(g);ok('one person: the groups, and what they give',f'rights of phone{T}' in t.lower() and 'From the group' in t)
   g.get_by_role('button',name='Add to a group').click();g.locator('label.it',has_text='Gan names '+T).locator('input').click();t=txt(g);ok('it says what is new','New: house details and edit names and shops in Gan' in t and 'Loses' not in t,t);g.locator('.svb button').click();g.wait_for_timeout(1000);ok('in two groups',len(usr('phone')['groups'])==2)
   g.locator('button.it',has_text='phone'+T).click()
-  for _ in(0,1):g.locator('.x9').first.click()
+  for _ in(0,1):g.locator('.x9[aria-label^="Take out of"]').first.click()
   t=txt(g);ok('in no group: only what everyone sees, own rights empty','In no group' in t and g.locator('.tk9 input[data-r]:checked').count()==0,t);g.locator('.svb button').click();g.wait_for_timeout(1000);q=usr('phone');ok('saved: no rights at all',q['groups']==[] and q['rights']==[],q)
   g.locator('button.it',has_text='desk'+T).click();ok('own rights are still there for someone without a group',g.locator('.tk9 input[data-r]:checked').count()==3);g.locator('[data-r=addmeters]').check();g.locator('.svb button').click();g.wait_for_timeout(1000);ok('own rights saved',set(usr('desk')['rights'])=={'meters','house','edit','addmeters','meter-reading.list'},usr('desk'))
   g.locator('button.it',has_text='admin01').click();e=g.locator('label.pk9 input').first;e.click();g.locator('.svb button').click();g.wait_for_timeout(900);ok('the only account with everything stays',"only account with all rights" in txt(g) and a.get(B+'users').ok,txt(g)[-300:])
