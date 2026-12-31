@@ -49,7 +49,7 @@ const reach = (l, o) => { if (!l.q) return o; const [a, b, c, d] = l.q, m = l.m;
 // They come from the server, because they can be changed in Settings.
 export const LAND = {};
 // What a house can be marked as.
-export const MARK = { live: 'Lived in', build: 'Under construction', empty: 'Empty plot' };
+export const MARK = { live: 'Lived in', build: 'Under construction', empty: 'Empty plot', zone: 'Green zone' };
 let coast = null, coast9 = [], reef = null, grounds = [], rings9 = [], shores9 = [], own9 = null; const tinted = () => !!coast && !over(), isGreen = f => { const m = /^#(..)(..)(..)$/.exec(f ?? ''); if (!m) return false; const [r, g, b] = m.slice(1).map(x => parseInt(x, 16)); return g > r * 1.15 && g > b * 1.15; };
 // The open map of the four islands (openmap.js): beach, reef, land, roads and airport. It lies under the drawings, so a drawing always wins.
 // Where a drawing is, the roads of the open map are covered: every plot has a white edge as wide as half a road.

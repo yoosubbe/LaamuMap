@@ -170,7 +170,7 @@ Houses are in the table `addresses`, with the id `p0001`. Point to it with `REFE
 
 A house `u` can also have `b`: its businesses, `[{ id, en, dv, t, i, x, y, w }]`. `t` is the type, `i` its icon, `w` is true when the business is the whole place.
 
-A house `u` can also have `st` (1.2.0): `'live'` lived in, `'build'` under construction, `'empty'` an empty plot. Only the main app shows and changes it.
+A house `u` can also have `st` (1.2.0): `'live'` lived in, `'build'` under construction, `'empty'` an empty plot, `'zone'` a green zone (1.12.0). Only the main app shows and changes it.
 
 A house `u` has `id`, `en`, `dv`, `n` (plot number), `c` (category), `cx`, `cy`, and `loose` when it has no place on the map.
 

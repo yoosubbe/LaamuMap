@@ -54,15 +54,15 @@ const shopCat = () => M.cats.find(c => c.icon === 'shop');
 // A business that is the whole place gives its colour to the area.
 const catOf = u => u?.whole && !(u.hush && M.guest()) ? { id: u.c, name: kindOf(u.whole)[0], icon: kindOf(u.whole)[1], color: kindOf(u.whole)[2], kind: u.whole } : M.cats.find(c => c.id === u?.c);
 
-/* ---------- lived in, under construction, empty plot ---------- */
+/* ---------- lived in, under construction, empty plot, green zone ---------- */
 let marking = null, keyShut = false, keyOpen = false, turn = Promise.resolve(); // marking: { mark, block }
 const showMarks = () => store.get('marks') !== '0', hasMarks = () => M.units.some(u => u.st), square = (k, s = 28) => h('i.mk', { style: `background:${LAND[k]};width:${s}px;height:${s}px` });
-const threeMarks = (on, pick) => h('.mk3', { role: 'group', 'aria-label': 'Lived in, under construction or empty plot' }, Object.entries(MARK).map(([k, t]) => h('button' + (k === on ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === on), onclick: () => pick(k) }, square(k), t)));
+const threeMarks = (on, pick) => h('.mk3', { role: 'group', 'aria-label': 'Lived in, under construction, empty plot or green zone' }, Object.entries(MARK).map(([k, t]) => h('button' + (k === on ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === on), onclick: () => pick(k) }, square(k), t)));
 // What the colours mean, at the bottom of the map: one line. A tap opens the whole list.
 function legend() {
   work(); const old = $('lgd'); if (mode !== 'view' || keyShut || !showMarks() || !hasMarks() || filter || hushed() || M.layer === 'google') { old?.remove(); return room(); } const used = new Set(M.units.map(u => u.st)), L = Object.keys(MARK).filter(k => used.has(k)), e = old ?? h('', { id: 'lgd' }); if (!old) $('low').append(e); e.classList.toggle('all', keyOpen);
   const flip = () => { keyOpen = !keyOpen; legend(); };
-  put(e, keyOpen ? L.map(k => h('div', {}, square(k, 24), h('span', {}, MARK[k]), k === 'empty' && h('span', { lang: 'dv', dir: 'rtl' }, 'ފަޅު ގޯތި'))) : h('button.ln9', { type: 'button', 'aria-label': 'What the colours mean', 'aria-expanded': 'false', onclick: flip }, L.map(k => h('span', {}, square(k, 15), MARK[k]))), h('button.cl9', { type: 'button', 'aria-label': 'Close the list of colours', onclick: () => { if (keyOpen) return flip(); keyShut = true; legend(); } }, icon('x', 15))); room();
+  put(e, keyOpen ? L.map(k => h('div', {}, square(k, 24), h('span', {}, MARK[k]), k === 'empty' && h('span', { lang: 'dv', dir: 'rtl' }, 'ފަޅު ގޯތި'))) : h('button.ln9' + (L.length > 3 ? '.four' : ''), { type: 'button', 'aria-label': 'What the colours mean', 'aria-expanded': 'false', onclick: flip }, L.map(k => h('span', {}, square(k, 15), MARK[k]))), h('button.cl9', { type: 'button', 'aria-label': 'Close the list of colours', onclick: () => { if (keyOpen) return flip(); keyShut = true; legend(); } }, icon('x', 15))); room();
 }
 // Work that is not finished: one card above the search, with a button to go on. Modules say it with their hook "work".
 const nameIn = id => { const w = mods.find(m => of(m, 'modes').some(x => x.id === id)), m = w ? of(w, 'modes').find(x => x.id === id) : OWN.find(x => x.id === id), c = m && called(w ? keyOf(w, m) : id, m); return !m ? '' : c.mine ? c.name : m.short ?? c.name; };
