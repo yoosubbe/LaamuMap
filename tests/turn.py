@@ -12,6 +12,7 @@ SEE="async()=>{"+FIND+"const e=document.getElementById('locb'),t=document.getEle
 IPHONE="""delete window.ondeviceorientationabsolute;window.asked=[];DeviceOrientationEvent.requestPermission=async()=>{window.asked.push(navigator.userActivation.isActive);if(!navigator.userActivation.isActive)throw Error('no tap');return '%s'};"""
 def way(b,kind,deg=270):
   c=b.new_context(viewport=dict(width=390,height=760),has_touch=True,is_mobile=True,service_workers='block',permissions=['geolocation'],geolocation=dict(latitude=1.83,longitude=73.4,accuracy=5))
+  c.add_init_script("localStorage.setItem('away','1')") # this phone starts at sea: no card with the islands
   if kind in('granted','denied'): c.add_init_script(IPHONE%kind)
   assert c.request.post(U+'api/login',data=dict(username='admin01',password='admin-pass-1'),headers={'X-App':'1'}).ok
   g=c.new_page();g.on('pageerror',lambda e:ok(f'{kind}: no error',False,str(e)));g.goto(U);g.wait_for_selector('#locb',state='attached');g.wait_for_timeout(2200);P=g.evaluate(SPOT)
