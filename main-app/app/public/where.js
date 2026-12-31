@@ -7,6 +7,7 @@ import { G } from './layers.js';
 import { compass, course, byMoving, canFollow, follow, unfollow, along, come, isTurning } from './turn.js';
 import { step } from './way.js';
 import { rideAt, rideEnd, rides } from './visit.js';
+import { awayAt, awayAsk, awayStart } from './away.js';
 export const able = () => isSecureContext && 'geolocation' in navigator;
 export const HELP = 'Location is turned off for this site.';
 const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1, STEPS = apple ? ['Open the phone Settings, then Privacy & Security, then Location Services. Turn it on, also for your browser.', 'In the browser, open the page menu beside the web address, then Website Settings, and set Location to Allow.', 'Come back here and tap "Try again".'] : ['Turn on Location on the phone or computer.', 'Tap the sign left of the web address, open Permissions, and allow Location.', 'Come back here and tap "Try again".'];
@@ -37,7 +38,7 @@ function watch() { clear(); if (!document.hidden) id = navigator.geolocation.wat
 function sleep() { clear(); checks = 0; timer = setInterval(() => { if (!document.hidden) navigator.geolocation.getCurrentPosition(got, () => {}, { enableHighAccuracy: ++checks % 3 === 0, maximumAge: 10000, timeout: 15000 }); }, 20000); }
 export const running = () => want;
 export function startIt() { if (want) return; want = true; rest = null; watch(); compass(true); look(); }
-export const stopIt = () => { clear(); rideEnd(); want = false; fix = null; setMe(null); compass(false); look(); };
+export const stopIt = () => { clear(); rideEnd(); want = false; fix = null; awayAt(null); setMe(null); compass(false); look(); };
 // While the map turns along or shows the way, the GPS never rests.
 export const awake = on => { busy = on; if (on && want && timer !== null) { rest = null; watch(); } };
 document.addEventListener('visibilitychange', () => { if (!want) return; if (document.hidden) clear(); else { rest = null; watch(); } });
@@ -57,14 +58,15 @@ const place = () => okPlace(G.tmp) ? G.tmp : okPlace(G.place) ? G.place : null;
 export const onMap = f => { const p = place(); return p && f ? fromLl(p, f.lat, f.lng) : null; };
 export function draw() {
   const p = place(); if (!p || !fix) return setMe(null); const [x, y] = fromLl(p, fix.lat, fix.lng), u = metresPerUnit(p), b = M.edge, e = 1500 / u, out = b && (x < b.x0 - e || x > b.x1 + e || y < b.y0 - e || y > b.y1 + e);
-  G.away = !!out; setMe(out ? null : { x, y, r: Math.min(fix.acc, 400) / u }); step(); if (M.me && G.app.autoFollow()) along(); if (out && wantCentre) { wantCentre = false; toast(`You are not in ${G.app.location} now, so the map cannot show you.`); }
-  if (first && (M.me || out)) { first = false; if (M.me && !wantCentre && atStart()) centre(); }
+  // Opened from a place without a map: the card with the islands (away.js) and not a flight to the sea. A tap on the button still goes there.
+  const none = !precise && awayAt(fix); if (none && soft) wantCentre = soft = false; G.away = !!out; setMe(out ? null : { x, y, r: Math.min(fix.acc, 400) / u }); step(); if (M.me && G.app.autoFollow()) along(); if (out && wantCentre) { wantCentre = wantFol = false; none && awayAsk() || toast(`You are not in ${G.app.location} now, so the map cannot show you.`); }
+  if (first && (M.me || out)) { first = false; if (M.me && !none && !wantCentre && atStart()) centre(); }
   if (M.me && wantCentre) { wantCentre = false; wantFol ? withMe() : centre(); wantFol = false; } if (M.me && fix.acc > 300 && !said) { said = true; toast('Only a rough place. Turn on "Precise Location" for your browser.'); } kick();
 }
 const centre = () => flyTo({ x: M.me.x, y: M.me.y, k: view.k < .6 ? NEAR : view.k });
 
 /* ---------- the button on the map ---------- */
-let off = 0, back = null; // off: until when a signed-in person switched it off. 1 means until the map is opened again.
+let off = 0, back = null, soft = false; // off: until when a signed-in person switched it off. 1 means until the map is opened again.
 const offNow = () => off === 1 || off > Date.now(), mine = () => G.app.can('position', 'all') && !G.app.offline();
 const look = () => { if (busy && !leading() && !document.body.classList.contains('guide')) awake(false); const b = $('locb'); if (!b) return; const T = isTurning(), L = leading(), k = `${want}${L}${T}`; if (b.dataset.k === k) return; b.dataset.k = k; b.classList.toggle('on', want); put(b, icon(T ? 'nav' : L ? 'target' : want ? 'pin' : 'pinoff', 20)); b.setAttribute('aria-label', T ? 'Stop following me' : L ? 'Turn the map with me' : want ? 'Follow me' : 'Location is off. Turn it on.'); };
 const turns = () => byMoving() ? 'The map turns the way you move' : 'The map turns with you';
@@ -93,13 +95,14 @@ const must = () => !G.app.me() && G.needLoc !== false, signIn = () => !G.app.me(
 // The phone asks its own question after this one. No page can skip that.
 function question() { box('Show where you are?', h('p', {}, 'The map shows your place, so you find houses faster. ', rides() ? 'When you ride, it also helps to correct the roads. Nobody sees where you are.' : G.counts ? 'Nobody sees where you are. The map only counts on which island phones are.' : 'Your location stays on your phone. Nobody else can see it.'), btn('Allow location', 'check', wait), !must() && btn('Not now', null, () => { off = 1; wantCentre = false; close(); }, '.soft'), must() && signIn()); }
 function wait() {
-  const d = box('Looking for your place', h('p', {}, 'If the phone asks, choose "Allow".')), end = () => { clearTimeout(t); if (tell === hear) tell = null; if (d.isConnected) d.remove(); }, hear = (p, e) => { if (p || e.code !== 1) return end(); end(); refused(); }, t = setTimeout(end, 45000); tell = hear; wantCentre = true; go();
+  const d = box('Looking for your place', h('p', {}, 'If the phone asks, choose "Allow".')), end = () => { clearTimeout(t); if (tell === hear) tell = null; if (d.isConnected) d.remove(); }, hear = (p, e) => { if (p || e.code !== 1) return end(); end(); refused(); }, t = setTimeout(end, 45000); tell = hear; soft = !wantCentre; wantCentre = true; go();
 }
 function refused() { const m = must(); if (!m && !G.app.me()) { off = 1; } box('Location is turned off', h('ol.stps', {}, STEPS.map(s => h('li', {}, s))), btn('Try again', 'check', wait), m ? signIn() : btn('Continue without it', null, () => { off = 1; close(); }, '.soft')); }
 function pause() { const set = t => () => { off = t; store.set('locoff', t === 1 ? '' : String(t)); stopIt(); close(); plan(); toast(t === 1 ? 'Off until you open the map again' : 'Off for 1 hour'); }; box('Turn off location for now?', h('p', {}, 'This saves battery. It comes back on by itself.'), btn('For 1 hour', 'clock', () => set(Date.now() + 36e5)()), btn('Until I open the map again', null, set(1), '.soft'), btn('Keep it on', null, close, '.soft')); }
 const plan = () => { clearTimeout(back); if (off > 1) back = setTimeout(() => { off = 0; store.set('locoff', ''); if (!document.hidden) locAsk(); }, Math.max(1000, off - Date.now())); };
 // Every time the map opens. Allowed before: it simply starts.
 export async function locAsk() {
+  awayStart();
   if (!G.ok('me') || !able() || !okPlace(G.place) || want) return; const t = Number(store.get('locoff')) || 0; if (G.app.me() && t > Date.now()) off = t; if (G.app.me() && offNow()) return plan();
   const s = await state(); if (want || $('cover').firstChild) return; if (s === 'granted') return go(); if (s === 'denied') return must() ? refused() : undefined; store.get('loc') === 'yes' ? wait() : question(); if (store.get('loc') === 'yes') wantCentre = false;
 }

@@ -19,7 +19,7 @@ def dist(a,b): return math.hypot(a[0]-b[0],a[1]-b[1])*111320
 with sync_playwright() as p:
   b=p.chromium.launch();H={'X-App':'1'}
   def person(size=(390,844),phone=True,name='admin01',pw='admin-pass-1',dpr=1):
-    c=b.new_context(viewport=dict(width=size[0],height=size[1]),has_touch=phone,is_mobile=phone,device_scale_factor=dpr,service_workers='block',permissions=['geolocation'],geolocation=dict(latitude=1.83,longitude=73.4,accuracy=5))
+    c=b.new_context(viewport=dict(width=size[0],height=size[1]),has_touch=phone,is_mobile=phone,device_scale_factor=dpr,service_workers='block',permissions=['geolocation'],geolocation=dict(latitude=1.83,longitude=73.4,accuracy=5));c.add_init_script("localStorage.setItem('away','1')") # the card of away.js is not the matter here
     if name: assert c.request.post(U+'api/login',data=dict(username=name,password=pw),headers=H).ok
     g=c.new_page();g.on('pageerror',lambda e:ok('no error',False,str(e)));g.on('console',lambda m:m.type=='error' and 'status of' not in m.text and ok('no error',False,m.text));g.set_default_timeout(6000);return c,g
   c,g=person(dpr=2 if SHOT else 1);g.goto(U);g.wait_for_timeout(2000)

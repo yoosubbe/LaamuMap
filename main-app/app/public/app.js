@@ -21,6 +21,7 @@ import { countIf } from './count.js';
 import { bitsOf } from './bits.js';
 import { statistics } from './stats.js';
 import { locButton, locReady, locOff, locAsk, locLook, able } from './where.js';
+import { awaySet, line as awayLine } from './away.js';
 import { enter, leave, touched, placeTick } from './place.js';
 import { collect, collectEnd, collectLeave, collectTap, collectTick } from './collect.js';
 import { change, changeEnd, changeTap } from './change.js';
@@ -154,6 +155,8 @@ let isleNow = null; const isleTick = force => { const b = $('isle'); if (!b) ret
 // Islands whose position nobody has called right yet say so, until the note is closed.
 let noted = false; function draftNote(i) { const e = $('draft'), on = !!i?.dr && i.n > 0 && !noted && !M.preview; if (!on) return e?.remove(); if (!e) document.body.append(h('', { id: 'draft', role: 'note' }, icon('note', 17), h('span', {}, 'Draft map, may not be accurate yet'), h('button', { type: 'button', 'aria-label': 'Close this note', onclick: () => { noted = true; $('draft')?.remove(); } }, icon('x', 15)))); }
 const goIsle = id => { closeMenu(); if (id) store.set('isle', String(id)); home(id); };
+awaySet({ islands: () => choices().filter(i => i.n), go: id => goIsle(id), name: () => M.where() ? isleName(M.where()) : '', view: () => mode === 'view' && !M.preview && !waying() && !pinning() && !$('cover').firstChild,
+  free: () => !M.sel && !typing() && !$('ovl') && !$('lay') && $('veil').hidden && !document.body.classList.contains('paged') });
 function isles() {
   const L = choices(); if (L.length < 2) return home(); if ($('lay')?.classList.contains('isl')) return closeMenu(); closeMenu(); const at = M.where(), line = (id, t, s, ic) => h('button.r' + (id === at ? '.on' : ''), { type: 'button', 'aria-pressed': String(id === at), onclick: () => goIsle(id) }, icon(ic, 19), h('div', {}, t, s && h('small', {}, s)));
   const e = h('.isl', { id: 'lay', role: 'group', 'aria-label': 'Choose an island', onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); $('isle')?.focus(); } } }, L.map(i => line(i.id, i.name, i.n ? i.hid ? 'Only after sign-in' : i.dr ? 'Draft, may not be accurate yet' : null : 'No drawing yet', i.n ? 'map' : 'leaf')), line(0, 'All islands', null, 'fit')); document.body.append(e); under9(e, $('isle')); e.querySelector('button').focus({ preventScroll: true });
@@ -196,7 +199,7 @@ Object.assign(app, {
   sheet: (k, c) => { sheet(k, c); room(); }, shut: f => shut(f), base: () => { if (!G.busy && !choosing) base(); }, head: (u, x) => head(u, x), bubble: (...a) => bubble(...a), select: id => pick(id), unpick: () => { popOff(); search?.hide(); pick(null); if (location.pathname !== '/') history.replaceState(null, '', '/'); }, unpop: () => popOff(),
   chips: () => chips(), room: () => room(), badges: () => sideBadges(), menu: () => { chips(); side(undefined, true); }, tone: id => { const m = mods.find(m => m.id === id); return id === 'main' ? 'green' : m ? toneOf(m) : 'slate'; }, ownMenu: () => ({ map: [['map', LINES.map], ...OWN.map(m => [m.id, m])], app: Object.entries(LINES).filter(([k]) => k !== 'map') }), room: () => room(), lines: () => drawLines(), lineAt: (x, y) => lineAt(x, y), reload: async () => { await loadMap(); chips(); }, boot: () => boot(), side: on => { if (!wide()) side(on); },
   choose: o => startPicker(o), pickOne: (t, test, done, cancel) => pickOne(t, test, done, cancel), busy: o => { G.busy = o; if (o) panelOff(); document.body.classList.toggle('busy', !!o); }, busyNow: () => !!G.busy,
-  autoFollow: () => { if (!autoFol || !now()?.follow) return false; autoFol = false; return true; }, painted: () => { isleTick(); popPlace(); placeTick(); collectTick(); turnTick(); pinTick(); }, photos: () => countPhotos(), signIn: () => { wantSearch = false; signIn(); },
+  autoFollow: () => { if (!autoFol || !now()?.follow) return false; autoFol = false; return true; }, painted: () => { isleTick(); awayLine(); popPlace(); placeTick(); collectTick(); turnTick(); pinTick(); }, photos: () => countPhotos(), signIn: () => { wantSearch = false; signIn(); },
   leaving: async f => { if (await mayLeave()) { clean(); f(); } }, way: u => P9.way(u), alike, merge: mergePair, undoMerge, panel: () => { if (!hushed()) base(); }, front: id => toFront(id),
   fixes: () => fixesPage(P9), setPublic: v => { isPublic = v; }, setFix: v => { canFix = v; }, preview: v => { M.preview = v; }
 });
