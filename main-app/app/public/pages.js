@@ -55,7 +55,7 @@ export const publicPage = safe(async (back, changed) => {
   };
   put(only, card(sw('Search only after sign-in', 'Tapping the search opens the sign-in page', o.search, flip(0, on => ['options', { search: on }], () => toast('Saved')))), h('.gap'));
   put(extra, h('h3', {}, 'What they see'), card(item('note', 'First visit', 'The message with Accept, the terms, and rides of visitors', icon('next', 18), () => visitPage(again))), h('.gap'), card(sw('Location is needed to use the map', okPlace(G.place) ? 'People you added can still work without it' : 'Starts after you set the map location', o.loc, flip(0, on => ['options', { loc: on }], () => toast('Saved')))), h('.gap'), only,
-    card(sw('Show the house marks', 'Lived in, under construction and empty plot', o.marks, flip(0, on => ['options', { marks: on }], () => toast('Saved')))), call('publicItems', o));
+    card(sw('Show the house marks', 'Lived in, under construction, empty plot and green zone', o.marks, flip(0, on => ['options', { marks: on }], () => toast('Saved')))), call('publicItems', o));
   draw(); page('Public map', { back, sub: 'Who can open the map?' }, top, extra, h('.gap'), card(sw('Counting visits', 'Numbers for Statistics. Visitors read about it in the terms. Off: nothing is counted.', o.count, flip(0, on => ['counting', { on }], () => toast('Saved')))));
 });
 function visitorLimits(A, back) {
