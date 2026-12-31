@@ -50,7 +50,7 @@ if 'pages' not in sys.argv:
   a.put(B+f'groups/{x}',json=dict(remove=True));ok('group removed: the limit of the others counts',lim(k)==3 and sorted(us(k)['groups'])==[g1,g2],us(k));ok('the rights are still there',S('three'+T).get(B+'state').json()['user']==before)
   for v in(21,-1,1.5,'x'):ok(f'not {v}',put(k,limit=v).status_code==400)
   ok('a limit-only group needs a number',a.post(B+'groups',json=dict(name='c'+T,kind='limits',people=[])).status_code==400);ok('0 is only for one person',gput(g1,limit=0).status_code==400);gput(g1);ok('an older page does not lose the limit',lim(k)==3)
-  x=grp('k',kind='limits',limit=2);gput(x,kind='rights',isles=[1],rights=['read'],limit=2);ok('the kind never changes',next(g for g in a.get(B+'groups').json() if g['id']==x)|{'people':0}=={'id':x,'name':'k'+T,'isles':[],'rights':[],'kind':'limits','limit':2,'day':{},'people':0})
+  x=grp('k',kind='limits',limit=2);gput(x,kind='rights',isles=[1],rights=['read'],limit=2);ok('the kind never changes',next(g for g in a.get(B+'groups').json() if g['id']==x)|{'people':0}=={'id':x,'name':'k'+T,'isles':[],'rights':[],'kind':'limits','limit':2,'day':{},'first':None,'people':0})
   # ---------- a lower limit ----------
   sql(f'DELETE FROM sessions WHERE user_id={k}');L=[S('three'+T,ua=u) for u in(IPH,AND,WIN)]
   for n,h in((0,50),(1,2),(2,30)):sql(f"UPDATE sessions SET used_at=used_at-interval '{h} hours' WHERE user_id={k} AND kind='{('iPhone','Android phone','Windows computer')[n]}'")
