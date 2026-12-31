@@ -1,0 +1,1 @@
+pdf.min.mjs, pdf.worker.min.mjs: PDF.js 4.10.38 (pdfjs-dist, legacy build) by Mozilla and others, Apache License 2.0, unchanged. The licence is in LICENSE.txt.

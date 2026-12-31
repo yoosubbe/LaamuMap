@@ -2,45 +2,124 @@
   "id": "meter-reading",
   "name": "Meter reading",
   "icon": "bolt",
+  "tone": "yellow",
   "about": "Meters, monthly readings, checking and reading lists",
-  "version": "1.0.0",
-  "kit": "1.0.0",
-  "needs": "2.0.0",
+  "version": "1.14.0",
+  "kit": "1.12.0",
+  "needs": "2.21.0",
   "see": "meters",
   "rights": [
     {
-      "key": "meters",
-      "name": "See meters and readings",
-      "text": "Numbers, months and photos"
+      "key": "read",
+      "name": "Reading",
+      "text": "Photo and number, every month",
+      "menu": "read",
+      "icon": "gauge",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.view",
+      "name": "My reading list",
+      "text": "Own list and lists of friends, with Excel",
+      "menu": "mylist",
+      "icon": "list",
+      "needs": [
+        "read"
+      ]
+    },
+    {
+      "key": "meter-reading.dash",
+      "name": "Dashboard",
+      "text": "Numbers and charts. Readers see only their own",
+      "menu": "dash",
+      "icon": "chart",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.test",
+      "name": "Test mode",
+      "text": "Switch it on or off for everyone who reads",
+      "menu": "test",
+      "icon": "spin",
+      "whole": true
+    },
+    {
+      "key": "meter-reading.mylist",
+      "name": "Upload my list",
+      "text": "Sheet, photo, Excel or PDF. Comes with Reading",
+      "menu": "upload",
+      "icon": "scan",
+      "needs": [
+        "read"
+      ]
+    },
+    {
+      "key": "meter-reading.all",
+      "name": "Progress of everyone",
+      "text": "All readers and houses, with status and photos",
+      "menu": "check",
+      "icon": "bars",
+      "needs": [
+        "meters"
+      ]
     },
     {
       "key": "addmeters",
-      "name": "Add and change meters",
-      "text": "The meters of every house",
+      "name": "Add meters",
+      "text": "A new meter, with or without a house",
+      "menu": "meters",
+      "icon": "bolt",
       "needs": [
         "meters"
       ]
     },
     {
-      "key": "read",
-      "name": "Enter readings",
-      "text": "Photo and number, every month",
+      "key": "meter-reading.list",
+      "name": "All meters",
+      "text": "With its last reading. Readers see only their lists",
+      "menu": "all",
+      "icon": "list",
       "needs": [
         "meters"
       ]
     },
     {
-      "key": "check",
-      "name": "Check readings",
-      "text": "Approve, correct and Excel",
+      "key": "meter-reading.edit",
+      "name": "Edit meters",
+      "text": "Number, contact number, Sub and business",
+      "under": "meter-reading.list",
       "needs": [
-        "meters"
+        "meter-reading.list"
       ]
     },
     {
-      "key": "assign",
-      "name": "Give out reading lists",
-      "text": "Who reads which houses",
+      "key": "meter-reading.move",
+      "name": "Move meters",
+      "text": "To another house, or off a house",
+      "under": "meter-reading.list",
+      "needs": [
+        "meter-reading.list"
+      ]
+    },
+    {
+      "key": "meter-reading.delete",
+      "name": "Delete meters",
+      "text": "Old readings stay saved",
+      "under": "meter-reading.list",
+      "needs": [
+        "meter-reading.list"
+      ]
+    },
+    {
+      "key": "meter-reading.houses",
+      "name": "Houses",
+      "text": "Every house with its meters",
+      "menu": "houses",
+      "icon": "home",
       "needs": [
         "meters"
       ]
@@ -48,15 +127,53 @@
     {
       "key": "prelist",
       "name": "Add houses from a list",
-      "text": "New houses and meters from the printed list",
+      "text": "New houses and meters from the printed lists",
+      "under": "meter-reading.houses",
       "needs": [
-        "details"
+        "details",
+        "meter-reading.houses"
       ]
+    },
+    {
+      "key": "assign",
+      "name": "Give out lists",
+      "text": "Who reads which houses",
+      "menu": "lists",
+      "icon": "give",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "meter-reading.report",
+      "name": "Monthly report",
+      "text": "All readings, with Excel",
+      "menu": "report",
+      "icon": "cal",
+      "needs": [
+        "meters"
+      ]
+    },
+    {
+      "key": "check",
+      "name": "Check and correct readings",
+      "text": "Approve, correct or remove a reading",
+      "under": "meter-reading.report",
+      "needs": [
+        "meter-reading.report"
+      ]
+    },
+    {
+      "key": "meters",
+      "name": "See meters and readings",
+      "text": "Comes with the ticks of this module",
+      "hidden": true
     }
   ],
   "also": [
     "settings",
-    "fields"
+    "fields",
+    "meter-reading.test"
   ],
   "addresses": [
     "month",
@@ -65,6 +182,8 @@
     "checks",
     "lists",
     "prelist",
+    "printed",
+    "trial",
     "houses",
     "metered",
     "readingcolors",
@@ -72,5 +191,8 @@
   ],
   "offline": [
     "read"
+  ],
+  "keeps": [
+    "contact"
   ]
 }

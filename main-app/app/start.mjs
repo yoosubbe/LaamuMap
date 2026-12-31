@@ -104,7 +104,7 @@ async function main() {
   const stopDb = async () => { if (await run('pg_ctl', ['status', '-D', PGD]) === 0) await run('pg_ctl', ['stop', '-D', PGD, '-m', 'fast', '-w']); };
   // A move starts with an empty database. What was here before is put aside, and comes back when the move does not work.
   // It stays aside, unless it is only the first copy of this same move, which "laamumap switch" makes again.
-  const mark = path.join(DATA, 'brought-in'), again = fs.existsSync(mark), aside = path.join(DATA, `before-move-${Date.now()}`), ALL = ['database', ...KEEP, 'logo.png'].map(n => [path.join(DATA, n), path.join(aside, n)]);
+  const mark = path.join(DATA, 'brought-in'), again = fs.existsSync(mark), aside = path.join(DATA, `before-move-${Date.now()}`), ALL = ['database', ...KEEP, 'logo.png', 'link.jpg'].map(n => [path.join(DATA, n), path.join(aside, n)]);
   const undo = async () => { await stopDb(); for (const [now, was] of ALL) { rm(now); if (fs.existsSync(was)) fs.renameSync(was, now); } rm(aside); };
   if (cmd === 'bring-in') { await stopDb(); fs.mkdirSync(aside, { mode: 0o700 }); for (const [now, was] of ALL) if (fs.existsSync(now)) fs.renameSync(now, was); }
   let db; try { db = await ready(); } catch (e) { if (cmd === 'bring-in') await undo(); throw e; }
@@ -133,8 +133,8 @@ async function main() {
     const [u] = await db.q("SELECT id,username FROM users ORDER BY (rights @> $1) DESC,('people'=ANY(rights)) DESC,active DESC,id LIMIT 1", [RIGHTS]);
     if (!u) console.log('  There is no admin yet. Open LaamuMaps to create one.');
     else {
-      await db.q('UPDATE users SET password_hash=$1,must_change_password=true,active=true,rights=(SELECT array_agg(DISTINCT x) FROM unnest(rights||$3::text[]) x) WHERE id=$2', [await hash(p), u.id, RIGHTS]);
-      await db.q('DELETE FROM sessions WHERE user_id=$1', [u.id]);
+      await db.q('UPDATE users SET password_hash=$1,must_change_password=true,active=true,by_groups=false,changed=false,rights=(SELECT array_agg(DISTINCT x) FROM unnest(rights||$3::text[]) x) WHERE id=$2', [await hash(p), u.id, RIGHTS]);
+      for (const t of ['sessions', 'group_people', 'user_changes', 'user_has']) await db.q(`DELETE FROM ${t} WHERE user_id=$1`, [u.id]);
       console.log(`\n  Username: ${u.username}\n  New temporary password: ${p}\n\n  You will choose your own password when you sign in.`);
     }
     await db.end(); if (!win) process.exit(0);

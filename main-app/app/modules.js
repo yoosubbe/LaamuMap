@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { readSheet } from 'read-excel-file/node';
-import { can, addRights, GROUPS } from './rights.js';
+import { can, where, whereSql, inIsles, at, addRights, GROUPS } from './rights.js';
 import { workbook } from './xlsx.js';
 import { bareJpeg } from './jpeg.js';
 import * as geo from './public/geo.js';
@@ -55,9 +55,10 @@ async function migrate(db, c) {
 }
 
 // Accounts that had every right also get the rights of a new module. Nobody else gets anything.
+// A module's own database file can have given some of them already, so each one that is missing is added.
 export async function newRights({ q, tx }, RIGHTS) {
   const known = (await q("SELECT value FROM settings WHERE key='rights_known'"))[0]?.value ?? [], fresh = RIGHTS.filter(r => !known.includes(r)); if (!fresh.length) return;
-  await tx(async t => { const base = known.filter(r => RIGHTS.includes(r)); await t('UPDATE users SET rights=rights||$1::text[] WHERE rights @> $2::text[] AND NOT rights && $1::text[]', [fresh, base]); await t("INSERT INTO settings VALUES('rights_known',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [JSON.stringify([...known, ...fresh])]); });
+  await tx(async t => { const base = known.filter(r => RIGHTS.includes(r)); if (base.length) await t('UPDATE users SET rights=rights||ARRAY(SELECT x FROM unnest($1::text[]) x WHERE NOT x=ANY(rights)) WHERE NOT by_groups AND rights @> $2::text[]', [fresh, base]); if (base.length) await t('UPDATE people_groups SET rights=rights||ARRAY(SELECT x FROM unnest($1::text[]) x WHERE NOT x=ANY(rights)) WHERE isles IS NULL AND rights @> $2::text[]', [fresh, base]); await t("INSERT INTO settings VALUES('rights_known',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [JSON.stringify([...known, ...fresh])]); });
 }
 
 // Connects the modules that started with the rest of the app.
@@ -76,6 +77,8 @@ export function createHost({ mods, broken, base, trial }) {
     async ask(name, ...a) { const o = []; for (const m of mods) if (isOn(m) && m.hooks[name]) o.push(await m.hooks[name](...a)); return o.filter(x => x != null); },
     // Runs inside the same change of the database, also for modules that are off, so nothing is left behind.
     async tell(t, event, data) { for (const e of ears.get(event) ?? []) await e(t, data); },
+    // True while a module looks after this instead of the main app, such as contact numbers.
+    keeps: what => mods.some(m => isOn(m) && m.man.keeps?.includes(what)),
     holds: a => mods.filter(m => m.hooks.holds).map(m => `(${m.hooks.holds(a)})`).join(' OR ') || 'false',
     say: c => { for (const m of mods) { const s = m.hooks.clash?.(c); if (s) return s; } return null; },
   };
@@ -89,7 +92,7 @@ export function createHost({ mods, broken, base, trial }) {
       // New addresses are /api/x/<module>/<path>. The first two modules keep the addresses they had in 1.9.0.
       on: (method, p, right, fn, raw) => { const first = /^[\w-]+/.exec(p)?.[0]; add(method, own.has(first) || own.has(p) ? p : `x/${m.id}/${p}`, right, fn, raw); },
       log: (t, user, action, target, before, after) => log(t, user, action, target, before, after, m.id),
-      location: base.location, houses: base.houses, can, readSheet, workbook, bareJpeg, geo,
+      location: base.location, islands: base.islands, islandAt: base.islandAt, isleFinder: base.isleFinder, houses: base.houses, businesses: base.businesses, can, where, whereSql, inIsles, at, readSheet, workbook, bareJpeg, geo,
       hear: (event, fn) => { ears.set(event, [...ears.get(event) ?? [], fn]); }, tell: (t, event, data) => host.tell(t, `${m.id}.${event}`, data),
       answer: (question, fn) => { answers.set(`${m.id}.${question}`, fn); },
       // undefined: the other module is not here, is switched off, or does not know this question.

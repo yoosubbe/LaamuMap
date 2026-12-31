@@ -1,15 +1,15 @@
 // What lies behind and on the drawing: Google Maps behind it, lines of modules on it.
-import { $, h, put, icon, toast, store, form, input, btn, ask, clean, safe, closePage, mayLeave, num, api } from './ui.js';
-import { M, setLayer, view, pad, kick, redraw, toScreen, toMap, stop, zoomBy, endLead, turnTo } from './map.js';
+import { $, h, put, icon, toast, store, form, input, btn, ask, clean, safe, closePage, mayLeave, num, api, page } from './ui.js';
+import { M, setLayer, view, pad, kick, redraw, toScreen, toMap, stop, zoomBy, endLead, straight, openShown, hasExtra, openSeen } from './map.js';
 import { okPlace, toWorld, fromWorld, toLl, llToWorld, metresPerUnit, lengthOf, fit } from './geo.js';
 import { app, call } from './mods.js';
 // busy: someone draws, measures or matches on the map. { id, tap(point), cancel() }
 export const G = { unit: null, google: false, place: null, strength: 35, app, busy: null, off: new Set(), away: false, ok: k => !!app.me?.() || !G.off.has(k) };
-const can = r => app.can(r);
+const can = (r, i) => app.can(r, i);
 export const metres = u => { if (!u) return null; const m = u; return m >= 1000 ? `${num(Math.round(m / 10) / 100)} km` : `${num(Math.round(m))} m`; };
 
 export function setPlace(m) {
-  G.unit = m.unit ?? null; G.google = !!m.google; G.place = okPlace(m.place) ? m.place : null; G.closed = m.closed ?? []; G.strength = m.strength ?? 35; call('map', m); drawLines();
+  G.unit = m.unit ?? null; G.google = !!m.google; G.place = okPlace(m.place) ? m.place : null; G.closed = m.closed ?? []; G.strength = m.strength ?? 35; M.extraOn = store.get('extra') !== 'false'; call('map', m); drawLines();
   const want = store.get('layer') ?? 'my'; if (!G.busy) pickLayer(ready() && ['my', 'google', 'both'].includes(want) ? want : 'my', true); menuBtn();
 }
 const ready = () => G.google && !!G.place && !app.offline(), items = () => G.ok('layers') ? call('layers') : [];
@@ -17,13 +17,18 @@ const ready = () => G.google && !!G.place && !app.offline(), items = () => G.ok(
 export function drawLines() { M.nets = G.ok('layers') ? call('lines') : []; if (M.line && !M.nets.includes(M.line)) M.line = null; redraw(); menuBtn(); }
 
 /* ---------- the layer menu ---------- */
-export const hasMenu = () => G.ok('layers') && (ready() || items().length > 0 || G.google && can('map'));
+export const hasMenu = () => G.ok('layers') && (ready() || items().length > 0 || app.marks?.has() || hasExtra() || G.google && can('position', 'all'));
 export const menuBtn = () => { const b = $('layb'); if (b) { b.hidden = !hasMenu(); b.classList.toggle('on', M.layer !== 'my' || M.nets.length > 0); } };
+// A small menu closes when something else is pressed. Its own button opens and closes it itself.
+const opener = e => e.classList.contains('who9') ? '#side .who9' : e.classList.contains('cat8') ? '#cats' : e.classList.contains('isl') ? '#isle' : '#layb';
+for (const k of ['pointerdown', 'click']) addEventListener(k, x => { const e = $('lay'); if (e && !e.contains(x.target) && !x.target.closest?.(opener(e))) closeMenu(); }, true);
 export const closeMenu = () => { if ($('lay')) { $('lay').remove(); $('layb')?.setAttribute('aria-expanded', 'false'); } };
 export function menu() {
   if ($('lay')) return closeMenu(); const e = h('', { id: 'lay', role: 'group', 'aria-label': 'Map layers', onkeydown: k => { if (k.key === 'Escape') { k.preventDefault(); closeMenu(); $('layb')?.focus(); } } }); document.body.append(e); $('layb')?.setAttribute('aria-expanded', 'true');
   const draw = () => { const L = items(), sws = L.filter(x => x.set), names = call('layersName'); put(e, ready() && [['my', 'My map', 'map'], ['google', 'Google', 'globe'], ['both', 'Both', 'layers']].map(([k, t, ic]) => h('button.r' + (M.layer === k ? '.on' : ''), { type: 'button', 'aria-pressed': String(M.layer === k), onclick: () => { pickLayer(k); draw(); } }, icon(ic, 19), t)),
-    G.google && !G.place && can('map') && !app.offline() && h('button.r', { type: 'button', onclick: () => { closeMenu(); matchPage(); } }, icon('globe', 19), 'Match with Google'),
+    G.google && !G.place && can('position', 'all') && !app.offline() && h('button.r', { type: 'button', onclick: () => { closeMenu(); matchPage(); } }, icon('globe', 19), 'Match with Google'),
+    app.marks?.has() && h('button.r', { type: 'button', role: 'switch', 'aria-checked': String(app.marks.on()), onclick: () => { app.marks.set(!app.marks.on()); draw(); } }, icon('home', 19), 'House marks', h('span.tg' + (app.marks.on() ? '.on' : ''))),
+    hasExtra() && h('button.r', { type: 'button', role: 'switch', 'aria-checked': String(!!M.extraOn), onclick: () => { M.extraOn = !M.extraOn; store.set('extra', M.extraOn); redraw(); draw(); } }, icon('note', 19), 'Extra details', h('span.tg' + (M.extraOn ? '.on' : ''))),
     sws.length > 0 && ready() && h('small.hh', {}, names.join(', ') || 'Lines'),
     L.map(x => x.set ? h('button.r', { type: 'button', role: 'switch', 'aria-checked': String(!!x.on), onclick: () => { x.set(!x.on); drawLines(); draw(); app.base(); } }, h('span', { style: `color:${x.color ?? 'inherit'};display:flex` }, icon(x.icon, 19)), x.name, x.note && h('em.smpt', {}, x.note), h('span.tg' + (x.on ? '.on' : '')))
       : h('button.r', { type: 'button', onclick: () => { closeMenu(); x.go(); } }, icon(x.icon, 19), x.name))); }; draw(); e.querySelector('button')?.focus({ preventScroll: true });
@@ -46,7 +51,20 @@ function sync() {
   if (r !== lastRect) { lastRect = r; Object.assign(frame.style, { left: l + 'px', width: w + 'px', height: hh + 'px' }); }
   if (!live) return; const c = toLl(M.place, ...toMap(l + w / 2, hh / 2)), z = Math.log2(view.k / Math.hypot(M.place.a, M.place.b)); try { frame.contentWindow.fmMove(c.lat, c.lng, z); } catch {}
 }
-M.painted = () => { sync(); app.painted?.(); }; export const resetLayers = () => { drop(); G.busy = null; M.nets = []; M.line = null; M.free = false; M.paintOver = M.grab = M.pinch = M.wheel = null; M.layer = 'my'; closeMenu(); $('mbar')?.remove(); setLayer('my', null); endLead(); turnTo(0); };
+// Who made the open map. The name is on the map as long as the open map is, and leads to its licence.
+// Where only the drawings show, nothing is from OpenStreetMap, and there is only the small "i" that leads to the page.
+// Where the map around them shows: the whole line for more than five seconds, then the "i". Their rules allow this.
+let told = null, seen9 = false, at9 = 0, late9 = null;
+function credit() {
+  const on = openShown(), e = $('osm'); if (!on) return e?.remove(); const now = Date.now(); if (now - at9 > 400 || !e) { at9 = now; seen9 = openSeen(); } else late9 ??= setTimeout(() => { late9 = null; at9 = 0; credit(); }, 450);
+  if (seen9) told ??= setTimeout(() => { told = true; credit(); }, 7000); const small = told === true || !seen9; if (e) return e.classList.contains('i9') !== small && e.classList.toggle('i9', small);
+  const open = safe(async () => { if (await mayLeave()) { clean(); await creditsPage(); } });
+  $('low').append(h('' + (small ? '.i9' : ''), { id: 'osm' }, h('button.inf', { type: 'button', 'aria-label': 'Who made this map', onclick: open }, 'i'), h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap'), h('button', { type: 'button', 'aria-label': 'Who made this map', onclick: open }, 'and others')));
+}
+const ext = (u, t) => h('a', { href: u, target: '_blank', rel: 'noopener' }, t);
+// The words that the licences ask for (ODbL, Copernicus), as short as they may be. The links must stay.
+export const creditsPage = back => page('Who made this map', { back }, h('.note', { id: 'credits' }, h('span', {}, h('p', {}, 'Map around the drawings: ', ext('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors'), ', ', ext('https://overturemaps.org', 'Overture Maps Foundation'), ', simplified (', ext('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL'), ').'), h('p', {}, 'Beaches and reef: contains modified Copernicus Sentinel data 2025-2026.'))));
+M.painted = () => { sync(); credit(); app.painted?.(); }; export const resetLayers = () => { drop(); G.busy = null; M.nets = []; M.line = null; M.free = false; M.paintOver = M.grab = M.pinch = M.wheel = null; M.layer = 'my'; closeMenu(); $('mbar')?.remove(); setLayer('my', null); endLead(); straight(); };
 
 /* ---------- matching with Google Maps ---------- */
 let X = null; const mulc = ([a, b], [c, d]) => [a * c - b * d, a * d + b * c];
