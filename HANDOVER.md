@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 30 December 2026. Newest version: **2.29.1**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 30 December 2026. Newest version: **2.29.2**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -501,6 +501,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.28.0 | Icons come with the zoom, by level of importance. A studio. The logo of a place as its icon |
 | 2.29.0 | A logo has two sizes, zoomed out and zoomed in |
 | 2.29.1 | The causeway joins Fonadhoo without sand across the road |
+| 2.29.2 | The picture of shared links shows the whole atoll in 3D |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -536,6 +537,9 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 4. **Reading and adding meters apart.** The main app's part is built in 2.1.0 (`panel()` in the module kit, section 11). The module's part waits for "build" in the chat of Meter reading, which has the samples.
 5. Later: saved places, QR codes for houses, several islands under one address such as maps.laamu.mv with the island name as a setting ("Fonadhoo" is still written into the program).
 
+
+## New in 2.29.2: the first link picture shows Laamu Atoll
+`public/og.jpg` is the whole atoll in 3D, with the credits of OpenStreetMap and Copernicus in it. He wrote "looks good" to it (31 December 2026). A picture that he chose in Settings, Link picture and text, wins over it. How it was made: `laamu-link-picture/` in the project files.
 
 ## Repaired in 2.29.1: the causeway joins Fonadhoo
 His words (30 December 2026, with a picture): "this should join causeway to fonadhoo".
