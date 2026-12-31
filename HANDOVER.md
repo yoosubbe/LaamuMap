@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 31 December 2026. Newest version: **2.30.0**, with Meter reading 1.13.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 31 December 2026. Newest version: **2.30.0**, with Meter reading 1.14.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
