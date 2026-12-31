@@ -30,7 +30,7 @@ Read `HANDOVER.md` first. It holds the decisions, the design, the data and what 
 - Does a module follow the kit: `node module-kit/check.mjs modules/<id>`
 - The drawings of Gan are not in this public repository: `node --expose-gc tools/gan.mjs <project files>/gan-map` makes `main-app/app/gan.json` (never commit it) from `ready-2`: the whole drawing, which older plot is which, the names to check, the clean shapes (`clean.json`), the green shore (`green.json`) and the details. A release needs that file in `main-app/app` first, otherwise a new map has no Gan
 - The nine islands of 2.11.0 the same way: `node tools/isles.mjs <project files>/nine-islands` makes `main-app/app/isles.json` (never commit it). A release needs it too
-- The open map of all islands: `python3 tools/openmap.py <project files>/nine-islands/open-map` makes `main-app/app/public/openmap.js` (open data, committed). The credit "© OpenStreetMap" must stay on the map wherever something of the open map shows (`openSeen` in `map.js`); a small "i" is enough after 7 seconds, and where only the drawings show
+- The open map of all islands: `python3 tools/openmap.py <project files>/uninhabited-islands/open-map` makes `main-app/app/public/openmap.js` (open data, committed). The credit "© OpenStreetMap" must stay on the map wherever something of the open map shows (`openSeen` in `map.js`); a small "i" is enough after 7 seconds, and where only the drawings show
 - Release: raise the version in `main-app/app/package.json`, then `bash tools/make_release.sh 2.0.1`. One module: raise it in its `module.json`, then `bash tools/make_release.sh cables 1.0.1`. Then `node tools/publish.mjs`
 
 ## Code habits
