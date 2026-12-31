@@ -212,7 +212,7 @@ His words: "the meter reading person gets only his list shown, and from that he 
 - **Dashboard:** a reader sees only the own numbers, and the server sends nothing else. The manager (the rights of `seesAll`) sees all readers or one of them. While test mode is on it shows the test readings and says so.
 - Samples: `reader-dashboard/` in the project files, with `source/dash.js`.
 
-## 20. My reading list, and an Excel for each person (30 December 2026): waiting for "build"
+## 20. My reading list, and an Excel for each person (30 December 2026): built in 1.14.0 on 31 December
 His words: "each person should download their meter reading as an excel list, and add a button to view my reading list, a filter should be there for done, half done, to confirm, and no access etc"
 
 - **A button "My reading list"** in the menu of the module, under Reading, for everyone who reads. It opens the page that is there now behind the list button of Reading, from the closest to the farthest house. A new button is a new right with a tick (kit, section 15): the update gives it to everyone with `read`.
@@ -222,7 +222,7 @@ His words: "each person should download their meter reading as an excel list, an
 - The server checks it: an Excel of others only for who may see everyone (`seesSql`, by island).
 - Samples: `my-reading-list/` in the project files.
 
-## 21. Lists between friends, and who sees everything (30 December 2026): waiting for "build"
+## 21. Lists between friends, and who sees everything (30 December 2026): built in 1.14.0 on 31 December
 His words, with "All meters" crossed out in the menu of a reader: "people should not see all list if they don't have the rights, but if someone uploads a friends list they can see, and someone can ask another friend to get his list done, the receiving person has to accept or reject, show me"
 
 - Then: "all list can be there, when they goes to it, they should filter his and his friends list separately, also download the excel files separately, statistics also for him and his friend".

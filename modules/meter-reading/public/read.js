@@ -3,24 +3,35 @@ import { $, h, put, icon, api, toast, form, input, card, item, tag, btn, page, c
 import { between, units } from './bill.js';
 import { frame } from './frame.js';
 import { GALLERY, pickers, whenTaken, dayTime } from './gallery.js';
-export const R = { month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'all', colors: {}, all: false, left: [], people: [], open: false, test: null, changed: () => {} };
+export const R = { month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], friends: [], plain: [], asks: { to: [], from: [] }, view: 'all', colors: {}, all: false, left: [], people: [], open: false, test: null, changed: () => {} };
 // Test mode is on: no real reading shows, and what is read goes to the test readings.
 export const testMark = () => R.test && h('em.tst8', {}, 'Test');
 export const mineOf = id => !!R.by.get(id)?.some(m => m.mine);
 export const tally = () => { const L = R.meters.filter(m => m.mine); return { all: L.length, done: L.filter(isDone).length }; };
 export const thisMonth = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 7);
-// Two lists can exist side by side: the one that was given, and the reader's own.
-const setLists = j => { R.test = j?.test ?? null; R.all = !!j?.all; R.left = j?.left ?? []; R.people = j?.people ?? []; const g = j?.given ?? j?.mine; R.given = g?.ids?.length ? g : null; R.own = j?.own?.length ? { by: app.me()?.username, ids: j.own } : null; R.lists = (j?.lists ?? []).map(l => ({ ...l, key: `n:${l.own}|${l.name}` })); pickList(); };
-const both = () => R.given && R.own ? { ids: [...new Set([...R.given.ids, ...R.own.ids])] } : null;
-// Reading is only about the person's own lists, also for someone who may see everything. Without a list there is nothing to read.
-export function pickList(k) { if (k) R.view = k; const one = R.lists.find(l => l.key === R.view); if (!one && (R.view === 'all' ? !both() : !R[R.view])) R.view = both() ? 'all' : R.given ? 'given' : 'own'; R.mine = one ?? (R.view === 'all' ? both() : R[R.view]) ?? { ids: [] }; if (k) arrange(); }
+// A list can be given, be the reader's own, or be of a friend. Older months on a phone do not say which ones are of friends.
+const setLists = j => {
+  R.test = j?.test ?? null; R.all = !!j?.all; R.left = j?.left ?? []; R.people = j?.people ?? []; R.asks = j?.asks ?? { to: [], from: [] }; const g = j?.given ?? j?.mine; R.given = g?.ids?.length ? g : null; R.own = j?.own?.length ? { by: app.me()?.username, ids: j.own } : null; R.lists = (j?.lists ?? []).map(l => ({ ...l, key: `n:${l.own}|${l.name}` }));
+  const F = j?.friends ?? R.lists.filter(l => l.from).map(l => ({ name: l.from, ids: l.ids })), of = new Set(F.flatMap(f => f.ids)); R.friends = F.map(f => ({ ...f, key: 'f:' + f.name })); R.plain = j?.plain ?? every().filter(i => !of.has(i)); pickList();
+};
+const every = () => [...new Set([...R.given?.ids ?? [], ...R.own?.ids ?? []])];
+// 'all': everything of this person. 'mine': without what is of friends. 'f:...': of one friend. 'n:...': one list with a name.
+export const listOf = k => k === 'all' ? { ids: every() } : k === 'mine' ? { ids: R.plain } : R.friends.find(f => f.key === k) ?? R.lists.find(l => l.key === k) ?? null;
+// Reading is only about the person's own lists, also for someone who may see everything. Without a list there is nothing to read. k: read only that one.
+export function pickList(k) { if (k) R.view = k; if (!listOf(R.view)) R.view = 'all'; R.mine = listOf(R.view); if (k) arrange(); }
+// The meters of a page: a list of this person, 'everyone', or 'u:<number>' for one reader.
+export function metersFor(whose) {
+  if (whose === 'everyone') return R.meters; const ids = new Set((whose.startsWith('u:') ? R.people.find(p => p.id === +whose.slice(2)) : listOf(whose))?.ids ?? []), any = new Set(every());
+  return R.meters.filter(m => ids.has(m.id) || ['all', 'mine'].includes(whose) && !any.has(m.id) && ownPhoto(m));
+}
+const ownPhoto = m => !isDone(m) && m.vis?.me && m.vis.kind === 'photo';
 // The business in the house that a meter is for. When it is the whole place, the name is there already.
 export const shopOf = (m, u = find(m.a)) => { const b = m.business && u?.b?.find(b => Number(b.id) === m.business); return b && !b.w ? b.en || b.dv || '' : ''; };
 const mName = m => m.k === 'water' ? 'Water' : 'Electricity', full = m => { const k = mName(m); return [shopOf(m), k, m.l && m.l.toLowerCase() !== k.toLowerCase() && m.l].filter(Boolean).join(', '); }, unit = m => m.k === 'water' ? 'm³' : 'kWh';
 
 function arrange() {
   R.by = new Map(); const mine = R.queue.filter(q => q.user === app.me()?.username && !q.error && q.month === R.month && !!q.test === !!R.test), wait = new Map(mine.filter(q => !q.way).map(q => [q.meter, q])), later = new Map(mine.filter(q => q.way).map(q => [q.meter, q]));
-  const list = new Set(R.mine?.ids ?? []), named = !!R.mine?.name; for (const m of R.meters) { const q = wait.get(m.id); m.w = !!q; m.mine = list.has(m.id); m.q = q ?? null; const v = later.get(m.id); if (m.sv === undefined) m.sv = m.vis ?? null; m.vis = v ? { id: v.id, kind: v.way === 'access' ? 'access' : 'photo', at: v.at, photo: !!v.photo, value: v.value ? +v.value : null, back: v.back ? +v.back : null, reason: v.reason, note: v.note, by: v.user, me: true, q: v } : m.sv; if (!named && !isDone(m) && m.vis?.me && m.vis.kind === 'photo') m.mine = true; const L = R.by.get(m.a); if (L) L.push(m); else R.by.set(m.a, [m]); }
+  const list = new Set(R.mine?.ids ?? []), part = R.view !== 'all'; for (const m of R.meters) { const q = wait.get(m.id); m.w = !!q; m.mine = list.has(m.id); m.q = q ?? null; const v = later.get(m.id); if (m.sv === undefined) m.sv = m.vis ?? null; m.vis = v ? { id: v.id, kind: v.way === 'access' ? 'access' : 'photo', at: v.at, photo: !!v.photo, value: v.value ? +v.value : null, back: v.back ? +v.back : null, reason: v.reason, note: v.note, by: v.user, me: true, q: v } : m.sv; if (!part && ownPhoto(m)) m.mine = true; const L = R.by.get(m.a); if (L) L.push(m); else R.by.set(m.a, [m]); }
   // A photo that this person still has to confirm stays with them, also when its house left the list.
   redraw(); R.changed();
 }
@@ -54,6 +65,9 @@ export const flush = () => sending ??= (async () => {
   if (sent || R.queue.length) await loadQueue(); if (sent) { if (late) toast(sent === 1 ? 'Sent' : `${sent} sent`); loadMonth().catch(() => {}); } return sent;
 })();
 // Sends what waits, as soon as there is internet again.
+// Someone answered, or asks for something: the number in the menu follows, without loading the whole month.
+let asked = 0; export const lookAsks = async (wait = 0) => { if (!R.open || !R.month || document.hidden || app.offline() || !app.can('meter-reading.view') || Date.now() - asked < wait) return; asked = Date.now(); try { const a = await api('GET', 'x/meter-reading/asks', null, { silent: true }); if (R.month === thisMonth()) { R.asks = a; app.badges(); } } catch { } };
+setInterval(() => lookAsks(), 180000); document.addEventListener('visibilitychange', () => lookAsks(30000));
 const mayRead = () => R.open && (app.can('read') || waiting().length > 0);
 addEventListener('online', () => mayRead() && flush()); document.addEventListener('visibilitychange', () => { if (!document.hidden && mayRead() && waiting().length) flush(); }); setInterval(() => { if (mayRead() && !document.hidden && waiting().some(q => !q.error)) flush(); }, 45000);
 

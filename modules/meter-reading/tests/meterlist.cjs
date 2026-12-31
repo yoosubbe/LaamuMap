@@ -27,7 +27,8 @@ async function computer(b) {
   await g.evaluate(() => app.mode('meters')); await g.waitForTimeout(1500); await g.pic('mode'); 
 }
 async function others(b) {
-  const g = await open(b, 'owner01', 'own-pass-99', 390, 844, 'x'); await g.list(); await g.pic('reader'); await g.wideOk('large text'); ok('no plus', await g.locator('.add6').count() === 0); await g.click('#page .lin >> nth=0'); await g.waitForSelector('.tiles'); await g.pic('reader one'); ok('no buttons', !/Edit|Move to|Delete|Take off|Contact/.test(await g.page9()), await g.page9());
-  const w = await open(b, 'plain01', 'own-pass-99', 1280, 800); const m = await w.api('GET', 'me').catch(() => null); await w.list().catch(() => {}); await w.pic('plain');
+// Who only looks sees every meter and changes nothing. Who reads gets only their own lists there.
+  const g = await open(b, 'plain01', 'own-pass-99', 390, 844, 'x'); await g.list(); await g.pic('only looks'); await g.wideOk('large text'); ok('no plus', await g.locator('.add6').count() === 0); await g.click('#page .lin >> nth=0'); await g.waitForSelector('.tiles'); await g.pic('only looks, one'); ok('no buttons', !/Edit|Move to|Delete|Take off|Contact/.test(await g.page9()), await g.page9());
+  const r = await open(b, 'owner01', 'own-pass-99', 390, 844); await r.list().catch(() => {}); ok('a reader: only the own lists', !await r.locator('.all6').count() && /^All meters/m.test(await r.page9()) && !/With house|Edit|Move to/.test(await r.page9()), await r.page9()); await r.pic('reader');
 }
 (async () => { const b = await chromium.launch(); await Promise.all([phone, computer, others].filter(f => !process.env.ONLY || f.name === process.env.ONLY).map(f => f(b).catch(e => ok(f.name, false, e.message)))); await b.close(); console.log(bad ? `${bad} BAD` : 'ALL OK'); process.exit(bad ? 1 : 0); })();

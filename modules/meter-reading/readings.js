@@ -8,6 +8,7 @@ import { numberOf, serialOf, choose, agreed, whole } from './dial.js';
 import { sampleRoutes } from './samples.js';
 import { trialRoutes } from './trial.js';
 import { dashRoutes } from './dash.js';
+import { friendRoutes } from './friends.js';
 import { can, whereSql, at, workbook, bareJpeg, okPlace, toLl, distance, location, businesses } from './kit.js';
 import { LOC, here, islands } from './island.js';
 const ZONE = 5 * 3600e3; // Maldives time
@@ -24,7 +25,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ALL9 = ['meter-reading.all', 'check', 'assign', 'meter-reading.report'];
 export const seesAll = (u, isle) => ALL9.some(r => can(u, r, isle)) || can(u, 'meters', isle) && !can(u, 'read', isle);
 export const seesSql = (u, m = 'm') => `(${[...ALL9.map(r => here(u, r, m)), `${here(u, 'meters', m)} AND NOT ${here(u, 'read', m)}`].join(' OR ')})`;
-const onList = (u, meter) => `EXISTS(SELECT 1 FROM reading_lists WHERE user_id=${Number(u.id)} AND meter_id=${meter} AND month>='${monthOf()}-01')`;
+export const onList = (u, meter) => `EXISTS(SELECT 1 FROM reading_lists WHERE user_id=${Number(u.id)} AND meter_id=${meter} AND month>='${monthOf()}-01')`;
 export const hidden = (u, meter = 'm.id') => `(NOT coalesce(${seesSql(u)},false) AND NOT ${onList(u, meter)})`;
 // Readings of one meter, newest first, with everything the history needs.
 export const historySql = (lim, user) => `SELECT coalesce(json_agg(json_build_object('id',x.id,'m',to_char(x.month,'YYYY-MM'),'v',x.value::float,'back',x.back::float,'at',x.taken_at,'by',x.by,'s',x.status,'late',x.late,'why',x.reason,'lat',x.lat,'lng',x.lng,'nl',x.no_location_reason,'photo',x.photo_file IS NOT NULL,'cb',x.cb,'f',x.flags) ORDER BY x.month DESC,x.taken_at DESC),'[]')
@@ -53,7 +54,7 @@ export function readingRoutes(app) {
   const listed = async (t, user, meter, M) => (await t('SELECT 1 FROM reading_lists WHERE user_id=$1 AND meter_id=$2 AND month=$3 LIMIT 1', [user, meter, M])).length > 0;
   const give = (res, file) => { const f = file && path.join(dir, file); need(f && fs.existsSync(f), 'The photo was not found.', 404); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' }); fs.createReadStream(f).pipe(res); return res; };
   const month = v => { v = v || monthOf(); need(/^20\d\d-(0[1-9]|1[0-2])$/.test(v), 'Choose a month.'); return v + '-01'; };
-  const S9 = sampleRoutes(app), T = trialRoutes(app, { UUID, okTime, parse, second, place9, picture, monthOf, REASONS }); dashRoutes(app, T);
+  const S9 = sampleRoutes(app), T = trialRoutes(app, { UUID, okTime, parse, second, place9, picture, monthOf, REASONS }), F9 = friendRoutes(app, T); dashRoutes(app, T);
   // Everything a reader needs for the month, also kept on the phone for work without internet.
   on('GET', 'month', at(['read', 'check', 'assign', 'meter-reading.all', 'meter-reading.report', 'meter-reading.dash']), async ({ user, url }) => {
     const M = month(url.searchParams.get('m')), all = await q('SELECT l.meter_id::int id,u.username by,l.own,l.name,l.taken_from f FROM reading_lists l LEFT JOIN users u ON u.id=l.given_by WHERE l.user_id=$1 AND l.month=$2', [user.id, M]), given = all.filter(x => !x.own), own = all.filter(x => x.own), every = seesAll(user, 'any'), now = M === monthOf() + '-01';
@@ -69,7 +70,7 @@ export function readingRoutes(app) {
     const left = now ? await q(`SELECT v.id,v.meter_id::int meter,to_char(v.month,'YYYY-MM') AS month,v.taken_at at,v.photo_file IS NOT NULL photo,v.value::float AS value,v.back::float AS back,u.username by,(v.added_by=$2) me,p.value::float lv,p.back::float lb,m.net,m.list_name ln,to_char(p.month,'YYYY-MM') lm,p.taken_at la,m.address_id a,m.kind k,m.label l,m.meter_number no,m.fee,m.business::int FROM meter_reading_visits v JOIN meters m ON m.id=v.meter_id AND m.active AND m.address_id IS NOT NULL JOIN users u ON u.id=v.added_by
       LEFT JOIN LATERAL (SELECT value,back,month,taken_at FROM counted WHERE meter_id=m.id AND month<v.month ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) p ON true WHERE v.kind='photo' AND v.done_at IS NULL AND v.month<$1 AND ${here(user, 'meters')} AND (${seesSql(user)} OR v.added_by=$2) ORDER BY v.taken_at LIMIT 500`, [M, user.id]) : []; for (const m of left) { m.lv = whole(m.lv, m.k); m.lb = whole(m.lb, m.k); }
     const people = every ? await q(`SELECT u.id::int,u.username name,array_agg(DISTINCT l.meter_id::int) ids FROM reading_lists l JOIN users u ON u.id=l.user_id JOIN meters m ON m.id=l.meter_id AND m.active AND m.address_id IS NOT NULL WHERE l.month=$1 AND ${here(user, 'meters')} AND ${seesSql(user)} GROUP BY 1,2 ORDER BY lower(u.username)`, [M]) : undefined;
-    const out = { month: M.slice(0, 7), all: every, meters, left, people, given: given.length ? { by: given[0].by, ids: given.map(x => x.id) } : null, own: own.map(x => x.id), lists: Object.values(all.filter(x => x.name).reduce((o, x) => { (o[`${x.own}|${x.name}`] ??= { own: x.own, name: x.name, from: x.f, by: x.by, ids: [] }).ids.push(x.id); return o; }, {})) };
+    const out = { month: M.slice(0, 7), all: every, meters, left, people, given: given.length ? { by: given[0].by, ids: given.map(x => x.id) } : null, own: own.map(x => x.id), asks: now ? await F9.asks(user) : undefined, friends: Object.entries(all.filter(x => x.f).reduce((o, x) => { (o[x.f] ??= new Set()).add(x.id); return o; }, {})).map(([name, S]) => ({ name, ids: [...S] })), plain: [...new Set(all.filter(x => !x.f).map(x => x.id))], lists: Object.values(all.filter(x => x.name).reduce((o, x) => { (o[`${x.own}|${x.name}`] ??= { own: x.own, name: x.name, from: x.f, by: x.by, ids: [] }).ids.push(x.id); return o; }, {})) };
     // Only a phone that knows test mode asks for it. An older one goes on with the real readings.
     const test = now && url.searchParams.get('t') === '1' ? await T.state() : null; return test ? { ...await T.month(out, user, M), test } : out;
   });

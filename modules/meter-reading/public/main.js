@@ -1,10 +1,10 @@
 // Meter reading: the three ways to use the map (Read, Check, Meters), the pages, and what a house shows.
 import { h, icon, api, toast, form, input, select, card, row, item, tag, btn, page, closePage, ask, clean, safe, when, monthName, num, colorField, sees, M, view, find, show, boxOf, toScreen, pad, title, app } from '../../kit.js';
 import { R, STATES, stateOf, stateName, stateTone, whyOf, accessPage, kindOf9, said, usedOf, sentOf, listName, second, valueName, costOf, totalOf, mayFix, fixPage, money, loadMonth, loadQueue, flush, waiting, status, needsCheck, isDone, readPage, waitPage, meterName, meterUnit, thisMonth, mineOf, tally } from './read.js';
-import { toConfirm, confirmPage, photoOf, ownPage } from './list.js';
+import { toConfirm, confirmPage, photoOf, ownPage, listPage } from './list.js';
 import { everyPanel, enterEvery, mineNow } from './every.js';
 import { metered, loadMetered, enterMeters, forgetMeters, metersPanel, meterCard, missing, houseRows, named } from './meters.js';
-import { walkPanel, startWalk, goStraight, closest } from './walk.js';
+import { walkPanel, startWalk, goStraight, closest, onlyThis, showAll } from './walk.js';
 import { between } from './bill.js';
 import { historyCard, together, latest } from './history.js';
 import { housesPage, housesChanged } from './houses.js';
@@ -23,7 +23,7 @@ const readFill = u => { const t = status(u.id); return t ? colorOf(t) : null; },
 // The colours themselves are in the bar of the list. Here is only what is out of the ordinary.
 function readChips() {
   const W = app.wide() ? 0 : waiting().length;
-  return [R.test && h('.legend.on8', { role: 'status' }, 'Test mode'), app.offline() && h('.legend.off', {}, icon('off', 18), 'No internet'), W > 0 && h('button.legend', { type: 'button', onclick: () => waitPage() }, icon('up', 18), `${W} waiting to send`)];
+  return [app.now() === 'read' && !app.wide() && onlyThis() && h('button.legend', { type: 'button', dir: 'auto', onclick: showAll }, icon('list', 18), onlyThis()), R.test && h('.legend.on8', { role: 'status' }, 'Test mode'), app.offline() && h('.legend.off', {}, icon('off', 18), 'No internet'), W > 0 && h('button.legend', { type: 'button', onclick: () => waitPage() }, icon('up', 18), `${W} waiting to send`)];
 }
 let pen = null; const penOf = () => on('check') || on('fields') ? pen ??= h('button.link.pen8', { type: 'button', onclick: () => readingColors() }, icon('pen', 15), 'Change the colours') : null;
 const openHistory = safe(async (u, id, back) => { const at = M.sel, a = await api('GET', 'address/' + u.id); if (M.sel !== at) return; clean(); historyCard(u, a.meters, id, { sheet: k => app.sheet(k), back: back ?? (() => app.open(u, false, true)), again: x => openHistory(u, x, back), can, offline: app.offline() }); });
@@ -82,11 +82,12 @@ const monthPage = safe(async (m = thisMonth()) => {
 
 
 // The same page as "Get my list", straight from the menu.
-const uploadPage = safe(async () => { if (app.offline()) return toast('This needs internet.'); if (!R.month) await loadMonth(); await ownPage(u => app.openHouse(u), true); });
+const uploadPage = safe(async () => { if (app.offline()) return toast('This needs internet.'); if (!R.month) await loadMonth(); await ownPage(undefined, true); });
+const mylistPage = safe(async () => { await loadMonth(); listPage(); });
 
 /* ---------- what the map gets from this module ---------- */
 export default function start() {
-  Object.assign(R, { open: true, month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], view: 'all', colors: {}, test: null }); forgetMeters();
+  Object.assign(R, { open: true, month: null, meters: [], by: new Map(), queue: [], last: null, prices: null, mine: null, given: null, own: null, lists: [], friends: [], plain: [], asks: { to: [], from: [] }, view: 'all', colors: {}, test: null }); forgetMeters();
   R.changed = () => { app.chips(); if (['read', 'check'].includes(app.now())) { app.base(); app.panel(); } app.badges(); };
   return {
     modes: [
@@ -94,6 +95,7 @@ export default function start() {
       { id: 'check', name: 'Progress of everyone', about: 'Who has read what this month', icon: 'bars', can: sees9, fill: u => { const t = mineNow(u.id); return t === 'check' ? '#a9b8c2' : t && colorOf(t); }, short: 'Everyone', chips: readChips, panel: () => everyPanel(can('meter-reading.report') && monthPage, penOf()), card: u => can('check', u) && needsCheck(u.id) ? checkCard(u) : everyCard(u), enter: () => { enterEvery(); return loadMonth(); } },
       { id: 'meters', name: 'Add meters', short: 'Meters', about: 'Put a meter on a house', icon: 'bolt', can: () => can('addmeters'), fill: u => metered[u.id] ? '#c9deec' : u.h && can('addmeters', u) ? '#fff3d6' : null, chips: () => h('.legend', {}, key('#c9deec', 'Has a meter'), key('#fff3d6', 'No meter yet')), panel: metersPanel, card: meterCard, enter: enterMeters }],
     pages: [
+      { id: 'mylist', after: 'read', icon: 'list', name: 'My reading list', about: 'What is left, with Excel', can: () => can('meter-reading.view'), open: () => mylistPage(), badge: () => R.asks.to.filter(a => a.state === 'waiting').length },
       { id: 'dash', after: 'read', icon: 'chart', name: 'Dashboard', about: 'Numbers and charts', can: () => can('meter-reading.dash'), open: () => dashPage() },
       { id: 'test', after: 'read', icon: 'spin', name: 'Test mode', about: 'Switch it on or off', can: () => can('meter-reading.test'), open: () => trialPage(), badge: () => R.test ? 'On' : 0 },
       { id: 'upload', after: 'read', icon: 'scan', name: 'Upload my list', about: 'Sheet, photo, Excel or PDF', can: () => can('meter-reading.mylist'), open: () => uploadPage() },

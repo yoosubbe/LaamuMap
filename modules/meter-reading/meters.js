@@ -1,5 +1,5 @@
 // The meters of a house, and what happens to them when a house moves.
-import { monthOf, hidden } from './readings.js';
+import { monthOf, hidden, seesSql, onList } from './readings.js';
 import { can, at, houses, businesses } from './kit.js';
 import { here, islands } from './island.js';
 import { CODE, CODE_COLS } from './codes.js';
@@ -121,8 +121,9 @@ export function meterRoutes({ on, need, str, q, tx, log, hear, saveSetting }) {
     await log(t, user, L.length === 1 ? 'Meter removed' : 'Meters removed', L.length === 1 ? L[0].house ?? 'No house' : `${L.length} meters`, Object.fromEntries(L.map(x => ['meter ' + x.id, `${x.kind}, ${x.label}, ${x.no}, ${x.house ?? 'No house'}`])), {}); return { removed: L.length };
   }));
   // Every meter with its last reading that counts, for the lists of meters. The screen knows the names of the houses.
+  // Who only reads gets the meters of their own lists, those of friends too, and no others.
   on('GET', 'meters', at(['meter-reading.list', 'addmeters']), ({ user }) => q(`SELECT m.id::int,m.address_id a,m.kind,m.label,m.meter_number number,m.sub,m.fee,m.ctype,${CODE_COLS},(m.code_name IS NOT NULL OR m.code_category IS NOT NULL) AS own,m.net,m.look,m.list_name ln,m.business::int,CASE WHEN ${here(user, 'contacts')} THEN m.phone END phone,${hidden(user)} hid,CASE WHEN ${hidden(user)} THEN NULL ELSE r.value::float END v,CASE WHEN ${hidden(user)} THEN NULL ELSE r.back::float END back,CASE WHEN ${hidden(user)} THEN NULL ELSE to_char(r.month,'YYYY-MM') END AS month FROM meters m ${CODE}
-    LEFT JOIN LATERAL (SELECT value,month,back FROM counted WHERE meter_id=m.id ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) r ON true WHERE m.active AND (${here(user, 'meter-reading.list')} OR ${here(user, 'addmeters')}) ORDER BY m.address_id,m.kind,m.id`));
+    LEFT JOIN LATERAL (SELECT value,month,back FROM counted WHERE meter_id=m.id ORDER BY month DESC,(status='accepted') DESC,taken_at DESC LIMIT 1) r ON true WHERE m.active AND (${here(user, 'meter-reading.list')} OR ${here(user, 'addmeters')}) AND (${[seesSql(user), ...[EDIT, MOVE, DELETE, 'addmeters'].map(r => here(user, r)), onList(user, 'm.id')].join(' OR ')}) ORDER BY m.address_id,m.kind,m.id`));
   on('GET', 'metered', at(['addmeters', 'assign', 'read']), ({ user }) => q(`SELECT address_id a,array_agg(id::int ORDER BY id) m FROM meters m WHERE active AND address_id IS NOT NULL AND ${here(user, 'meters')} GROUP BY 1`).then(r => Object.fromEntries(r.map(x => [x.a, x.m]))));
 
   // Another part of the app moves, joins or removes houses. Everything here runs inside the same change.
