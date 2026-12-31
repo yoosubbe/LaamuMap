@@ -9,6 +9,9 @@ The newest is on top. A module writes in its `module.json`, under `kit`, which v
 ## 1.12.0
 Made together with LaamuMaps 2.30.0. Modules keep working.
 - **Green zone:** the mark of a house (`u.st`, `addresses.mark`) can also be `'zone'`. Section 4.
+- **On a computer the buttons of a module stand in a column at the left** and stay open. `--l` and `map.pad.l` are larger then: put something at the left edge with `var(--l)`, never at a fixed place.
+- **The first page:** a group or a person can start with a button of your module. Its key is kept, so never change the `id` of a mode or page. A right with `menu` in `module.json` puts it in that list by itself.
+- `localStorage` has `away` = 1 for someone who saw the card for people outside the map. Tests with a phone at sea set it.
 
 ## 1.11.0
 Made together with LaamuMaps 2.27.0: one bar on top of a computer, and more types of businesses. Modules keep working.
