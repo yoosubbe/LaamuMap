@@ -29,7 +29,7 @@ with sync_playwright() as p:
         g.evaluate("async i=>{const v=document.querySelector('script[src*=app]').src.replace(/[^/]+$/,'');const m=await import(v+'mods.js');m.app.openHouse?.((await import(v+'map.js')).find(i))}", I[0]); g.wait_for_timeout(900)
         if not g.query_selector('.mk3'):
             e = g.query_selector('text=Edit address') or g.query_selector('text=Edit'); e and e.click(); g.wait_for_timeout(700)
-        T = g.evaluate("[...document.querySelectorAll('.mk3 button')].map(e=>[e.textContent,e.className,e.scrollWidth<=e.clientWidth+1,e.offsetHeight])"); ok(name + ': four choices, the right one is on', [t[0] for t in T] == ['Lived in', 'Under construction', 'Empty plot', 'Green zone'] and 'on' in T[3][1] and all(t[2] and t[3] >= 48 for t in T), T)
+        T = g.evaluate("[...document.querySelectorAll('.mk3 button')].map(e=>[e.textContent,e.className,(()=>{const r=document.createRange();r.selectNodeContents(e);return r.getBoundingClientRect().right<=e.getBoundingClientRect().right-3})(),e.offsetHeight])"); ok(name + ': four choices, the right one is on', [t[0] for t in T] == ['Lived in', 'Under construction', 'Empty plot', 'Green zone'] and 'on' in T[3][1] and all(t[2] and t[3] >= 48 for t in T), T)
         if SH: g.screenshot(path=f'{SH}/zone-{name}-edit.png')
         ok(name + ': no errors', not errs, errs); c.close()
     b.close()
