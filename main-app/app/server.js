@@ -40,6 +40,7 @@ import { statsRoutes, counting } from './stats.js';
 import { islandRoutes, hiddenAt, islandsOf, others, detailsOf, spotOf, finder, SHOWN, isleSql, sight } from './islands.js';
 import { seedGan, cleanGan, vergeGan, ganRoutes } from './gan.js';
 import { seedIsles, fixPatch } from './isles.js';
+import { seoRoutes, HOME as SEO, ATOLL } from './seo.js';
 import { nameRoutes, fixNames } from './names.js';
 import { okPlace, metresPerUnit } from './public/geo.js';
 import { pack } from './public/pack.js';
@@ -416,6 +417,8 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   svgRoutes({ dataDir, colors: async () => colorsOf(await setting('map_colors')), on, need, q, tx, log, host, location: async () => (await q('SELECT name FROM locations ORDER BY position LIMIT 1'))[0]?.name ?? 'Island', coastNow });
   const share = shareRoutes({ q, setting, revision: Object.assign(() => rev, { start: Date.now() }) });
 
+  const seo = seoRoutes({ on, need, q, tx, log, save, setting, changed, revision: () => rev, config, hostOf, isHttps, calm });
+
   // Sign-in page: title, note and logo. Everybody sees these before signing in.
   const logo = path.join(dataDir, 'logo.png');
   // What chat apps show when someone shares the address of the app (2.18.0): title, text and picture. A link to one house or shop has its own, see share.js.
@@ -502,6 +505,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
       }
       if (url.pathname.startsWith('/m/')) { calm(req, 60); const far = hostOf(req) === config.net?.host && isHttps(req); if (await move.serve(req, res, url, `${far ? 'https' : 'http'}://${far ? hostOf(req) : req.headers.host}`)) return; }
       need(req.method === 'GET', 'Not found.', 404);
+      if (await seo.serve(req, res, url.pathname)) return;
       const og = /^\/og\/([pb]\d+)\.png$/.exec(url.pathname);
       if (og) { calm(req, 300); const b = await share.picture(og[1]); need(b, 'Not found.', 404); res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' }); return res.end(b); }
       if (url.pathname === '/link.jpg') { calm(req, 300); need((await linkNow()).pic, 'Not found.', 404); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }); return void fs.createReadStream(linkPic).pipe(res); }
@@ -510,7 +514,8 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
         // The link preview needs full addresses. Only this server's own names are used.
         const own = [config.net?.host, tunnel.status().host].find(x => x && x === hostOf(req)) ?? config.net?.host, home = own ? `https://${own}` : '';
         if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=2592000');
-        const a = one && /^[pb]\d+$/.test(one[1]) ? await share.info(one[1]).catch(() => null) : null, L9 = a ? null : await linkNow(), S = { FILES: HEAD.map(f => `<link rel="modulepreload" href="/v/${BUILD}/${f}">`).join(''), NAME: a ? esc(a.title) : 'LaamuMaps', TITLE: esc(a ? a.title : L9.title), TEXT: esc(a ? a.text : L9.text), PLACE: esc(location.name), URL: `${home}${a ? '/h/' + a.id : '/'}`, IMAGE: `${home}${a ? a.image : L9.pic ? '/link.jpg?v=' + L9.pic : '/og.jpg'}`, HOME: home, BUILD };
+        const a = one && /^[pb]\d+$/.test(one[1]) ? await share.info(one[1]).catch(() => null) : null, L9 = a ? null : await linkNow(), G9 = one ? null : await seo.open(req), S = { FILES: HEAD.map(f => `<link rel="modulepreload" href="/v/${BUILD}/${f}">`).join(''), NAME: a ? esc(a.title) : G9 ? esc(SEO.title) + ' | LaamuMaps' : 'LaamuMaps', ABOUT: esc(G9 ? SEO.text : a ? a.text : L9.text), ROBOTS: G9 ? 'index,follow,max-image-preview:large' : 'noindex', SEO: G9 ? `<link rel="canonical" href="${G9.home}/">${G9.code ? `<meta name="google-site-verification" content="${esc(G9.code)}">` : ''}<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'LaamuMaps', alternateName: 'Laamu Atoll Map', url: G9.home + '/' })}</script>` : '', READ: G9 ? `<noscript><h1>Laamu Atoll Map</h1><p>${esc(SEO.text)}</p><p><a href="${ATOLL}">Laamu Atoll and its islands</a></p></noscript>` : '', TITLE: esc(a ? a.title : L9.title), TEXT: esc(a ? a.text : L9.text), PLACE: esc(location.name), URL: `${home}${a ? '/h/' + a.id : '/'}`, IMAGE: `${home}${a ? a.image : L9.pic ? '/link.jpg?v=' + L9.pic : '/og.jpg'}`, HOME: home, BUILD };
+        if (G9) res.removeHeader('X-Robots-Tag');
         res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => S[k] ?? ''));
       }
       const own2 = /^\/v\/(\w+)\/([\w-]+\.(?:js|css|webp))$/.exec(url.pathname); if (own2) need(own2[1] === BUILD, 'This version is not here any more.', 404);
@@ -525,6 +530,8 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
       const f = path.join(PUB, own2 ? own2[2] : url.pathname === '/app.js' ? 'old.js' : path.basename(url.pathname));
       need(fs.existsSync(f) && fs.statSync(f).isFile(), 'Not found.', 404);
       if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=2592000');
+      // The picture and the icon that stand beside a search result.
+      if (['/og.jpg', '/icon.svg', '/icon-192.png', '/icon-512.png'].includes(url.pathname) && await seo.open(req)) res.removeHeader('X-Robots-Tag');
       const H = { 'Content-Type': TYPES[path.extname(f)] ?? 'application/octet-stream', 'Cache-Control': own2 ? 'public, max-age=31536000, immutable' : url.pathname === '/app.js' ? 'no-store' : 'no-cache' };
       // The program is a quarter of its size on the way. It is made small once.
       if (own2 && !own2[2].endsWith('.webp') && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) { if (!small9.has(own2[2])) small9.set(own2[2], await gzip(fs.readFileSync(f), { level: 9 })); res.writeHead(200, { ...H, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); return void res.end(small9.get(own2[2])); }

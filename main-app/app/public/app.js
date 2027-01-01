@@ -505,4 +505,6 @@ addEventListener('online', () => { if (offline) boot(); }); addEventListener('of
 let width = innerWidth; addEventListener('resize', () => { if ($('lay')?.classList.contains('who9')) closeMenu(); if ((width >= 900) !== wide() && $('side').firstChild) { topBar(); side(false, true); base(); } width = innerWidth; });
 addEventListener('hashchange', () => { const u = find(linked()); if (u && M.sel !== u.id) openUnit(unitOf(u), true); });
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+// A page about one island (seo.js) opens the map on that island: /?island=4
+const isle9 = Number(new URLSearchParams(location.search).get('island')); if (Number.isInteger(isle9) && isle9 > 0) { store.set('isle', String(isle9)); history.replaceState(null, '', '/'); }
 boot().finally(() => { started = true; });

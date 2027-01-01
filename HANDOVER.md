@@ -554,6 +554,13 @@ His words (31 December 2026): "can you draw the other islands that i dont have a
 - Left to do: 8 islands have no name (A to H in `uninhabited-islands/2 Islands without a name.jpg`). He was asked. A name goes into `names.json` there.
 - Test: `tests/allislands.py`.
 
+## New in 2.31.0: Google Search
+His words (31 December 2026): "add seo meta and everything that needs for google an search engines to index this to appear high when people search laamu, or laamu atoll". He saw the sample and wrote "make it" (1 January 2027). Sample and notes: `found-on-google/` in the project files.
+- Until then every answer said `noindex`. Now `seo.js` opens `/`, `/laamu-atoll` and `/laamu-atoll/<island>`, only at the real web address, while the map is open to everyone and the switch is on (Settings, Google Search; setting `seo`).
+- The pages are plain HTML from the server. They list places by the icon of their category (`ICONS` in `seo.js`) and public businesses, without phone numbers. Never homes or places without a category, and no name with one of the two words that are never public.
+- `/robots.txt` forbids nothing on purpose: a search engine has to read `noindex` to obey it. `/sitemap.xml` lists the pages. `/?island=4` opens the map on that island.
+- Google Search Console: he pastes the line of Google in the same page. Not tried: the live site, and whether Cloudflare stops search engines.
+
 ## New in 2.29.2: the first link picture shows Laamu Atoll
 `public/og.jpg` is the whole atoll in 3D, with the credits of OpenStreetMap and Copernicus in it. He wrote "looks good" to it (31 December 2026). A picture that he chose in Settings, Link picture and text, wins over it. How it was made: `laamu-link-picture/` in the project files.
 
