@@ -4,6 +4,7 @@ import { within, onEdge } from './cut.js';
 import { mouths, onBeach } from './joint.js';
 import { metresPerUnit, fromLl } from './geo.js';
 import { KIND, CELL, cellOf, kindOf, HOUSEKIND, levelsOf, levelFor } from './kinds.js';
+import { stamp } from './mark.js';
 import { beside, closest, openShape, ownShore } from './measure.js';
 export const M = { shapes: [], driven: [], words: [], byId: new Map(), places: new Map(), loose: new Map(), biz: new Map(), roads: [], units: [], cats: [], sel: null, picks: null, hits: new Set(), only: null, onlyCat: null, icons: levelsOf(), work: () => false, fill: () => null, fade: null, guest: () => false, dots: false, preview: false, layer: 'my', place: null, islands: [], maxZoom: 20, nets: [], line: null, z: 1 };
 const cv = $('map'), g = cv.getContext('2d'); let off = document.createElement('canvas'), o = off.getContext('2d'), off2 = null;
@@ -350,8 +351,6 @@ function render1() {
   if (M.mark9) stamp(o, d, P, k, L, T, R, B);
   o.setTransform(1, 0, 0, 1, 0, 0); if (stale) { back = null; wait9 = performance.now() + 600; setTimeout(kick, 650); } stale = false; drawn = performance.now();
 }
-// The name of the app, very light, on what people see without signing in. It stays at its place on the map.
-function stamp(c, d, P, k, L, T, R, B) { const n = 2 ** Math.round(Math.log2(330 / k)); c.fillStyle = '#26343f'; c.globalAlpha = .06; c.font = '700 21px Figtree,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let i = Math.floor(L / n); i <= R / n; i++) for (let j = Math.floor(T / n * 2); j <= B / n * 2; j++) { const [x, y] = P((i + (j & 1) / 2) * n, j * n / 2); c.setTransform(d, 0, 0, d, x * d, y * d); c.rotate(-.42); c.fillText('LaamuMaps', 0, 0); } c.globalAlpha = 1; }
 // A small picture of the whole island lies behind it, so fast moves never show an empty edge.
 // It takes a moment to draw, so that waits until the map itself is there.
 let back = null, drawn = 0, wait9 = 0;
