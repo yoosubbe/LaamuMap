@@ -1,4 +1,4 @@
-// The watermark: a light text or logo over the map, for people who are not signed in. Changed in Settings, Watermark (the update after 2.31.0).
+// The watermark: a light text or logo over the map, for people who are not signed in. Changed in Settings, Watermark (2.32.0).
 export const FIRST = { on: true, kind: 'text', text: 'LaamuMaps', a: 6, logo: null };
 export const logoAt = v => '/api/watermark/logo?v=' + v;
 let now = FIRST, pic = null;

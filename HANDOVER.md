@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 1 January 2027. Newest version: **2.31.0**, with Meter reading 1.14.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 1 January 2027. Newest version: **2.32.0**, with Meter reading 1.14.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -504,6 +504,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.29.2 | The picture of shared links shows the whole atoll in 3D |
 | 2.30.0 | Green zone, uninhabited islands, a first page for groups and people, a card for people outside the map, a column of buttons on a computer, reading lists |
 | 2.31.0 | Google Search: a page about Laamu Atoll and one for each open island |
+| 2.32.0 | Watermark in Settings: own text or logo, opacity, on or off |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
@@ -569,7 +570,7 @@ His words (31 December 2026): "add seo meta and everything that needs for google
 His words (30 December 2026, with a picture): "this should join causeway to fonadhoo".
 The beach of the Fonadhoo drawing was painted all around it, so also across the end of the causeway. It was there before 2.23.0, the bending did not cause it. `public/joint.js` works out the piece of road that goes over the beach (`mouths`: as wide as the end of the drawing on one side, as the causeway on the other; `onBeach`: where the causeway only runs beside the drawing). It is worked out from how both lie now, so it stays joined after any move, drive or new width. Nothing in the drawing or the database changes. Only Fonadhoo has a beach of its own; the other places where islands join were fine. Tests: `joint.mjs`, `joint.py`.
 
-## Built for the update after 2.31.0: the watermark
+## New in 2.32.0: the watermark
 His words (1 January 2027): "i don't like how laamumaps watermark showing on the map, make a settings for it, opacity slider, editable text or a logo for it". Sample: `watermark/` in the project files, then "build".
 - Settings, Map, "Watermark" (right `settings`): on or off (our addition), own text (40 letters, English or Dhivehi) or a logo, opacity 1 to 50 %. A small picture above changes along. Until he changes it, it stays "LaamuMaps" at 6 %.
 - `public/mark.js` draws it (`stamp`, moved out of `map.js`), the page is `markPage` in `public/colors.js`. Server: setting `watermark`, `mark.png` in the data folder (also taken along by "Move to another server"), `GET/PUT watermark`, `GET watermark/logo`. `GET state` sends it as `mark`, only to people who see the map without signing in, free accounts too.

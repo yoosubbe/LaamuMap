@@ -1,4 +1,4 @@
-# The watermark in Settings (the update after 2.31.0). On a new map after setup_fresh.py. SHOT=<folder> saves pictures.
+# The watermark in Settings (2.32.0). On a new map after setup_fresh.py. SHOT=<folder> saves pictures.
 import base64,io,os,re,requests
 from PIL import Image,ImageDraw
 from playwright.sync_api import sync_playwright
