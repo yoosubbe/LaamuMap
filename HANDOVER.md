@@ -1,6 +1,6 @@
 # Handover: LaamuMaps
 
-Written 31 December 2026. Newest version: **2.30.0**, with Meter reading 1.14.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
+Written 1 January 2027. Newest version: **2.31.0**, with Meter reading 1.14.0 and Cables 1.4.0 inside. The owner's data now runs in the container, at https://maps.laamu.mv.
 
 Start here, then look in the folders:
 
@@ -503,6 +503,7 @@ The addresses of the server are in the code: search for `on('GET'`, `on('POST'` 
 | 2.29.1 | The causeway joins Fonadhoo without sand across the road |
 | 2.29.2 | The picture of shared links shows the whole atoll in 3D |
 | 2.30.0 | Green zone, uninhabited islands, a first page for groups and people, a card for people outside the map, a column of buttons on a computer, reading lists |
+| 2.31.0 | Google Search: a page about Laamu Atoll and one for each open island |
 | 2.18.0 | Settings in groups, the picture and text of a shared link, the long road between Kalaidhoo and Isdhoo. Module kit 1.8.0 |
 | 2.17.0 | Edit the map: move, round, split, join, remove and draw by hand, with a draft, Compare and Find faults. Module kit 1.7.3 (text only) |
 | 2.16.0 | Protection against copying and printing: the map goes to visitors in small pieces. Their numbers on the dashboard. Green strips on the main road of Gan. Module kit 1.7.2 (text only) |
