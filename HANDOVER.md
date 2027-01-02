@@ -1004,7 +1004,7 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 
 ## Noted for the next build (do not build until he writes "build")
 
-- **Meter numbers read on the phone.** His words: "keep it noted for next build" (2 January 2027). The phone reads the number in the browser, also without internet; each phone downloads about 5 MB once. If it is unsure, PaddleOCR on his server checks it when there is internet; without internet the person types it. A person still confirms every number. Photos of paper lists stay on the server. So far tried only on a computer with 3 drawn numbers, not on a real phone or real meter photos: he tries it on his iPhone before anyone relies on it. The plan is in the thread "Include PaddleOCR inside LaamuMaps". It belongs to the Meter reading module.
+- **Meter numbers read on the phone.** His words: "keep it noted for next build" (2 January 2027). The phone reads the number in the browser, also without internet; each phone downloads about 5 MB once. If it is unsure, PaddleOCR on his server checks it when there is internet; without internet the person types it. A person still confirms every number. Photos of paper lists stay on the server. So far tried only on a computer with 3 drawn numbers, not on a real phone or real meter photos: he tries it on his iPhone before anyone relies on it. The plan is section 22 of `modules/meter-reading/WISHES.md`, commit b07b9bb on `claude/project-thread-ox26jr` (merge it with that build). Two parts are in the main app: the security header of the page must allow WebAssembly, and `sw.js` needs an own cache for the reader files, so an update does not download them again. It belongs to the Meter reading module.
 
 ## Said "build", being built
 Nothing now.
