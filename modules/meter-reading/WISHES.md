@@ -236,3 +236,29 @@ His words, with "All meters" crossed out in the menu of a reader: "people should
 - It works inside the app only: no message goes to a phone that has the app closed. Needs internet.
 - Whoever sees everyone sees the lists of both. History gets a line for asked, accepted, rejected and taken back.
 - Samples: `lists-between-friends/` in the project files.
+
+## 22. Read the number on the phone itself (2 January 2027): noted for the next build, not built
+His words: "can you make it run on phones browser?", and after the plan below: "keep it noted for next build". So it goes in when he writes "build" for the next update. The screens stay the same, so there is no sample.
+
+**What he was told**
+- The number in the frame is read on the phone, also without internet. Today it has to be typed then. The person still confirms every number.
+- Not sure: with internet the server looks too (the same as now, with PaddleOCR). Without internet the person types it.
+- A phone that cannot run the reader uses the server, as now.
+- Photos of paper lists stay on the server: 12 MB more to download, and a full list could take minutes on a weak phone.
+- About 5 MB to download, once for each phone. He tests it on his iPhone before he relies on it.
+
+**Tried on 2 January**, headless Chromium on a computer, `ort.wasm.min.mjs` of onnxruntime-web 1.31.1 with one thread, and the code of `ocr/meter.mjs` with a canvas in place of the JPEG reader
+- 3 drawn numbers, 3 right. First photo 1.1 s, the next ones 0.6 s. With the processor slowed 4 times: 3.9 s and 2.5 s.
+- Paper list parts, slowed 4 times: 4.0 s for the first strip of 640 lines (with loading the model), 0.2 s a word, and every word is read twice.
+- Not tried: a real phone, Safari on an iPhone, real photos, memory on a weak phone.
+
+**To build**
+- Main app: the security header of the page (`default-src 'self'` in `server.js`) blocks WebAssembly; this was tested. It needs `script-src 'self' 'wasm-unsafe-eval'`. That is a change for the main app chat, with a line in the kit.
+- Files for the phone: `meter.onnx` (1.2 MB), `ort-wasm-simd-threaded.wasm` (14.8 MB, 3.8 MB with gzip), its `.mjs`, and `ort.wasm.min.mjs` (the file here now is for Node). Files from `public/` are sent without gzip, so these must be packed, or it is 16 MB.
+- `sw.js` saves everything again with each version and the install fails when one file fails. So do not put these files in its list: keep them in a cache of their own, named after their content, only for people with `read`, fetched in the background. Otherwise every update downloads them again. `sw.js` deletes every cache that is not its own, so it has to leave this one.
+- Share the reading code between `ocr/meter.mjs` and the phone, in a worker, so the screen does not freeze. `worker-src` falls back to `'self'`.
+- `choose` in `dial.js` must run on the phone with the same facts as on the server: the last reading, the usual use and the number of months. Check which of them `GET month` already sends. Test mode sends none, as now.
+- The small picture and what the app read still go to "Photos for training".
+- Test: `tests/frame.cjs` also with the internet off, with a browser that has no WebAssembly, and that an update does not download the reader again.
+
+**Maybe later:** PP-OCRv6 (June 2026, Apache 2.0) in place of the v3 models on the server. Compare them on his lists and photos first. Not asked for.
