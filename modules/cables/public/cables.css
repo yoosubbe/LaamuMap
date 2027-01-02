@@ -3,3 +3,11 @@
 .kn small{display:block;font-size:12px;font-weight:700;color:#5e3d00}
 /* choosing the kind of a new line */
 .kd{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px}.kd button{display:grid;justify-items:center;gap:2px;padding:8px 0 6px;border-radius:14px;background:var(--card2);box-shadow:0 0 0 1px var(--line);color:var(--c)}.kd small{font-size:12px;font-weight:650;color:var(--tx)}.kd .on{background:var(--c);color:#fff}.kd .on small{color:#fff}
+/* drawing: three switches, a number with minus and plus, more tools */
+.cables-tg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 11px}.cables-tg button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border-radius:14px;background:var(--card2);box-shadow:0 0 0 1px var(--line);font-size:13.5px;font-weight:650;color:var(--mt)}.cables-tg .on{background:#dfe8ee;color:#2f4b5d;box-shadow:0 0 0 1.5px var(--acc)}
+.cables-st{display:flex;align-items:center;gap:8px;margin:0 0 10px}.cables-st span{flex:1;font-size:14.5px;font-weight:600}.cables-st button{width:44px;height:44px;flex:none;border-radius:50%;background:var(--card2);box-shadow:0 0 0 1px var(--line2);display:grid;place-items:center}.cables-st button:disabled{opacity:.4}.cables-st b{min-width:68px;text-align:center;font-size:16px;white-space:nowrap}
+.cables-ad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 10px}.cables-ad button{display:flex;align-items:center;gap:8px;min-height:46px;padding:6px 12px;border-radius:15px;background:var(--card2);box-shadow:0 0 0 1px var(--line);font-size:13.5px;font-weight:650;text-align:left;color:inherit}
+.qs.cables-g{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}
+/* two numbers beside each other, so the card leaves room for the map on a phone */
+.cables-two{display:flex;gap:18px}.cables-two .cables-st{flex:1;flex-wrap:wrap;gap:4px 0;justify-content:space-between}.cables-two .cables-st span{flex:0 0 100%;font-size:13px;color:var(--mt)}.cables-two .cables-st b{min-width:0;flex:1}
+.cables-in{margin:0 2px 12px;font-size:14px;line-height:1.45}.cables-in p{margin:0 0 3px}

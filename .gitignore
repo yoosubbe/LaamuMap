@@ -11,3 +11,7 @@ FonadhooMap-update-*.zip
 .DS_Store
 Thumbs.db
 __pycache__/
+# The drawings of Gan, made by tools/gan.mjs from files that are not public
+main-app/app/gan.json
+# The drawings of nine more islands, with names of houses, made by tools/isles.mjs from files that are not public
+main-app/app/isles.json

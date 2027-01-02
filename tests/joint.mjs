@@ -1,0 +1,14 @@
+// Where a causeway meets a drawing: no sand across the road, wherever the drawing or the causeway lies. Without a server: node tests/joint.mjs
+import { mouths, onBeach } from '../main-app/app/public/joint.js'; import { within, onEdge } from '../main-app/app/public/cut.js'; let bad = 0, n = 0; const ok = (t, y, x) => { n++; if (!y) { bad++; console.log('WRONG', t, JSON.stringify(x)?.slice(0, 300)); } };
+// An invented island whose end gets narrow, as wide as `wide` metres there. One step is half a metre.
+const m = .5, w = 24, isle = wide => { const h = wide / m / 2; return [[0, -300], [700, -120], [900, -60], [1000, -h], [1003, -h * .3], [998, h * .2], [1001, h], [900, 70], [700, 140], [0, 300]]; };
+const road = (dy, a) => Array.from({ length: 60 }, (_, i) => { const s = (i - 20) * 25; return [1000 + s * Math.cos(a), dy + s * Math.sin(a)]; }), poly = (P, x, y) => within(P, x, y) || onEdge(P, x, y).d < .6;
+const within2 = (a, b, p) => { const u = b[0] - a[0], v = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * u + (p[1] - a[1]) * v) / (u * u + v * v || 1))); return Math.hypot(p[0] - a[0] - u * t, p[1] - a[1] - v * t) < w / 2; };
+for (const wide of [8, 14, 20, 40]) for (const dy of [-60, -25, -8, .37, 8, 25, 60]) for (const deg of [-25, -10, 0, 10, 25]) for (const back of [false, true]) for (const turn of [false, true]) {
+  const R = isle(wide), P0 = road(dy, deg * Math.PI / 180), P = back ? [...P0].reverse() : P0, name = [wide, dy, deg, back, turn].join(' '), Q = turn ? [...R].reverse() : R; const M = mouths([Q], P, w, m), F = P0.slice(1).flatMap((q, i) => Array.from({ length: 50 }, (_, k) => P0[i].map((v, j) => v + (q[j] - v) * k / 50))), cut = F.filter((p, i) => i && within(R, ...F[i - 1]) !== within(R, ...p)).length; ok(name + ': one for every crossing', M.length === cut, [M.length, cut]); if (!M.length) continue;
+  // The beach is 16 steps to both sides of the edge. Nowhere on the road may it still show.
+  const H = onBeach([Q], P, w, m), sand = []; for (let i = 1; i < P0.length; i++) for (let k = 0; k < 10; k++) { const [a, b] = P0[i - 1], [c, d] = P0[i], l = Math.hypot(c - a, d - b), x = a + (c - a) * k / 10, y = b + (d - b) * k / 10; for (const s of [-.45, 0, .45]) { const p = [x - (d - b) / l * w * s, y + (c - a) / l * w * s]; if (onEdge(R, ...p).d < 16.5 && !within(R, ...p) && !M.some(o => poly(o.shape, ...p)) && !H.some(L => L.some((q, i) => i && within2(L[i - 1], q, p)))) sand.push(p.map(Math.round)); } } ok(name + ': no sand on the road', !sand.length, sand);
+  ok(name + ': nothing strange', M.every(o => o.shape.flat().every(Number.isFinite) && o.shape.every(p => Math.hypot(p[0] - 1000, p[1] - dy) < 700)));
+}
+ok('a road that stays on land', !mouths([isle(20)], [[100, 0], [500, 0]], w, m).length); ok('a road at sea', !mouths([isle(20)], [[1200, 0], [1500, 0]], w, m).length);
+console.log(bad ? `${bad} WRONG` : 'ALL OK', n); process.exit(bad ? 1 : 0);

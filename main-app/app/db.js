@@ -21,7 +21,7 @@ export async function open(opts) {
   const had = new Set((await q('SELECT name FROM migrations')).map(x => x.name));
   // 2.0.0 was tested coming from 1.9.0. An older map has to go to 1.9.0 first.
   if (had.has('001') && !had.has('008')) { await pool.end(); throw Error('This map is older than 1.9.0. Install update 1.9.0 first, then this one. Nothing was changed.'); }
-  const before = had.has('001') && !had.has('009') ? await countAll(q) : null;
+  const before = had.has('001') && !had.has('010') ? await countAll(q) : null;
   if (!had.has('001')) {
     await tx(async t => {
       await t(fs.readFileSync(here('001.sql'), 'utf8'));
@@ -82,6 +82,67 @@ export async function open(opts) {
     const now = new Map((await t('SELECT id,rights FROM users')).map(u => [u.id, u.rights])); for (const u of was) if (!u.rights.every(r => now.get(u.id)?.includes(r))) throw Error('The update would take away rights, so it was stopped.');
     if (before) nothingLost(before, await countAll(t));
   });
+  // 010: businesses, road names, divided blocks, two houses that are one. The road names come from the owner's own drawing.
+  if (!had.has('010')) await tx(async t => {
+    await t(fs.readFileSync(here('010.sql'), 'utf8')); const R = JSON.parse(fs.readFileSync(here('roads.json'), 'utf8'));
+    await t('INSERT INTO roads(name_en,name_dv,spots) SELECT e,d,s::jsonb FROM unnest($1::text[],$2::text[],$3::text[]) AS x(e,d,s)', [R.map(x => x.en || null), R.map(x => x.dv || null), R.map(x => JSON.stringify(x.s))]);
+    await t("INSERT INTO migrations(name) VALUES('010')"); if (before) nothingLost(before, await countAll(t));
+  });
+  // 011: houses that are lived in, under construction or empty.
+  if (!had.has('011')) await tx(async t => { await t(fs.readFileSync(here('011.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('011')"); if (before) nothingLost(before, await countAll(t)); });
+  // 012: blocks drawn by driving.
+  if (!had.has('012')) await tx(async t => { await t(fs.readFileSync(here('012.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('012')"); if (before) nothingLost(before, await countAll(t)); });
+  // 013: more islands. The coast comes from an open satellite picture.
+  if (!had.has('013')) await tx(async t => {
+    await t(fs.readFileSync(here('013.sql'), 'utf8')); const S = JSON.parse(fs.readFileSync(here('islands.json'), 'utf8'));
+    for (const i of S.islands) await t('INSERT INTO locations(id,name,position,name_dv,coast) VALUES($1,$2,$1,$3,$4) ON CONFLICT(id) DO UPDATE SET coast=$4', [i.id, i.name, i.dv, JSON.stringify(i.coast)]);
+    await t("INSERT INTO settings VALUES('reef',$1) ON CONFLICT DO NOTHING", [JSON.stringify(S.reef)]);
+    await t("INSERT INTO migrations(name) VALUES('013')"); if (before) nothingLost(before, await countAll(t));
+  });
+  // 014: roads drawn by driving.
+  if (!had.has('014')) await tx(async t => { await t(fs.readFileSync(here('014.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('014')"); if (before) nothingLost(before, await countAll(t)); });
+  if (!had.has('015')) await tx(async t => { await t(fs.readFileSync(here('015.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('015')"); if (before) nothingLost(before, await countAll(t)); });
+  if (!had.has('016')) await tx(async t => { await t(fs.readFileSync(here('016.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('016')"); if (before) nothingLost(before, await countAll(t)); });
+  if (!had.has('017')) await tx(async t => { await t(fs.readFileSync(here('017.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('017')"); if (before) nothingLost(before, await countAll(t)); });
+  if (!had.has('018')) await tx(async t => { await t(fs.readFileSync(here('018.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('018')"); if (before) nothingLost(before, await countAll(t)); });
+  if (!had.has('019')) await tx(async t => { await t(fs.readFileSync(here('019.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('019')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.10.1: names compared with a map of another source.
+  if (!had.has('020')) await tx(async t => { await t(fs.readFileSync(here('020.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('020')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.11.0: blocks that move by themselves.
+  if (!had.has('021')) await tx(async t => { await t(fs.readFileSync(here('021.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('021')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.12.0: the islands are open to everyone, places with a pin.
+  if (!had.has('022')) await tx(async t => { await t(fs.readFileSync(here('022.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('022')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.13.0: groups of people with islands.
+  if (!had.has('023')) await tx(async t => { await t(fs.readFileSync(here('023.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('023')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.15.0: statistics.
+  if (!had.has('024')) await tx(async t => { await t(fs.readFileSync(here('024.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('024')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.16.0: the pieces of the map, counted.
+  if (!had.has('025')) await tx(async t => { await t(fs.readFileSync(here('025.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('025')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.17.0: Edit the map.
+  if (!had.has('026')) await tx(async t => { await t(fs.readFileSync(here('026.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('026')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.19.0: islands in the statistics.
+  if (!had.has('027')) await tx(async t => { await t(fs.readFileSync(here('027.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('027')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.20.0: a right for every button, and single ticks for one person.
+  if (!had.has('028')) await tx(async t => { await t(fs.readFileSync(here('028.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('028')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.22.0: people stay signed in, and limits for devices.
+  if (!had.has('029')) await tx(async t => { await t(fs.readFileSync(here('029.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('029')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.23.0: drawings bend to the points and drives.
+  if (!had.has('030')) await tx(async t => { await t(fs.readFileSync(here('030.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('030')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.24.0: steps for each island, and a list of the changes of roads.
+  if (!had.has('031')) await tx(async t => { await t(fs.readFileSync(here('031.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('031')"); if (before) nothingLost(before, await countAll(t)); });
+  // 2.25.0: what moved by itself waits for a yes.
+  if (!had.has('033')) await tx(async t => { await t(fs.readFileSync(here('033.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('033')"); if (before) nothingLost(before, await countAll(t)); });
+  // Free accounts, and what somebody may use in one day.
+  if (!had.has('032')) await tx(async t => { await t(fs.readFileSync(here('032.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('032')"); if (before) nothingLost(before, await countAll(t)); });
+  if (!had.has('034')) await tx(async t => { await t(fs.readFileSync(here('034.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('034')"); if (before) nothingLost(before, await countAll(t)); });
+  // Every place can have its own level on the map.
+  if (!had.has('035')) await tx(async t => { await t(fs.readFileSync(here('035.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('035')"); if (before) nothingLost(before, await countAll(t)); });
+  // A logo has a size for far away and one for close by.
+  if (!had.has('036')) await tx(async t => { await t(fs.readFileSync(here('036.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('036')"); if (before) nothingLost(before, await countAll(t)); });
+  // 037: a plot can be a green zone.
+  if (!had.has('037')) await tx(async t => { await t(fs.readFileSync(here('037.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('037')"); if (before) nothingLost(before, await countAll(t)); });
+  // The first page for groups and people.
+  if (!had.has('038')) await tx(async t => { await t(fs.readFileSync(here('038.sql'), 'utf8')); await t("INSERT INTO migrations(name) VALUES('038')"); if (before) nothingLost(before, await countAll(t)); });
   return { q, tx, end: () => pool.end() };
 }
 

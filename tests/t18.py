@@ -6,9 +6,11 @@ def S(u,p):
 def ok(n,c,x=''):
   if not c:bad.append(n);print('BAD',n,str(x)[:600])
 a=S('admin01','admin-pass-1')
+# the number stands on the meters (Meter reading 1.2.0), or on the house (before)
+called=lambda d:any(m.get('phone') or m.get('contact') for m in d['meters']) or any(x['label']=='Contact number' and x['value'] for x in d['details'])
 # accounts of our own
 names={}
-for n,R in dict(owner01=['read'],taker01=['read'],adder01=['prelist','addmeters'],plain01=['meters']).items():
+for n,R in dict(owner01=['read','meter-reading.view','meter-reading.mylist','meter-reading.dash','meter-reading.list'],taker01=['read','meter-reading.view','meter-reading.mylist','meter-reading.dash','meter-reading.list'],adder01=['prelist','addmeters'],plain01=['meter-reading.list','meter-reading.houses']).items():
   U={u['username']:u for u in a.get(B+'users').json()}
   r=(a.put(B+'users/%d'%U[n]['id'],json=dict(rights=R,password='first-pass-1')) if n in U else a.post(B+'users',json=dict(username=n,password='first-pass-1',rights=R)));ok('acc '+n,r.ok,r.text)
   s=S(n,'first-pass-1');s.post(B+'password',json=dict(old='first-pass-1',password='own-pass-99'));names[n]=S(n,'own-pass-99')
@@ -57,11 +59,11 @@ C['rows'][0]['no']='99119999';T=a.post(B+'prelist/check',json=dict(rows=C['rows'
 C['rows'][0]['no']='99119990';T=a.post(B+'prelist/check',json=dict(rows=C['rows'],who='')).json();T['rows'][0]['fix']=True;r=save(a,T,who='').json();H={h['en']:h for h in a.get(B+'houses').json()['houses']};ok('fixed number',r['added']==0 and '99119990' in str(H['Test House']['nos']) and '99119999' not in str(H['Test House']['nos']),[r,H['Test House']])
 ok('name again',a.post(B+'prelist/check',json=dict(rows=C['rows'],who='',name='Northh Area 1')).json()['title']==name and 'title' not in a.post(B+'prelist/check',json=dict(rows=C['rows'],who='',name='Northh Area 3')).json())
 # privacy
-pub=requests.get(B+'map');j=pub.json();ok('public map',pub.ok and 'loose' not in j and 'Tombasee' not in pub.text,pub.status_code);ok('public house',requests.get(B+'address/'+H['Tombasee']['id']).status_code==404);ok('public houses',requests.get(B+'houses').status_code==401);v=S('basic01','own-pass-99') if False else None
-ok('plain sees names',any(x['en']=='Tombasee' for x in pl.get(B+'map').json()['loose']));ok('plain no contact','details' not in pl.get(B+'address/'+H['Tombasee']['id']).json());d=a.get(B+'address/'+H['Tombasee']['id']).json();ok('contact',any(x['label']=='Contact number' and x['value'] for x in d['details']) and len(d['meters'])==3,d)
+pub=requests.get(B+'map',headers={'X-App':'1'});j=pub.json();ok('public map',pub.ok and 'loose' not in j and 'Tombasee' not in pub.text,pub.status_code);ok('public house',requests.get(B+'address/'+H['Tombasee']['id']).status_code==404);ok('public houses',requests.get(B+'houses').status_code==401);v=S('basic01','own-pass-99') if False else None
+ok('plain sees names',any(x['en']=='Tombasee' for x in pl.get(B+'map').json()['loose']));ok('plain no contact','details' not in pl.get(B+'address/'+H['Tombasee']['id']).json());d=a.get(B+'address/'+H['Tombasee']['id']).json();ok('contact',called(d) and len(d['meters'])==3,d)
 # assign: to an empty plot, to a named one, and rename
 mp=a.get(B+'map').json();S0=[s for s in mp['shapes'] if not s['g'] and s['h']];nam=[s for s in S0 if s['en'] and s['en']!='Redbee'];emp=[s for s in mp['shapes'] if not s['g'] and not s['en'] and not s['dv'] and len(s['p'])<9];hid={k:v['id'] for k,v in H.items()}
-ok('assign right',mi.post(B+'houses/%s/assign'%hid['Tombasee'],json=dict(to=emp[0]['id'])).status_code==403);r=a.post(B+'houses/%s/assign'%hid['Tombasee'],json=dict(to=emp[0]['id']));ok('assign empty',r.ok,r.text);d=a.get(B+'address/'+emp[0]['id']).json();ok('moved',d['en']=='Tombasee' and len(d['meters'])==3 and any(x['label']=='Contact number' and x['value'] for x in d['details']),d);ok('old gone',a.get(B+'address/'+hid['Tombasee']).status_code==404);ok('public now',requests.get(B+'address/'+emp[0]['id']).json()['en']=='Tombasee')
+ok('assign right',mi.post(B+'houses/%s/assign'%hid['Tombasee'],json=dict(to=emp[0]['id'])).status_code==403);r=a.post(B+'houses/%s/assign'%hid['Tombasee'],json=dict(to=emp[0]['id']));ok('assign empty',r.ok,r.text);d=a.get(B+'address/'+emp[0]['id']).json();ok('moved',d['en']=='Tombasee' and len(d['meters'])==3 and called(d),d);ok('old gone',a.get(B+'address/'+hid['Tombasee']).status_code==404);ok('public now',requests.get(B+'address/'+emp[0]['id']).json()['en']=='Tombasee')
 q=nam[5];r=a.post(B+'houses/%s/assign'%hid['Pearl House'],json=dict(to=q['id']));ok('named asks',r.status_code==409,r.text);r=a.post(B+'houses/%s/assign'%hid['Pearl House'],json=dict(to=q['id'],name='same'));d=a.get(B+'address/'+q['id']).json();ok('same',r.ok and d['en']==q['en'] and len(d['meters'])>=1,[r.text,d['en'],q['en']])
 q2=nam[6];r=a.post(B+'houses/%s/assign'%hid['Pebble'],json=dict(to=q2['id'],name='new'));ok('rename',r.ok and a.get(B+'address/'+q2['id']).json()['en']=='Pebble',r.text);ok('twice',a.post(B+'houses/%s/assign'%q2['id'],json=dict(to=emp[1]['id'])).status_code==409)
 C=a.post(B+'prelist/check',json=dict(rows=rows,who='Hassaan')).json();ok('still known',C['unknown']==0 and sum(1 for h in C['houses'] if h.get('placed'))==3,[(h['name'],h.get('placed')) for h in C['houses'] if h.get('placed')])

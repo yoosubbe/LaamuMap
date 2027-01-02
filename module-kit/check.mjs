@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { KIT, HOOKS, newer, wrong } from '../main-app/app/manifest.js';
+import { RIGHTS as MAIN } from '../main-app/app/rights.js';
 const ROOT = path.join(import.meta.dirname, '..'), PUB = path.join(ROOT, 'main-app/app/public'), read = f => fs.readFileSync(f, 'utf8'), VERSION = JSON.parse(read(path.join(ROOT, 'main-app/app/package.json'))).version;
 const kitNames = new Set([...read(path.join(PUB, 'kit.js')).matchAll(/export \{([^}]+)\}/g)].flatMap(m => m[1].split(',').map(s => s.trim()))), CLIENT = /const HOOKS = \[([^\]]+)\]/.exec(read(path.join(PUB, 'mods.js')))[1].match(/\w+/g);
 const uiText = read(path.join(PUB, 'ui.js')), icons = new Set([...uiText.slice(uiText.indexOf('const I = {'), uiText.indexOf('export const icon')).matchAll(/[\s,{]([a-z][a-z0-9]*): ?'</g)].map(m => m[1]));
@@ -18,8 +19,11 @@ export function check(dir) {
   if (!bad.length && newer(KIT, man.kit)) note.push(`The kit is now ${KIT}, this module follows ${man.kit}. Read module-kit/CHANGES.md and bring the module up to date.`);
   for (const f of ['server.js', 'public/main.js', 'package.json']) if (!has(f)) bad.push(`${f} is missing.`);
   if (man.icon && !icons.has(man.icon)) bad.push(`There is no icon "${man.icon}".`);
+  if (man.tone && !['yellow', 'blue', 'green', 'slate', 'teal', 'orange', 'red'].includes(man.tone)) bad.push(`"${man.tone}" is not a tone. Take yellow, blue, green, slate, teal, orange or red.`);
   const first = ['meter-reading', 'cables'].includes(man.id); // these two are older than the kit and keep their old names
   if (!first) { for (const r of man.rights ?? []) if (!r.key.startsWith(man.id + '.')) bad.push(`The right "${r.key}" must start with "${man.id}.".`); if (man.addresses?.length) bad.push('"addresses" is only for the first two modules.'); }
+  const own = new Set((man.rights ?? []).map(r => r.key)), all = new Set([...own, ...MAIN]);
+  for (const r of man.rights ?? []) { for (const k of [r.under, ...r.needs ?? [], ...r.brings ?? []].filter(Boolean)) if (!all.has(k)) bad.push(`The right "${r.key}" names "${k}", which does not exist.`); if (r.icon && !icons.has(r.icon)) bad.push(`There is no icon "${r.icon}".`); if (!r.menu && !r.under && !r.hidden && !newer('1.9.0', man.kit)) note.push(`The right "${r.key}" says no button: give it "menu", "under" or "hidden".`); }
   const pack = has('package.json') ? JSON.parse(file('package.json')) : {}, deps = Object.keys(pack.dependencies ?? {}); if (pack.type !== 'module') bad.push('package.json must say "type": "module".'); if (deps.length && !has('package-lock.json')) bad.push('package-lock.json is missing.');
   for (const o of man.open ?? []) if (!has('public/' + o)) bad.push(`The open file ${o} is not in public/.`); else if (/council|meter[ -]?read/i.test(file('public/' + o))) bad.push(`public/${o} is for everyone, so it may not say who reads meters or who owns the map.`);
   for (const f of F.filter(f => /\.m?js$/.test(f) && !/\.min\./.test(f))) {

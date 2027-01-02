@@ -1,54 +1,34 @@
 // Cables for people who are signed in: show, draw and change lines, and the settings for them.
-import { h, icon, api, toast, form, input, select, btn, sw, card, item, tag, ask, clean, safe, page, closePage, mayLeave, when, metres, lengthOf, M, show, boxOf, kick, toScreen, toMap, app } from '../../kit.js';
-import view, { KIND, L, head, kinds, lineCard, sampleOnly, turn } from './view.js';
-const can = r => app.can(r), draws = () => can('lines') && !app.offline(), count = n => `${n} ${n === 1 ? 'line' : 'lines'}`;
+import { h, icon, api, toast, form, input, btn, sw, item, tag, card, ask, clean, safe, page, closePage, when, metres, lengthOf, title, find, app } from '../../kit.js';
+import view, { KIND, L, kinds, sampleOnly, turn } from './view.js';
+import { S, forMap, ready, reset, tap, thin } from './show.js';
+import { drawLine, detailCard, endDraw } from './draw.js';
+import { moreCard, housesTool, placeSpot, spotForm } from './tools.js';
+import { pickFile } from './file.js';
+const can = (r, at) => app.can(r, at), draws = () => can('lines') && !app.offline(), count = n => `${n} ${n === 1 ? 'line' : 'lines'}`;
 
 /* ---------- the card of the module ---------- */
 function summary() {
-  const K = kinds(); app.sheet([h('.hd', {}, h('div', {}, h('h2', {}, 'Cables'), h('p.sub', {}, K.length ? 'Tap a line to see its details' : 'There are no lines yet')), draws() && h('button.btn.sml', { type: 'button', onclick: () => drawLine() }, icon('plus', 18), 'Add a line')),
+  ready(); const K = kinds(); app.sheet([h('.hd', {}, h('div', {}, h('h2', {}, 'Cables'), h('p.sub', {}, K.length ? 'Tap a line to see its details' : 'There are no lines yet')), draws() && h('button.btn.sml', { type: 'button', onclick: () => drawLine() }, icon('plus', 18), 'Add a line')),
+    app.more() && draws() && h('.cables-ad', {}, h('button', { type: 'button', onclick: () => placeSpot() }, icon('target', 19), 'Add a point'), h('button', { type: 'button', onclick: pickFile }, icon('up', 19), 'Bring in a file')),
     app.more() && K.length > 0 && h('.kn', {}, K.map(k => { const on = L.on.has(k); return h('button' + (on ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': String(on), style: `--c:${KIND[k].color}`, onclick: () => { turn(k, !on); app.lines(); summary(); } }, h('span', {}, icon(KIND[k].icon, 20)), h('b', {}, KIND[k].name, sampleOnly(k) && h('small', {}, 'Sample')), h('i' + (KIND[k].dash.length ? '.ds' : ''))); }))], 'sum');
-}
-
-/* ---------- details ---------- */
-const COND = ['', 'Good', 'Fair', 'Poor', 'Out of use'];
-function detailCard(l, P) {
-  const fresh = !l.id, f = form(fresh ? 'Add this line' : 'Save', async f => {
-    const o = { k: l.k, p: P ?? l.p, n: f.get('n'), d: f.get('d'), s: f.get('s'), m: f.get('m'), y: f.get('y'), c: f.get('c'), t: f.get('t') }; const r = await api(fresh ? 'POST' : 'PUT', fresh ? 'lines' : 'lines/' + l.id, o); clean(); endDraw(); turn(l.k, true); await app.reload(); const q = L.real.find(x => x.id === (l.id ?? r.id)); toast('Saved'); if (q) await lineCard(q); app.tell('cables.saved', { id: l.id ?? r.id });
-  }, h('.g2', {}, input('Name or number', 'n', l.n, { maxLength: 80, dir: 'auto' }), input('Depth in metres', 'd', l.d, { inputMode: 'decimal' }), input('Size, such as 110 mm', 's', l.s, { maxLength: 60 }), input('Material', 'm', l.m, { maxLength: 60 }), input('Year', 'y', l.y, { inputMode: 'numeric', maxLength: 4 }), select('Condition', 'c', [...new Set([...COND, l.c ?? ''])].map(c => [c, c || 'Not known']), l.c ?? ''), (e => { e.classList.add('w'); return e; })(input('Note', 't', l.t, { maxLength: 500, dir: 'auto' }))));
-  app.sheet([head(l, fresh ? 'Details of the line' : l.n || KIND[l.k].long, fresh ? 'You can fill these in later too' : 'Change the details', async () => { if (fresh) { clean(); return drawCard(); } if (await mayLeave()) { clean(); lineCard(l); } }), f, !fresh && h('button.link.red', { type: 'button', onclick: safe(async () => { if (!await ask('Remove this line?', 'It goes to Removed lines, with its details. It can be put back.', 'Remove', 'Keep it', true)) return; await api('PUT', 'lines/' + l.id, { remove: true }); clean(); endDraw(); await app.reload(); await app.shut(true); app.base(); toast('Removed'); }) }, 'Remove this line')]);
-}
-
-/* ---------- drawing a line ---------- */
-let D = null;
-const endDraw = () => { if (!D) return; D = null; L.hide = null; app.busy(null); M.paintOver = M.grab = null; app.lines(); app.chips(); kick(); };
-async function drawLine(l) {
-  if (!await mayLeave()) return; clean(); await closePage(true); await app.shut(true); D = { l: l ?? { k: [...L.on][0] ?? 'water' }, P: l ? l.p.map(p => [...p]) : [], sel: null, was: [], id: l?.id }; L.hide = l?.id ?? null; M.line = null; app.busy({ id: 'draw', tap: drawTap, cancel }); app.lines();
-  const near = (x, y) => { let b = null, bd = 22; D.P.forEach((p, i) => { const [a, c] = toScreen(...p), d = Math.hypot(a - x, c - y); if (d < bd) { bd = d; b = i; } }); return b; };
-  M.grab = (x, y) => { const i = near(x, y); if (i === null) return null; let moved = false; return { move: n => { if (!moved) { moved = true; keepIt(); } D.P[i] = toMap(...n); D.sel = i; }, end: tap => { if (!moved || tap) D.sel = D.sel === i ? null : i; drawCard(); } }; };
-  M.paintOver = g => { if (!D?.P.length) return; const S = D.P.map(p => toScreen(...p)), col = KIND[D.l.k].color; g.lineJoin = 'round'; for (const [w, c] of [[8, '#fff'], [4.5, col]]) { g.beginPath(); S.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...p)); g.lineWidth = w; g.strokeStyle = c; g.stroke(); } S.forEach((p, i) => { g.beginPath(); g.arc(...p, i === D.sel ? 11 : 8, 0, 7); g.fillStyle = i === D.sel ? col : '#fff'; g.fill(); g.lineWidth = 3.5; g.strokeStyle = i === D.sel ? '#fff' : col; g.stroke(); }); };
-  if (l) show(boxOf(l.p), { min: .8, max: 3 }); drawCard();
-}
-// Closing the card while drawing asks first, and always leaves the map as it was.
-async function cancel() { if (D.was.length && !await ask('Leave without saving?', 'The line you drew is not saved yet.', 'Leave', 'Stay here')) return; clean(); endDraw(); await app.shut(true); app.base(); }
-const keepIt = () => { D.was.push(D.P.map(p => [...p])); if (D.was.length > 60) D.was.shift(); };
-function drawTap(p) {
-  const q = toMap(...p); keepIt(); D.sel = null; let at = null, bd = 12;
-  for (let i = 1; i < D.P.length; i++) { const a = toScreen(...D.P[i - 1]), b = toScreen(...D.P[i]), u = b[0] - a[0], v = b[1] - a[1], n = u * u + v * v, t = n ? Math.max(0, Math.min(1, ((p[0] - a[0]) * u + (p[1] - a[1]) * v) / n)) : 0, d = Math.hypot(a[0] + u * t - p[0], a[1] + v * t - p[1]); if (d < bd) { bd = d; at = i; } }
-  at ? D.P.splice(at, 0, q) : D.P.push(q); drawCard(); kick();
-}
-function drawCard() {
-  const n = D.P.length, unit = app.unit(), len = n > 1 && unit ? metres(lengthOf(D.P) * unit) : null, tool = (ic, t, off, f, on) => h('button.qa' + (on ? '.on' : ''), { type: 'button', disabled: off, onclick: f }, h('i', {}, icon(ic, 21)), t);
-  app.sheet([h('.hd', {}, h('div', {}, h('h2', {}, D.id ? 'Move points' : 'New line'), h('p.sub', {}, n < 2 ? 'Tap along the road to add points' : `${n} points${len ? `, ${len}` : ''}. Drag a point to move it, tap the line to add one.`)), h('button.rb.grey', { type: 'button', 'aria-label': 'Stop drawing', onclick: () => cancel() }, icon('x', 19))),
-    !D.id && h('.kd', {}, Object.entries(KIND).map(([k, t]) => h('button' + (D.l.k === k ? '.on' : ''), { type: 'button', style: `--c:${t.color}`, 'aria-pressed': String(D.l.k === k), onclick: () => { D.l.k = k; drawCard(); kick(); } }, icon(t.icon, 19), h('small', {}, t.name)))),
-    h('.qs', {}, tool('undo', 'Undo', !D.was.length, () => { D.P = D.was.pop(); D.sel = null; drawCard(); kick(); }), tool('trash', 'Remove point', D.sel === null || n < 2, () => { keepIt(); D.P.splice(D.sel, 1); D.sel = null; drawCard(); kick(); }), tool('check', D.id ? 'Save' : 'Next', n < 2, () => { if (!D.id) return detailCard(D.l, D.P); safe(async () => { const l = D.l, { color, dash, path, ...o } = l; await api('PUT', 'lines/' + D.id, { ...o, p: D.P }); endDraw(); await app.reload(); toast('Saved'); const q = L.real.find(x => x.id === l.id); if (q) lineCard(q); app.tell('cables.saved', { id: l.id }); })(); }, true))], 'mini');
 }
 
 /* ---------- pages ---------- */
 const flip = (f, ok) => safe(async (on, el) => { el.disabled = true; try { await f(on); ok?.(on); toast('Saved'); } catch (e) { el.checked = !on; throw e; } finally { el.disabled = false; } });
+// One depth for every line that has none.
+function depthPage(back) {
+  const N = Object.keys(KIND).flatMap(k => ['main', 'house'].map(part => [k, part, L.real.filter(l => l.k === k && (l.part ?? 'main') === part && l.d == null).length])).filter(x => x[2]);
+  page('Lines without depth', { back, sub: 'Write one depth for all of them. You can change each line later.' }, N.length ? N.map(([k, part, n]) => { const f = form('Set the depth', async f => { const v = Number(String(f.get('d')).replace(',', '.')); if (!(v > 0 && v <= 160)) throw Error('Write the depth in feet, such as 2.5.'); if (!await ask(`Set ${v} ft for ${count(n)}?`, 'Lines that have a depth stay as they are.', 'Set')) return; const r = await api('POST', 'x/cables/depth', { k, part, d: Math.round(v * .3048 * 100) / 100 }); clean(); toast(`Depth set for ${count(r.n)}`); await app.reload(); depthPage(back); }, input('Depth in feet', 'd', '', { inputMode: 'decimal', required: true })); return [h('h3', {}, `${KIND[k].name}: ${part === 'house' ? 'lines to houses' : 'main cables and pipes'}, ${n}`), f]; }) : h('p.sub', {}, 'Every line has a depth.'));
+}
+// Lines this person may change that have no depth yet.
+const bare = () => L.real.filter(l => l.d == null && !l.ro && l.part !== undefined);
 const linesPage = safe(async back => {
-  const [rem, o] = await Promise.all([api('GET', 'lines/removed'), can('settings') || can('map') || can('fields') ? api('GET', 'options') : {}]), again = () => linesPage(back), unit = app.unit();
+  const [files, rem, o] = await Promise.all([can('lines') ? api('GET', 'x/cables/files') : [], api('GET', 'lines/removed'), can('settings') || can('map') || can('fields') ? api('GET', 'options') : {}]), again = () => linesPage(back), unit = app.unit();
   page('All lines', { back: back ?? (() => closePage()), sub: 'From your drawing, or drawn in the app' }, card(Object.entries(KIND).map(([k, t]) => { const R = L.real.filter(l => l.k === k), s = L.samples.some(l => l.k === k); return item(t.icon, t.name, R.length ? `${count(R.length)}${unit ? `, ${metres(R.reduce((s, l) => s + lengthOf(l.p), 0) * unit)}` : ''}` : s ? 'Only samples' : 'None', !R.length && s ? tag('Sample', 'wn') : null); })),
-    'samples' in o && card(sw('Show sample lines', 'Only to people who sign in, and only until a layer has real lines', o.samples, flip(on => api('PUT', 'samples', { on }), () => app.reload()))), h('.note', {}, h('span', {}, 'Upload your SVG in Settings, Map file. Name the layers Electricity, Fiber, Water and Sewerage. Details typed here stay when you upload again.')),
+    draws() && card(item('up', 'Bring in a cabling file', 'From Illustrator (.ai) or PDF', null, pickFile), bare().length > 0 && item('ruler', 'Lines without depth', count(bare().length), null, () => depthPage(again))),
+    files.length > 0 && [h('h3', {}, 'Files you brought in'), card(files.map(f => item('file', f.name, `${KIND[f.k].name}, ${count(f.n)}, ${f.c} points, ${when(f.at)}`, tag(f.gone ? 'Put back' : 'Take back'), safe(async () => { if (!f.gone && !await ask('Take this file back?', 'All its lines and points go off the map. You can put them back here.', 'Take back', 'Keep it', true)) return; await api('PUT', 'x/cables/file/' + f.id, f.gone ? { back: true } : { remove: true }); await app.reload(); toast(f.gone ? 'Put back' : 'Taken back'); await again(); }))))],
+    'samples' in o && (can('map', 'all') || can('lines', 'all')) && card(sw('Show sample lines', 'Only to people who sign in, and only until a layer has real lines', o.samples, flip(on => api('PUT', 'samples', { on }), () => app.reload()))), h('.note', {}, h('span', {}, 'Upload your SVG in Settings, Map file. Name the layers Electricity, Fiber, Water and Sewerage. Details typed here stay when you upload again.')),
     rem.length > 0 && [h('h3', {}, 'Removed lines'), card(rem.map(l => item(KIND[l.k].icon, l.n || `${KIND[l.k].name} line`, `Removed ${when(l.at)}`, tag('Put back'), safe(async () => { await api('PUT', 'lines/' + l.id, { back: true }); await app.reload(); toast('Put back'); await again(); }))))]);
 });
 // What a new drawing changes.
@@ -60,12 +40,16 @@ function publicItems(o) {
 }
 
 export default function start() {
-  D = null; const V = view(), looks = () => can('map') || can('lines');
-  L.more = l => draws() && h('.two', {}, btn('Details', 'pen', () => detailCard(l), '.soft'), btn('Move points', 'fit', () => drawLine(l), '.soft'));
-  return { ...V,
-    modes: [{ id: 'cables', name: 'Lines on the map', chip: 'Cables', icon: 'cable', can: () => can('seelines') || can('lines'), offline: false, summary, enter: () => { if (!L.on.size) { for (const k of kinds()) turn(k, true); app.lines(); } } }],
+  endDraw(); reset(); const V = view(), looks = () => can('cables.all');
+  L.where = id => { const u = find(id); return u ? title(u) : null; };
+  L.more = l => draws() && !l.ro && l.part !== undefined && [h('.two', {}, btn('Details', 'pen', () => detailCard(l), '.soft'), thin(l) ? btn('Go on, move', 'fit', () => drawLine(l), '.soft') : btn('Houses', 'home', () => housesTool(l), '.soft')), btn('More tools', 'plus', () => moreCard(l, drawLine), '.soft')];
+  S.more = o => draws() && !o.ro && h('.two', {}, btn('Details', 'pen', () => spotForm(o), '.soft'), btn('Move', 'fit', () => placeSpot(o), '.soft'));
+  return { ...V, tap,
+    map: m => { V.map(m); S.spots = m.spots ?? []; S.sel = null; },
+    lines: () => { ready(); return forMap(V.lines()); },
+    modes: [{ id: 'cables', name: 'Lines on the map', about: 'Power, fiber, water, sewerage', chip: 'Cables', icon: 'cable', can: () => can('seelines') || can('lines'), offline: false, summary, enter: () => { if (!L.on.size) for (const k of kinds()) turn(k, true); app.lines(); } }],
     layers: () => [...V.layers(), draws() && { name: 'Add a line', icon: 'plus', go: () => drawLine() }].filter(Boolean),
-    pages: [{ icon: 'list', name: 'All lines', can: looks, open: () => linesPage() }],
+    pages: [{ id: 'all', icon: 'list', name: 'All lines', about: 'List with length and depth', can: looks, open: () => linesPage() }],
     settings: [{ icon: 'cable', name: 'Underground lines', text: 'All lines, samples and removed lines', can: looks, open: linesPage }],
     mapItems: back => item('cable', 'Underground lines', L.real.length ? count(L.real.length) : L.samples.length ? 'Only samples now' : 'None yet. Put them in the drawing, in layers named Electricity, Fiber, Water and Sewerage.', null, () => linesPage(back)),
     mapInfo, publicItems,

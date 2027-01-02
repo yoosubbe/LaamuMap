@@ -16,3 +16,27 @@ export function fit(P) {
 }
 export const distance = (a, b, c, d) => { const r = Math.PI / 180, q = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(q)); };
 export const lengthOf = P => { let s = 0; for (let i = 1; i < P.length; i++) s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return s; };
+// Two positions after each other: first q, then p. And the way back.
+export const mul = (p, q) => ({ a: p.a * q.a - p.b * q.b, b: p.b * q.a + p.a * q.b, tx: p.a * q.tx - p.b * q.ty + p.tx, ty: p.b * q.tx + p.a * q.ty + p.ty });
+export const inv = p => { const d = p.a * p.a + p.b * p.b, a = p.a / d, b = -p.b / d; return { a, b, tx: -(a * p.tx - b * p.ty), ty: -(b * p.tx + a * p.ty) }; };
+export const sizeOf = p => Math.hypot(p.a, p.b), turnOf = p => Math.atan2(p.b, p.a);
+
+/* ---------- placing a drawing with points: { x, y, lat, lng } ---------- */
+const pair = p => [p.x, p.y, ...llToWorld(p.lat, p.lng)], gap = (P, p) => { const w = toWorld(P, p.x, p.y), q = llToWorld(p.lat, p.lng); return Math.hypot(w[0] - q[0], w[1] - q[1]) / Math.hypot(P.a, P.b) * metresPerUnit(P, p.x, p.y); };
+// Finds the best position. With four points or more, one bad point can be told from the good ones.
+export function solve(L) {
+  const P = L.length > 1 ? fit(L.map(pair)) : null; if (!okPlace(P)) return null; const off = L.map(p => gap(P, p)), worst = Math.max(...off); let bad = null;
+  if (L.length > 3 && worst > 10) { const T = L.map((p, i) => { const R = L.filter((_, j) => j !== i), Q = fit(R.map(pair)); return okPlace(Q) ? { i, in: Math.max(...R.map(r => gap(Q, r))), out: gap(Q, p) } : null; }).filter(Boolean).sort((a, b) => a.in - b.in)[0]; if (T && T.out > 15 && T.in < worst * .6) bad = T.i; }
+  let wide = 0; for (const a of L) for (const b of L) wide = Math.max(wide, distance(a.lat, a.lng, b.lat, b.lng)); return { P, off, worst, bad, wide, good: bad === null && worst <= 15 };
+}
+// The position from any number of points, beginning with a rough one. One point only moves the drawing, two that are more than "reach" metres apart also turn and resize it.
+export function settle(rough, L, reach = 60) {
+  const S = solve(L); if (S && S.wide > reach) { if (S.bad === null) return S.P; const P = fit(L.filter((_, i) => i !== S.bad).map(pair)); return okPlace(P) ? P : S.P; } if (!L.length) return rough;
+  let dx = 0, dy = 0; for (const p of L) { const w = toWorld(rough, p.x, p.y), q = llToWorld(p.lat, p.lng); dx += (q[0] - w[0]) / L.length; dy += (q[1] - w[1]) / L.length; } return { ...rough, tx: rough.tx + dx, ty: rough.ty + dy };
+}
+// Reads "1.90650, 73.54120", as people copy it. Also with N and E, or the two the other way round for the Maldives.
+export function readLl(text) {
+  const n = String(text ?? '').replace(/[\u2212\u2013]/g, '-').match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? []; let v = null;
+  if (n.length === 2) v = n; else if (n.length === 6 && /[°'′"″]/.test(text)) v = [n[0] + n[1] / 60 + n[2] / 3600, n[3] + n[4] / 60 + n[5] / 3600]; if (!v) return null;
+  let [lat, lng] = v; if (Math.abs(lat) > 60 && Math.abs(lng) < 10) [lat, lng] = [lng, lat]; return Math.abs(lat) <= 85 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
