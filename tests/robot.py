@@ -1,4 +1,4 @@
-# The robot check, Cloudflare Turnstile (after 2.32.0). On a new map after setup_fresh.py, started with FM_ROBOT=http://127.0.0.1:8099/ : this test then stands in for Cloudflare.
+# The robot check, Cloudflare Turnstile (2.33.0). On a new map after setup_fresh.py, started with FM_ROBOT=http://127.0.0.1:8099/ : this test then stands in for Cloudflare.
 # The real box is not tried here. The app believes that it stands at map.example.com. SHOT=<folder> saves pictures.
 import json,os,re,threading,uuid,requests
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
