@@ -1002,6 +1002,10 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 - An event when a house gets another name. Meter reading 1.7.0 looks at the history every 5 seconds instead (`printed.js`, `watch`).
 - From Cables 1.2.0, see `modules/cables/README.md`: the road finder in `kit.js`, more icons, mouse move and double click while `app.busy` is on, a thinner line in `lines()`.
 
+## Noted for the next build (do not build until he writes "build")
+
+- **Meter numbers read on the phone.** His words: "keep it noted for next build" (2 January 2027). The phone reads the number in the browser, also without internet; each phone downloads about 5 MB once. If it is unsure, PaddleOCR on his server checks it when there is internet; without internet the person types it. A person still confirms every number. Photos of paper lists stay on the server. So far tried only on a computer with 3 drawn numbers, not on a real phone or real meter photos: he tries it on his iPhone before anyone relies on it. The plan is in the thread "Include PaddleOCR inside LaamuMaps". It belongs to the Meter reading module.
+
 ## Said "build", being built
 Nothing now.
 
