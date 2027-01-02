@@ -46,6 +46,7 @@ import { okPlace, metresPerUnit } from './public/geo.js';
 import { pack } from './public/pack.js';
 import { pieces } from './pieces.js';
 import { createMove } from './move.js';
+import { createRobot } from './robot.js';
 
 const scrypt = promisify(crypto.scrypt), gzip = promisify(zlib.gzip);
 export const VERSION = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'package.json'), 'utf8')).version;
@@ -85,7 +86,7 @@ export const lanAddresses = () => Object.values(os.networkInterfaces()).flat().f
 
 export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, modules }) {
   const { q, tx } = db, BUILD = crypto.createHash('sha256').update(OWN + hashOf(modules.mods)).digest('hex').slice(0, 12);
-  const fails = new Map();
+  const fails = new Map(), passed9 = new Map();
   const dummy = hash('no such user');
   // The islands of the request that is running, so that every line of the history knows its island. Without one it is about the whole app.
   const now9 = new AsyncLocalStorage();
@@ -119,7 +120,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const userOf = async req => { const token = /(?:^|;\s*)fm=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1], user = token ? (await q("SELECT u.*,json_build_object('id',s.id,'kind',s.kind,'used_at',s.used_at) device FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active", [sha(token)]))[0] : null; if (user) { await withGrants(q, [user], host.offRights()); user.rights = user.everywhere; } return { token, user }; };
 
   // Free accounts are visitors with a name (free.js): "user" stays empty for them, "who" is the account. free: the account may use the map now.
-  on('GET', 'state', null, async ({ req, user, who, account, free }) => { const A = await accessOf(setting), seen = A.who === 'all' || !!free, caps = await daily.capsOf(who), offer = !user && !account && A.join ? await daily.capsOf({ limits: (await q('SELECT limits FROM people_groups WHERE free'))[0]?.limits }) : undefined; return { setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: seen, join: !account && !user && A.join || undefined, offer, caps: Object.keys(caps).length ? caps : undefined, account: account ? { username: account.username, prefs: account.prefs ?? {}, state: free ? 'on' : account.approved ? 'closed' : 'waiting' } : undefined, search: !free && (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), mark: !user && seen ? await markNow() : undefined, fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), first: !user && seen ? await firstVisit(setting) : undefined, count: await counting(setting), map: user?.must_change_password || !user && !seen ? undefined : mapTag(user), location: seen || user ? location.name : undefined, menu: seen || user ? menuFor(await setting('menu_names'), user) : undefined, modules: user ? user.must_change_password ? [] : mine(user) : seen ? await shown() : [] }; });
+  on('GET', 'state', null, async ({ req, user, who, account, free }) => { const A = await accessOf(setting), seen = A.who === 'all' || !!free, caps = await daily.capsOf(who), offer = !user && !account && A.join ? await daily.capsOf({ limits: (await q('SELECT limits FROM people_groups WHERE free'))[0]?.limits }) : undefined; return { setup: await noUsers(), local: isLocal(req), version: user ? VERSION : undefined, public: seen, join: !account && !user && A.join || undefined, offer, caps: Object.keys(caps).length ? caps : undefined, robot: !user && !account && robot.asks(req, 'register') || undefined, account: account ? { username: account.username, prefs: account.prefs ?? {}, state: free ? 'on' : account.approved ? 'closed' : 'waiting' } : undefined, search: !free && (await setting('public_search')) !== false ? 'signin' : 'open', signin: await setting('signin'), mark: !user && seen ? await markNow() : undefined, fix: await fixFor(setting, user), loc: (await setting('need_location')) !== false && (!!user || (await setting('buttons'))?.me !== false), off: user ? undefined : Object.entries(await setting('buttons') ?? {}).filter(([, v]) => v === false).map(([k]) => k), user: me(user), first: !user && seen ? await firstVisit(setting) : undefined, count: await counting(setting), map: user?.must_change_password || !user && !seen ? undefined : mapTag(user), location: seen || user ? location.name : undefined, menu: seen || user ? menuFor(await setting('menu_names'), user) : undefined, modules: user ? user.must_change_password ? [] : mine(user) : seen ? await shown() : [] }; });
   on('GET', 'leftover', '', async ({ user }) => leftover(user));
   // The person's own settings. They follow the account to every device.
   on('PUT', 'prefs', '', async ({ user, body }) => { need(['s', 'n', 'l', 'x'].includes(body.size), 'Choose a text size.'); await q("UPDATE users SET prefs=prefs||jsonb_build_object('size',$2::text) WHERE id=$1", [user.id, body.size]); return {}; });
@@ -142,12 +143,15 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     const keys = [[`a|${name.toLowerCase()}|${ip}`, 5], [`b|${ip}`, 25], ...(isLocal(req) ? [] : [[`c|${name.toLowerCase()}`, 40]])];
     if (fails.size > 20000) for (const [k, f] of fails) if (now - f.at > 9e5) fails.delete(k);
     for (const [k, max] of keys) { const f = fails.get(k); need(!f || f.n < max || now - f.at > 60000 * Math.min(15, f.n - max + 1), 'Too many tries. Wait a few minutes and try again.', 429); }
+    // After 3 wrong passwords for this name, or many from this place, the robot check comes first. Whoever passed it and then has to choose a device is not asked twice.
+    const wrong = k => { const f = fails.get(k); return f && now - f.at < 9e5 ? f.n : 0; }, mine9 = keys[0][0]; if ((passed9.get(mine9) ?? 0) < now && (wrong(`c|${name.toLowerCase()}`) >= 3 || wrong(`b|${ip}`) >= 10)) await robot.check(req, 'login', body.robot, { open: true });
     const [u] = await q('SELECT * FROM users WHERE lower(username)=lower($1) AND active', [name]);
     const ok = await verify(String(body.password ?? '').slice(0, 200), u ? u.password_hash : await dummy);
     if (!u || !ok) { for (const [k] of keys) { const f = fails.get(k); fails.set(k, { n: (f && now - f.at < 9e5 ? f.n : 0) + 1, at: now }); } need(false, 'The username or password is not right.', 401); }
     fails.delete(keys[0][0]); fails.delete(`c|${name.toLowerCase()}`);
     const r = await tx(async t => { const r = await devices.enter(t, req, res, u.id, u.password_hash, body); if (r?.gone) await log(t, u, 'Device signed out', u.username, null, { device: r.gone.kind ?? 'Device' }); return r; });
     need(r, 'The username or password is not right.', 401);
+    passed9.delete(mine9); if (r.full) { if (passed9.size > 5000) passed9.clear(); passed9.set(mine9, now + 3e5); }
     if (r.full) return send(409, { error: 'You are signed in on too many devices.', ...r.full });
     r.set();
     return {};
@@ -285,7 +289,8 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
 
   // Every right there is, in groups: the main app first, then the modules.
   // People and groups: groups.js. Nobody can give, or act on an account with, rights that they do not have themselves.
-  const daily = freeRoutes({ on, need, str, q, tx, log, save, setting, ipOf, isHttps, hash, pass, uname, devices, changed });
+  const robot = createRobot({ on, need, str, tx, log, config, saveConfig, can, hostOf, isHttps, ipOf, dataDir });
+  const daily = freeRoutes({ on, need, str, q, tx, log, save, setting, ipOf, isHttps, hash, pass, uname, devices, changed, robot });
   peopleRoutes({ on, need, str, q, tx, log, host, hash, pass, uname, devices, usedBy: daily.usedBy });
   // Old and new values can hold owner details, so only people who may see those get them.
   on('GET', 'history', at('history'), async ({ user }) => {
@@ -361,7 +366,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
     await log(t, user, 'Addresses imported', `${rows.length} rows`); return { saved: rows.length };
   }).then(r => { changed(); return r; }));
 
-  on('GET', 'settings', 'settings', async ({ req }) => ({ version: VERSION, public: (await setting('public')) === true, register: (await accessOf(setting)).who === 'free', canUpdate: !!process.env.FM_CAN_UPDATE, details: (await q('SELECT 1 FROM drawings WHERE details IS NOT NULL LIMIT 1')).length ? (await setting('details_on')) === true : undefined, modules: moduleList(), net: { mode: config.net?.mode ?? 'off', host: config.net?.host ?? '', hasToken: !!config.net?.token, ...tunnel.status() }, here: hostOf(req), failed: updates.failed(), port: config.port, lan: !!config.lan, addresses: lanAddresses(), database: (await q('SHOW server_version'))[0].server_version, counts: [['Addresses', (await q('SELECT count(*)::int n FROM addresses WHERE is_address'))[0].n], ...(await host.ask('counts')).flat()] }));
+  on('GET', 'settings', 'settings', async ({ req }) => ({ version: VERSION, public: (await setting('public')) === true, register: (await accessOf(setting)).who === 'free', canUpdate: !!process.env.FM_CAN_UPDATE, details: (await q('SELECT 1 FROM drawings WHERE details IS NOT NULL LIMIT 1')).length ? (await setting('details_on')) === true : undefined, modules: moduleList(), net: { mode: config.net?.mode ?? 'off', host: config.net?.host ?? '', hasToken: !!config.net?.token, ...tunnel.status() }, here: hostOf(req), failed: updates.failed(), robot: robot.word(), port: config.port, lan: !!config.lan, addresses: lanAddresses(), database: (await q('SHOW server_version'))[0].server_version, counts: [['Addresses', (await q('SELECT count(*)::int n FROM addresses WHERE is_address'))[0].n], ...(await host.ask('counts')).flat()] }));
   on('PUT', 'settings', 'settings', async ({ user, body }) => {
     const port = Number(body.port), lan = !!body.lan;
     need(Number.isInteger(port) && port >= 1024 && port <= 65535, 'Use a port from 1024 to 65535.');
@@ -399,7 +404,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   mapRoutes({ on, need, str, q, tx, log, dataDir, changed, host });
   placeRoutes({ on, need, str, q, tx, log, changed, host, islesOf });
   photoRoutes({ on, need, str, q, tx, log, dataDir, islesOf });
-  fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host, islesOf, spend: daily.spend });
+  fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host, islesOf, spend: daily.spend, robot });
   islandRoutes({ on, need, str, q, tx, log, changed, dataDir, host }); ganRoutes({ on, need, q, tx, log, setting }); nameRoutes({ on, need, str, q, tx, log, changed });
   businessRoutes({ on, need, str, q, tx, log, changed, host, islesOf, hours: hoursOf(need, str) });
   landRoutes({ on, need, str, q, tx, log, changed, host, islesOf }); editRoutes({ on, need, q, tx, log, changed, host });
@@ -413,7 +418,7 @@ export function createApp({ db, config, saveConfig, onStop, dataDir, tunnel, mod
   const updates = updateRoutes({ on, need, str, q, tx, log, dataDir, config, saveConfig, onStop, host, version: VERSION, isLocal, check: (u, p) => verify(p, u.password_hash) });
   const stats = statsRoutes({ dataDir, on, need, q, tx, log, save, setting, calm, ipOf, isHttps, version: VERSION, cuts: async () => { if (await setting('public') !== true || !(await q('SELECT 1 FROM map_versions WHERE is_current'))[0]) return null; if (!bits9) await mapOf(null); return { n: bits9.size, b: [...bits9.values()].reduce((s, b) => s + b.length, 0), first: (await mapOf(null)).gz.length }; } });
   const fit = host.fit = fitRoutes({ on, need, q, tx, log, changed, setting, host }), learn = learnRoutes({ on, need, q, tx, log, changed, setting, host, rev: () => rev }); stepRoutes({ on, need, q, tx, log, changed, learn, fit }); versionRoutes({ on, need, q, tx, log, changed, learn, unit: async () => { const p = await setting('place'); return okPlace(p) ? metresPerUnit(p) : .45; } });
-  logoRoutes({ on, need, q }); iconRoutes({ on, need, str, tx, log, save, changed }); colorRoutes({ on, need, tx, log, save, setting, changed, islesOf }); menuRoutes({ on, need, tx, log, save }); blockRoutes({ on, need, q, tx, log }); driveRoutes({ version: VERSION, on, need, q, tx, log, changed, learn: { ...learn, after: async track => { await fit.after(track); return learn.after(); }, self: () => learn.self() + fit.self() } }); rideRoutes({ on, need, str, q, tx, log, save, setting, calm, ipOf, changed });
+  logoRoutes({ on, need, q }); iconRoutes({ on, need, str, tx, log, save, changed }); colorRoutes({ on, need, tx, log, save, setting, changed, islesOf }); menuRoutes({ on, need, tx, log, save }); blockRoutes({ on, need, q, tx, log }); driveRoutes({ version: VERSION, on, need, q, tx, log, changed, learn: { ...learn, after: async track => { await fit.after(track); return learn.after(); }, self: () => learn.self() + fit.self() } }); rideRoutes({ robot, on, need, str, q, tx, log, save, setting, calm, ipOf, changed });
   svgRoutes({ dataDir, colors: async () => colorsOf(await setting('map_colors')), on, need, q, tx, log, host, location: async () => (await q('SELECT name FROM locations ORDER BY position LIMIT 1'))[0]?.name ?? 'Island', coastNow });
   const share = shareRoutes({ q, setting, revision: Object.assign(() => rev, { start: Date.now() }) });
 

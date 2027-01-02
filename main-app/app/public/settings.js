@@ -13,6 +13,7 @@ import { fixSettings } from './pop.js';
 import { publicPage, buttonsPage, signinPage, linkPage, seoPage, googlePage, extraPage, movePage, mySettings } from './pages.js';
 import { okPlace } from './geo.js';
 import { islandsPage } from './islands.js';
+import { robotPage } from './robot.js';
 const can = (r, i) => app.can(r, i);
 
 export const settings = safe(async () => {
@@ -29,7 +30,7 @@ export const settings = safe(async () => {
     group('Houses', ['colors', 'Categories', 'Names, colours and icons', () => catsPage(back), can('fields')], ['list', 'Address details', 'Boxes shown for every house', () => fieldsPage(back), can('fields')], ['file', 'Import houses', 'Many at once, from Excel', () => importPage(back), can('import')], ...theirs('houses')),
     mods.map(m => group(m.name && groupOf(m).name, ...own9(m))),
     group('App', ['puzzle', 'Modules', s?.modules.map(m => m.name + (m.problem ? ' (problem)' : m.on ? '' : ' (off)')).join(', '), modulesPage, !!s], ['up', 'Updates', s?.failed ? `Version ${s.failed} did not start` : 'From GitHub, or with a file', updatesPage, !!s]),
-    group('Server', ['globe', 'Internet access', net, internetPage, !!s], ['set', 'Port and Wi-Fi', `Port ${s?.port}`, portPage, !!s], ['send', 'Move to another server', 'Takes everything along', () => movePage(back), !!s]),
+    group('Server', ['globe', 'Internet access', net, internetPage, !!s], ['lock', 'Robot check', s?.robot, () => robotPage(back), !!s], ['set', 'Port and Wi-Fi', `Port ${s?.port}`, portPage, !!s], ['send', 'Move to another server', 'Takes everything along', () => movePage(back), !!s]),
     s && [h('small.gh', {}, 'Database'), card(row('PostgreSQL', `Connected, version ${s.database}`), s.counts.map(([t, n]) => row(t, num(n))))]);
 });
 

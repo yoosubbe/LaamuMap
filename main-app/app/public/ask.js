@@ -4,6 +4,7 @@ import { M, find, title, toScreen, toMap, hit, unitOf, partsOf, select, flyTo, s
 import { G } from './layers.js';
 import { able, running, locate } from './where.js';
 import { okPlace } from './geo.js';
+import { withRobot } from './robot.js';
 const nice = n => `${n.slice(0, 3)} ${n.slice(3)}`, day = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), plus = n => new Date(Date.now() + 5 * 36e5 + n * 864e5).toISOString().slice(0, 10);
 export const WHAT = { name: ['pen', 'new name'], place: ['pin', 'new place'], door: ['door', 'door'], road: ['road', 'Closed road'] };
 
@@ -14,7 +15,7 @@ export function photoAdder(redraw) {
   file.addEventListener('change', async () => { const p = file.files[0]; file.value = ''; if (!p) return; try { L.push(await shrink(p, 1400)); draw(); } catch (e) { toast(e.message); } }); draw(); return { box, L };
 }
 export async function send(body, photos, name) {
-  const r = await api('POST', 'corrections', body); let lost = 0; for (const p of photos) try { await api('POST', 'corrections/photo', bytes(p), { raw: true, headers: { 'X-Key': r.key } }); } catch { lost++; }
+  const r = await withRobot(robot => api('POST', 'corrections', { ...body, robot })); let lost = 0; for (const p of photos) try { await api('POST', 'corrections/photo', bytes(p), { raw: true, headers: { 'X-Key': r.key } }); } catch { lost++; }
   if (lost) toast('Your request was sent, but not the photo.'); if (r.done) return r; const L = mine(); L.unshift({ no: r.code, kind: body.kind ?? 'name', name, at: new Date().toISOString() }); store.set('asked', JSON.stringify(L.slice(0, 40))); return r;
 }
 const bytes = u => new Blob([Uint8Array.from(atob(u.slice(u.indexOf(',') + 1)), c => c.charCodeAt(0))]);

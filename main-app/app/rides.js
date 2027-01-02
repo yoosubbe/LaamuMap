@@ -6,6 +6,7 @@ import { even, thin } from './public/measure.js';
 import { placeNow } from './islands.js';
 import { VISITS, ISLES, OLD, counting } from './stats.js';
 import { ACCOUNTS, saysAccounts } from './free.js';
+import { ROBOT } from './robot.js';
 const r6 = v => Math.round(v * 1e6) / 1e6, MOST = 6000;
 // The texts as the app has them. A person can change them in Settings, Public map, First visit.
 export const TEXT = { title: 'LaamuMaps', about: 'When you ride with the map open and location on, your ride is used to correct the roads on the map.\n\nYour name and phone are not saved with it.',
@@ -18,8 +19,8 @@ const withVisits = (t, on, free) => { const L = t.split(/\n\s*\n/).filter(p => !
 // Counting came later (2.15.0), and then the islands (2.19.0), so while it is on everyone reads and accepts the terms once more each time. Before that nothing of it is counted.
 export const firstVisit = async setting => { const f = await setting('first_visit') ?? {}, rides = f.rides !== false; return { v: (f.v ?? 1) + (await counting(setting) ? 2 : 0) + (await saysAccounts(setting) ? .5 : 0), title: f.title || TEXT.title, about: f.about || (rides ? TEXT.about : OFF), rides }; };
 
-export function rideRoutes({ on, need, str, q, tx, log, save, setting, calm, ipOf, changed }) {
-  on('GET', 'terms', null, async ({ req }) => { calm(req, 300); const f = await setting('first_visit') ?? {}; return { terms: withVisits(f.terms || TEXT.terms, await counting(setting), await saysAccounts(setting)), rides: f.rides !== false }; });
+export function rideRoutes({ robot, on, need, str, q, tx, log, save, setting, calm, ipOf, changed }) {
+  on('GET', 'terms', null, async ({ req }) => { calm(req, 300); const f = await setting('first_visit') ?? {}; return { terms: withVisits(f.terms || TEXT.terms, await counting(setting), await saysAccounts(setting)) + (robot.on() ? '\n\n' + ROBOT : ''), rides: f.rides !== false }; });
   on('GET', 'firstvisit', 'settings', async () => { const f = await setting('first_visit') ?? {}; return { ...await firstVisit(setting), terms: withVisits(f.terms || TEXT.terms, await counting(setting), await saysAccounts(setting)), first: { ...TEXT, terms: withVisits(TEXT.terms, await counting(setting), await saysAccounts(setting)), off: OFF } }; });
   on('PUT', 'firstvisit', 'settings', ({ user, body }) => tx(async t => {
     const was = await setting('first_visit') ?? {}, now = { v: (was.v ?? 1) + (body.again === true ? 1 : 0), rides: body.rides !== false, title: str(body.title, 60), about: str(body.about, 600), terms: str(body.terms, 6000) }; if (now.title === TEXT.title) now.title = ''; if ([TEXT.about, OFF].includes(now.about)) now.about = ''; now.terms = withVisits(now.terms, false); if (now.terms === TEXT.terms) now.terms = '';

@@ -17,7 +17,7 @@ export const hoursOf = (need, str) => (v, w) => { v = str(v, 11); if (!v) return
 export async function shopOf(q, user, a, isle) {
   const [s] = await q('SELECT s.public,s.phone,s.week,s.friday,s.note,c.icon FROM shops s JOIN addresses a ON a.id=s.address_id JOIN categories c ON c.id=a.category_id WHERE s.address_id=$1', [a]); if (!s || !SHOP.includes(s.icon) || !s.public && !can(user, 'edit', isle)) return undefined; delete s.icon; return s;
 }
-export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host, islesOf, spend }) {
+export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, dataDir, calm, host, islesOf, spend, robot }) {
   const hours = hoursOf(need, str), dir = path.join(dataDir, 'requests'); fs.mkdirSync(dir, { recursive: true });
   const sent = new Map(), slow = ip => { const now = Date.now(); if (sent.size > 20000) sent.clear(); const L = (sent.get(ip) ?? []).filter(t => now - t < 36e5); need(L.length < 30, 'You sent many requests. Try again in an hour.', 429); L.push(now); sent.set(ip, L); };
   // The islands of a request: those of its house and of the plot it goes to, or the one where the road is.
@@ -40,7 +40,7 @@ export function fixRoutes({ on, need, str, q, tx, log, changed, setting, ipOf, d
     } else { [v.x, v.y] = point(body); need(WHY.includes(body.why), 'Choose why the road is closed.'); v.why = body.why; v.until = date(body.until); if (user) isle = (await spotOf(q, v.x, v.y)).location; }
     need(await fixFor(setting, user) || can(user, 'edit', isle), 'Corrections are turned off.', 403);
     const [{ n }] = await q("SELECT count(*)::int n FROM corrections WHERE status='waiting' AND sent_by IS NOT DISTINCT FROM $1", [user?.id ?? null]); need(n < (user ? 100 : 300), 'Many requests are still waiting. Try again later.', 429);
-    if (!user) slow(ipOf(req)); let r; for (let i = 0; !r && i < 20; i++) [r] = await q('INSERT INTO corrections(kind,address_id,name_en,name_dv,note,target_id,x,y,why,until,sent_by,code) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(code) DO NOTHING RETURNING id,code', [kind, v.address, v.en, v.dv, note, v.target, v.x, v.y, v.why, v.until, user?.id ?? null, String(crypto.randomInt(100000, 1000000))]);
+    if (!user) { await robot.check(req, 'fix', body.robot); slow(ipOf(req)); } let r; for (let i = 0; !r && i < 20; i++) [r] = await q('INSERT INTO corrections(kind,address_id,name_en,name_dv,note,target_id,x,y,why,until,sent_by,code) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(code) DO NOTHING RETURNING id,code', [kind, v.address, v.en, v.dv, note, v.target, v.x, v.y, v.why, v.until, user?.id ?? null, String(crypto.randomInt(100000, 1000000))]);
     const key = crypto.randomBytes(18).toString('base64url'); if (keys.size > 5000) keys.clear(); keys.set(key, { id: r.id, n: 0, till: Date.now() + 15 * 60000 });
     // Editors do not have to approve their own marks.
     if (kind !== 'name' && can(user, 'edit', isle)) { await tx(t => decide(t, user, r.id, true)); changed(); return { code: r.code, key, done: true }; } return { code: r.code, key };

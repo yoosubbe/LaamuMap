@@ -570,6 +570,15 @@ His words (31 December 2026): "add seo meta and everything that needs for google
 His words (30 December 2026, with a picture): "this should join causeway to fonadhoo".
 The beach of the Fonadhoo drawing was painted all around it, so also across the end of the causeway. It was there before 2.23.0, the bending did not cause it. `public/joint.js` works out the piece of road that goes over the beach (`mouths`: as wide as the end of the drawing on one side, as the causeway on the other; `onBeach`: where the causeway only runs beside the drawing). It is worked out from how both lie now, so it stays joined after any move, drive or new width. Nothing in the drawing or the database changes. Only Fonadhoo has a beach of its own; the other places where islands join were fine. Tests: `joint.mjs`, `joint.py`.
 
+## New after 2.32.0: the robot check (Cloudflare Turnstile)
+His words: "can you include cloudflair turnstile inside the app like you did tunnels?" and then "build" (2 January 2027). Sample and notes: `turnstile/` in the project files.
+- Settings, Server, "Robot check": site key, secret key, a switch, and where: making a free account (every time), signing in (after 3 wrong passwords for a name, or 10 from one place), corrections from people who are not signed in. Starts off. The keys are in `config.json` like the tunnel token; the secret key is never sent back. A move takes them along.
+- It goes on only after a check with these keys passed on the web address itself (`robot/try`), and it only counts on that address. On the server computer and its Wi-Fi address nobody is asked: the way in when Cloudflare has a problem. Another web address or other keys: off until tried again.
+- `robot.js` on the server asks Cloudflare and checks the address and the action. When Cloudflare does not answer, signing in goes on with the older limits, a new account or correction waits.
+- The box runs in a frame of its own (`GET robot/box`) with its own rules, so the app's own Content-Security-Policy stays closed. A refused request answers 403 with `robot: <what>`; `withRobot` in `public/robot.js` then shows a small window and sends again.
+- "Stopped in 7 days" counts who was asked and did not pass within 10 minutes (`robots.json`, only numbers).
+- Not tried: the real box of Cloudflare (blocked where this was built). The owner's first try in Settings is the first real one.
+
 ## New in 2.32.0: the watermark
 His words (1 January 2027): "i don't like how laamumaps watermark showing on the map, make a settings for it, opacity slider, editable text or a logo for it". Sample: `watermark/` in the project files, then "build".
 - Settings, Map, "Watermark" (right `settings`): on or off (our addition), own text (40 letters, English or Dhivehi) or a logo, opacity 1 to 50 %. A small picture above changes along. Until he changes it, it stays "LaamuMaps" at 6 %.
@@ -996,7 +1005,6 @@ The wishes and his own words, kept as the reason why it works like this. Where t
 Nothing now.
 
 ## Offered, waiting for his answer
-- **Robot check (Cloudflare Turnstile), set up in Settings like the tunnel.** His words: "can you include cloudflair turnstile inside the app like you did tunnels?" (2 January 2027). Sample and plan: `turnstile/` in the project files. Waiting for "build".
 - **He wrote "build" to all of these on 29 December 2026. One update each, in this order:** groups with rights by island (built, 2.13.0), faster loading (built, 2.14.0), the statistics dashboard (built, 2.15.0), protection against copying and printing (built, 2.16.0), the editing tool "Edit the map" (built, 2.17.0). The order was changed on 29 December because the app loaded slowly and he asked for the dashboard twice. Notes and pictures: `rights-by-group/`, `edit-the-map/`, `statistics/` in the project files (`BUILD-NOTES.md` in each).
 - **No copying of the map.** Built (2.16.0). (Dark mode "Dusk" was before it; "cancel dark mode for now", 29 December 2026. Notes: `dark-mode/` in the project files.)
 - **(Built in 2.21.0.) Top and bottom buttons on the phone. It was: NOTE ONLY, he said "dont start to build yet, take notes"** (30 December 2026, 00:06 his time). His words: "change these icons places, catogery icon in a circle would look good whre sign in person is". His marked picture: "Categories" becomes a round button with only an icon, top right, where the account circle is now; the account circle goes to the left end of the search bar, where the menu button (four squares) is now. Open question: where the menu button goes. Suggested to him, not answered: a tap on the account circle opens one menu with the account in it. More notes may come.

@@ -35,7 +35,7 @@ export function dayFrom(need, b, own) {
 }
 export const dayOf = l => Object.fromEntries(DAILY.filter(k => l?.[k] != null).map(k => [k, l[k]]));
 
-export function freeRoutes({ on, need, str, q, tx, log, save, setting, ipOf, isHttps, hash, pass, uname, devices, changed }) {
+export function freeRoutes({ on, need, str, q, tx, log, save, setting, ipOf, isHttps, hash, pass, uname, devices, changed, robot }) {
   /* ---------- how much was used today ---------- */
   const visitorOf = req => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{32})(?:;|$)`).exec(req.headers.cookie ?? '')?.[1];
   const capsOf = async (user, free) => { const L = user ? Object.fromEntries(DAILY.map(k => [k, limitOf(user, k)])) : dayOf(await setting('visitor_day')); return Object.fromEntries(Object.entries(L).filter(([, n]) => n > 0)); };
@@ -75,6 +75,7 @@ export function freeRoutes({ on, need, str, q, tx, log, save, setting, ipOf, isH
   on('POST', 'register', null, async ({ req, res, body }) => {
     const a = await open(); slow(req, 60); const u = nameOk(body.username), p = pass(body.password); need(body.terms === true, 'Accept the terms of use first.');
     const no = async () => { throw Object.assign(new Error('This username is taken.'), { status: 409, more: { taken: true, ideas: await ideas(u) } }); }; if (await taken(u)) await no();
+    await robot.check(req, 'register', body.robot);
     const ip = ipOf(req), key = visitorOf(req), many = 'Too many new accounts were made from here today. Try again tomorrow.'; need(count('new all', 2000) && count('new ' + ip, 60) && (!key || count('new ' + sha(key), 5)), many, 429);
     const h = await hash(p); let set;
     try {
